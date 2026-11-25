@@ -1,0 +1,176 @@
+import 'package:flutter/material.dart';
+
+import '../../features/ai_assistant/screens/ai_assistant_screen.dart';
+import '../../features/ai_playlist/screens/ai_playlist_generator_screen.dart';
+import '../../features/ai_playlist/screens/playlist_generation_result_screen.dart';
+import '../../features/ai_radio/screens/ai_radio_screen.dart';
+import '../../features/ai_radio/screens/radio_station_screen.dart';
+import '../../features/ai_studio/screens/acoustic_prompt_screen.dart';
+import '../../features/ai_studio/screens/ai_studio_screen.dart';
+import '../../features/ai_studio/screens/stem_isolation_screen.dart';
+import '../../features/album/screens/album_details_screen.dart';
+import '../../features/artist/screens/artist_discography_screen.dart';
+import '../../features/artist/screens/artist_profile_screen.dart';
+import '../../features/audio_settings/screens/audio_settings_screen.dart';
+import '../../features/audio_settings/screens/equalizer_screen.dart';
+import '../../features/audio_settings/screens/playback_diagnostics_screen.dart';
+import '../../features/authentication/screens/create_account_screen.dart';
+import '../../features/authentication/screens/forgot_password_screen.dart';
+import '../../features/authentication/screens/sign_in_screen.dart';
+import '../../features/discovery/screens/discovery_radar_screen.dart';
+import '../../features/discovery/screens/recommendations_screen.dart';
+import '../../features/discovery/screens/sound_archetypes_screen.dart';
+import '../../features/downloads/screens/downloads_screen.dart';
+import '../../features/downloads/screens/offline_vault_screen.dart';
+import '../../features/home/screens/home_screen.dart';
+import '../../features/library/screens/library_screen.dart';
+import '../../features/library/screens/liked_songs_screen.dart';
+import '../../features/library/screens/saved_albums_screen.dart';
+import '../../features/listening_insights/screens/listening_insights_screen.dart';
+import '../../features/lyrics/screens/lyrics_details_screen.dart';
+import '../../features/lyrics/screens/lyrics_editor_screen.dart';
+import '../../features/lyrics/screens/synchronized_lyrics_screen.dart';
+import '../../features/music_player/screens/full_player_screen.dart';
+import '../../features/music_player/screens/playing_queue_screen.dart';
+import '../../features/notifications/screens/notifications_screen.dart';
+import '../../features/onboarding/screens/onboarding_screen.dart';
+import '../../features/onboarding/screens/welcome_screen.dart';
+import '../../features/playlists/screens/create_playlist_screen.dart';
+import '../../features/playlists/screens/playlist_details_screen.dart';
+import '../../features/playlists/screens/playlists_screen.dart';
+import '../../features/profile/screens/edit_profile_screen.dart';
+import '../../features/profile/screens/profile_screen.dart';
+import '../../features/search/screens/recent_searches_screen.dart';
+import '../../features/search/screens/search_filter_screen.dart';
+import '../../features/search/screens/search_results_screen.dart';
+import '../../features/search/screens/search_screen.dart';
+import '../../features/settings/screens/privacy_settings_screen.dart';
+import '../../features/settings/screens/security_settings_screen.dart';
+import '../../features/settings/screens/settings_screen.dart';
+import '../../features/settings/screens/storage_settings_screen.dart';
+import '../../features/splash/screens/splash_screen.dart';
+import '../../features/subscription/screens/checkout_screen.dart';
+import '../../features/subscription/screens/membership_screen.dart';
+import 'route_names.dart';
+
+/// Centralized route generator for Cadence AI.
+abstract final class AppRouter {
+  static Route<dynamic> onGenerateRoute(RouteSettings settings) {
+    switch (settings.name) {
+      case RouteNames.splash:
+        return _page(const SplashScreen(), settings);
+      case RouteNames.welcome:
+        return _page(const WelcomeScreen(), settings);
+      case RouteNames.onboarding:
+        return _page(const OnboardingScreen(), settings);
+      case RouteNames.signIn:
+        return _page(const SignInScreen(), settings);
+      case RouteNames.createAccount:
+        return _page(const CreateAccountScreen(), settings);
+      case RouteNames.forgotPassword:
+        return _page(const ForgotPasswordScreen(), settings);
+      case RouteNames.home:
+        return _page(const HomeScreen(), settings);
+      case RouteNames.fullPlayer:
+        return _page(const FullPlayerScreen(), settings);
+      case RouteNames.playingQueue:
+        return _page(const PlayingQueueScreen(), settings);
+      case RouteNames.synchronizedLyrics:
+        return _page(const SynchronizedLyricsScreen(), settings);
+      case RouteNames.lyricsEditor:
+        return _page(const LyricsEditorScreen(), settings);
+      case RouteNames.lyricsDetails:
+        return _page(const LyricsDetailsScreen(), settings);
+      case RouteNames.search:
+        return _page(const SearchScreen(), settings);
+      case RouteNames.searchResults:
+        return _page(const SearchResultsScreen(), settings);
+      case RouteNames.recentSearches:
+        return _page(const RecentSearchesScreen(), settings);
+      case RouteNames.searchFilter:
+        return _page(const SearchFilterScreen(), settings);
+      case RouteNames.library:
+        return _page(const LibraryScreen(), settings);
+      case RouteNames.likedSongs:
+        return _page(const LikedSongsScreen(), settings);
+      case RouteNames.savedAlbums:
+        return _page(const SavedAlbumsScreen(), settings);
+      case RouteNames.playlists:
+        return _page(const PlaylistsScreen(), settings);
+      case RouteNames.playlistDetails:
+        return _page(const PlaylistDetailsScreen(), settings);
+      case RouteNames.createPlaylist:
+        return _page(const CreatePlaylistScreen(), settings);
+      case RouteNames.aiAssistant:
+        return _page(const AiAssistantScreen(), settings);
+      case RouteNames.aiPlaylistGenerator:
+        return _page(const AiPlaylistGeneratorScreen(), settings);
+      case RouteNames.playlistGenerationResult:
+        return _page(const PlaylistGenerationResultScreen(), settings);
+      case RouteNames.aiRadio:
+        return _page(const AiRadioScreen(), settings);
+      case RouteNames.radioStation:
+        return _page(const RadioStationScreen(), settings);
+      case RouteNames.aiStudio:
+        return _page(const AiStudioScreen(), settings);
+      case RouteNames.acousticPrompt:
+        return _page(const AcousticPromptScreen(), settings);
+      case RouteNames.stemIsolation:
+        return _page(const StemIsolationScreen(), settings);
+      case RouteNames.discoveryRadar:
+        return _page(const DiscoveryRadarScreen(), settings);
+      case RouteNames.recommendations:
+        return _page(const RecommendationsScreen(), settings);
+      case RouteNames.soundArchetypes:
+        return _page(const SoundArchetypesScreen(), settings);
+      case RouteNames.artistProfile:
+        return _page(const ArtistProfileScreen(), settings);
+      case RouteNames.artistDiscography:
+        return _page(const ArtistDiscographyScreen(), settings);
+      case RouteNames.albumDetails:
+        return _page(const AlbumDetailsScreen(), settings);
+      case RouteNames.listeningInsights:
+        return _page(const ListeningInsightsScreen(), settings);
+      case RouteNames.downloads:
+        return _page(const DownloadsScreen(), settings);
+      case RouteNames.offlineVault:
+        return _page(const OfflineVaultScreen(), settings);
+      case RouteNames.audioSettings:
+        return _page(const AudioSettingsScreen(), settings);
+      case RouteNames.equalizer:
+        return _page(const EqualizerScreen(), settings);
+      case RouteNames.playbackDiagnostics:
+        return _page(const PlaybackDiagnosticsScreen(), settings);
+      case RouteNames.notifications:
+        return _page(const NotificationsScreen(), settings);
+      case RouteNames.membership:
+        return _page(const MembershipScreen(), settings);
+      case RouteNames.checkout:
+        return _page(const CheckoutScreen(), settings);
+      case RouteNames.profile:
+        return _page(const ProfileScreen(), settings);
+      case RouteNames.editProfile:
+        return _page(const EditProfileScreen(), settings);
+      case RouteNames.settings:
+        return _page(const SettingsScreen(), settings);
+      case RouteNames.privacySettings:
+        return _page(const PrivacySettingsScreen(), settings);
+      case RouteNames.securitySettings:
+        return _page(const SecuritySettingsScreen(), settings);
+      case RouteNames.storageSettings:
+        return _page(const StorageSettingsScreen(), settings);
+      default:
+        return _page(const HomeScreen(), settings);
+    }
+  }
+
+  static MaterialPageRoute<dynamic> _page(
+    Widget child,
+    RouteSettings settings,
+  ) {
+    return MaterialPageRoute<dynamic>(
+      builder: (_) => child,
+      settings: settings,
+    );
+  }
+}
