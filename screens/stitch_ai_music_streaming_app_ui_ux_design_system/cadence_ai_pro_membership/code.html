@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,600;0,8..60,700;1,8..60,600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#13121c;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "outline": "#958ea0", "tertiary-fixed": "#6bff8f", "on-secondary": "#002e6a", "secondary-fixed-dim": "#adc6ff", "primary-fixed": "#e9ddff", "surface-container-highest": "#34343e", "on-secondary-container": "#e6ecff", "primary-fixed-dim": "#d0bcff", "on-primary-container": "#340080", "surface": "#13121c", "on-background": "#e4e1ee", "error": "#ffb4ab", "surface-container-high": "#292933", "inverse-on-surface": "#302f3a", "on-primary-fixed": "#23005c", "inverse-surface": "#e4e1ee", "on-tertiary-fixed": "#002109", "on-surface": "#e4e1ee", "primary": "#d0bcff", "on-primary-fixed-variant": "#5516be", "primary-container": "#a078ff", "secondary-container": "#0566d9", "surface-container-low": "#1b1b24", "tertiary-fixed-dim": "#4ae176", "inverse-primary": "#6d3bd7", "on-secondary-fixed": "#001a42", "tertiary": "#4ae176", "surface-tint": "#d0bcff", "surface-container": "#1f1f28", "surface-bright": "#393843", "on-error": "#690005", "on-tertiary-fixed-variant": "#005321", "error-container": "#93000a", "outline-variant": "#494454", "background": "#13121c", "on-tertiary": "#003915", "surface-container-lowest": "#0d0d16", "surface-dim": "#13121c", "surface-variant": "#34343e", "secondary-fixed": "#d8e2ff", "on-surface-variant": "#cbc3d7", "on-error-container": "#ffdad6", "on-secondary-fixed-variant": "#004395", "on-primary": "#3c0091", "on-tertiary-container": "#003111", "secondary": "#adc6ff", "tertiary-container": "#00a74b" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "space-xl": "2rem", "space-lg": "1.5rem", "space-xs": "0.25rem", "margin-expanded": "1.5rem", "gutter": "1rem", "space-md": "1rem", "gutter-sm": "0.75rem", "space-sm": "0.5rem", "margin": "1rem" }, fontFamily: { "headline-xl-mobile": ["\"Source Serif 4\""], "headline-lg-mobile": ["\"Source Serif 4\""], "body-lg": ["Inter"], "headline-md": ["\"Source Serif 4\""], "body-md": ["Inter"], "body-sm": ["Inter"], "label-sm": ["Inter"], "headline-xl": ["\"Source Serif 4\""], "label-md": ["Inter"], "title-md": ["Inter"], "headline-lg": ["\"Source Serif 4\""] }, fontSize: { "headline-xl-mobile": ["28px", { lineHeight: "36px", letterSpacing: "-0.015em", fontWeight: "700" }], "headline-lg-mobile": ["24px", { lineHeight: "32px", letterSpacing: "-0.01em", fontWeight: "600" }], "body-lg": ["16px", { lineHeight: "24px", letterSpacing: "0em", fontWeight: "400" }], "headline-md": ["20px", { lineHeight: "28px", letterSpacing: "0em", fontWeight: "600" }], "body-md": ["14px", { lineHeight: "20px", letterSpacing: "0em", fontWeight: "400" }], "body-sm": ["12px", { lineHeight: "16px", letterSpacing: "0.01em", fontWeight: "400" }], "label-sm": ["10px", { lineHeight: "14px", letterSpacing: "0.06em", fontWeight: "700" }], "headline-xl": ["36px", { lineHeight: "44px", letterSpacing: "-0.02em", fontWeight: "700" }], "label-md": ["12px", { lineHeight: "16px", letterSpacing: "0.04em", fontWeight: "600" }], "title-md": ["16px", { lineHeight: "22px", letterSpacing: "-0.005em", fontWeight: "600" }], "headline-lg": ["28px", { lineHeight: "36px", letterSpacing: "-0.01em", fontWeight: "600" }] } } } };</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface text-on-surface antialiased min-h-screen flex flex-col"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.25)]"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-space-sm"><button aria-label="Navigate Back" class="w-11 h-11 flex items-center justify-center text-on-surface hover:text-primary transition-colors" onclick="history.back()"><span class="material-symbols-outlined text-[24px]">arrow_back_ios_new</span></button><h1 class="font-headline-md text-headline-md text-on-surface tracking-tight truncate max-w-[210px]">Pro Membership</h1></div><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center text-on-surface-variant"><span class="material-symbols-outlined text-[18px]">lock</span></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full px-margin pt-16 pb-24 bg-surface min-h-screen"><div class="flex flex-col w-full pb-36">
+<!-- Telemetry Badge -->
+<div class="flex items-center justify-between px-space-md py-space-sm bg-surface-container-low rounded-xl mb-space-lg shadow-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="inline-block w-2 h-2 rounded-full bg-tertiary animate-pulse flex-shrink-0"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider truncate">Telemetry • Free Tier Active</span>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-primary-container/20 text-primary font-label-sm text-label-sm font-semibold flex-shrink-0">
+      Eligible for Trial
+    </span>
+</div>
+<!-- Editorial Hero Section -->
+<section class="flex flex-col items-center text-center mb-space-xl">
+<div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-high text-on-surface-variant font-label-md text-label-md mb-space-sm shadow-sm">
+<span class="material-symbols-outlined text-primary text-[16px]">spatial_audio</span>
+<span>Acoustic Neural Engine v4.2</span>
+</div>
+<h2 class="font-headline-xl-mobile text-headline-xl-mobile text-on-surface mb-space-sm max-w-[320px]">
+      Elevate to Bit-Perfect Neural Audio
+    </h2>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-[330px] leading-relaxed mb-space-lg">
+      Unlock uncompressed 24-bit/192kHz studio masters, unlimited AI multitrack stem separation, and circadian bio-acoustic synchronization.
+    </p>
+<!-- Cycle Selector Pill -->
+<div class="relative w-full max-w-[335px] p-1 bg-surface-container-high rounded-full flex items-center justify-between shadow-inner" id="cycle-toggle-wrapper">
+<button class="w-1/2 py-2.5 rounded-full font-label-md text-label-md text-on-surface-variant transition-all duration-200 text-center" id="btn-monthly" onclick="setBillingCycle('monthly')" type="button">
+        Monthly
+      </button>
+<button class="w-1/2 py-2.5 rounded-full font-label-md text-label-md bg-primary text-on-primary font-semibold shadow-md transition-all duration-200 text-center flex items-center justify-center gap-1" id="btn-annual" onclick="setBillingCycle('annual')" type="button">
+<span>Annual</span>
+<span class="text-[9px] px-1.5 py-0.5 rounded-full bg-on-primary text-primary font-bold tracking-tight">SAVE 20%</span>
+</button>
+</div>
+</section>
+<!-- Plan Tiers -->
+<section class="flex flex-col gap-space-lg mb-space-xl">
+<!-- Card 1: Cadence Pro Master (Hero Tier) -->
+<div class="relative rounded-xl bg-surface-container-high p-space-lg shadow-xl overflow-hidden">
+<!-- Glow Accent Accentuation -->
+<div class="absolute -top-16 -right-16 w-36 h-36 bg-primary/15 rounded-full blur-2xl pointer-events-none"></div>
+<!-- Badge -->
+<div class="flex items-center justify-between mb-space-md">
+<span class="px-2.5 py-1 rounded-full bg-primary text-on-primary font-label-sm text-label-sm tracking-widest uppercase font-bold flex items-center gap-1 shadow-sm">
+<span class="material-symbols-outlined text-[14px]">stars</span> Most Popular • Audiophile Choice
+        </span>
+<span class="material-symbols-outlined text-primary text-[22px]">graphic_eq</span>
+</div>
+<h3 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface mb-1">Cadence Pro Master</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-space-md">The gold standard for critical acoustic listening and deep personal focus.</p>
+<div class="flex items-baseline gap-1 mb-space-lg">
+<span class="font-headline-xl-mobile text-headline-xl-mobile text-on-surface price-value" data-annual="$11.99" data-monthly="$14.99">$11.99</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant billing-label">/ month, billed annually</span>
+</div>
+<ul class="flex flex-col gap-3 mb-space-lg">
+<li class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-tertiary text-[18px] mt-0.5 flex-shrink-0">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">24-bit / 192 kHz FLAC Lossless &amp; DSD Passthrough</span>
+</li>
+<li class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-tertiary text-[18px] mt-0.5 flex-shrink-0">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Unlimited Cloud Stem Separation &amp; DAW WAV Export</span>
+</li>
+<li class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-tertiary text-[18px] mt-0.5 flex-shrink-0">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Circadian Real-Time 432Hz Bio-Acoustic Tuning</span>
+</li>
+<li class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-tertiary text-[18px] mt-0.5 flex-shrink-0">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Ad-free continuous generative radio &amp; infinite flow</span>
+</li>
+<li class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-tertiary text-[18px] mt-0.5 flex-shrink-0">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Zero-drift Sonic Sync group listening rooms</span>
+</li>
+</ul>
+<button class="w-full h-14 rounded-xl bg-primary text-on-primary font-title-md text-title-md font-semibold flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-all" type="button">
+<span>Upgrade to Pro Master</span>
+<span class="material-symbols-outlined text-[20px]">arrow_forward</span>
+</button>
+<p class="font-label-sm text-label-sm text-center text-on-surface-variant mt-2.5">Includes 14-day zero-risk master audit trial</p>
+</div>
+<!-- Card 2: Cadence Studio Architect -->
+<div class="rounded-xl bg-surface-container p-space-lg shadow-md flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between mb-space-sm">
+<span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold uppercase tracking-wider">
+            Creator Studio
+          </span>
+<span class="material-symbols-outlined text-secondary text-[22px]">tune</span>
+</div>
+<h3 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface mb-1">Studio Architect</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-space-md">Engineered for sound designers, mixing engineers, and generative composers.</p>
+<div class="flex items-baseline gap-1 mb-space-lg">
+<span class="font-headline-xl-mobile text-headline-xl-mobile text-on-surface price-value" data-annual="$23.99" data-monthly="$29.99">$23.99</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant billing-label">/ month, billed annually</span>
+</div>
+<div class="font-label-md text-label-md text-on-surface font-semibold mb-2.5">Everything in Pro Master, plus:</div>
+<ul class="flex flex-col gap-2.5 mb-space-lg">
+<li class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-secondary text-[18px] mt-0.5 flex-shrink-0">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Full Commercial Stem Licensing Rights</span>
+</li>
+<li class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-secondary text-[18px] mt-0.5 flex-shrink-0">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">500 Monthly Cloud Neural Synthesis Credits</span>
+</li>
+<li class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-secondary text-[18px] mt-0.5 flex-shrink-0">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Priority GPU cluster rendering &amp; VST3/MIDI bridge</span>
+</li>
+</ul>
+</div>
+<button class="w-full h-12 rounded-xl bg-surface-container-highest text-on-surface font-title-md text-title-md font-semibold flex items-center justify-center gap-2 hover:bg-surface-bright active:scale-[0.98] transition-all" type="button">
+<span>Get Studio Architect</span>
+<span class="material-symbols-outlined text-[18px]">bolt</span>
+</button>
+</div>
+<!-- Card 3: Free Tier (Current Plan) -->
+<div class="rounded-xl bg-surface-container-low p-space-md opacity-85 shadow-sm">
+<div class="flex items-center justify-between mb-2">
+<h3 class="font-title-md text-title-md text-on-surface">Cadence Free Tier</h3>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant font-label-sm text-label-sm font-medium">
+          Current Plan
+        </span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-3">
+        Standard 320 kbps AAC, 3 stem separations/month, sponsored audio interludes.
+      </p>
+<div class="flex items-center justify-between">
+<span class="font-headline-md text-headline-md text-on-surface">$0.00 <span class="font-body-sm text-body-sm text-on-surface-variant">/ month</span></span>
+<button class="px-4 py-2 rounded-lg bg-surface-container-highest text-outline font-label-md text-label-md cursor-not-allowed" disabled="" type="button">
+          Active
+        </button>
+</div>
+</div>
+</section>
+<!-- Technical Spec Comparison Matrix -->
+<section class="mb-space-xl">
+<div class="flex items-center justify-between mb-space-md">
+<h3 class="font-headline-md text-headline-md text-on-surface">Architectural Spec Sheet</h3>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Lossless Matrix</span>
+</div>
+<div class="rounded-xl bg-surface-container overflow-hidden shadow-md">
+<div class="grid grid-cols-4 bg-surface-container-high px-space-md py-3 text-left font-label-sm text-label-sm text-on-surface-variant font-semibold uppercase tracking-wider">
+<span class="col-span-1">Feature</span>
+<span class="text-center">Free</span>
+<span class="text-center text-primary">Pro</span>
+<span class="text-center text-secondary">Studio</span>
+</div>
+<!-- Row 1: Bitrate -->
+<div class="grid grid-cols-4 px-space-md py-3 items-center bg-surface-container">
+<span class="col-span-1 font-body-sm text-body-sm text-on-surface truncate">Audio Bitrate</span>
+<span class="text-center font-body-sm text-body-sm text-on-surface-variant">320kbps</span>
+<span class="text-center font-body-sm text-body-sm text-primary font-semibold">192kHz</span>
+<span class="text-center font-body-sm text-body-sm text-secondary font-semibold">384kHz</span>
+</div>
+<!-- Row 2: Stem Isolation -->
+<div class="grid grid-cols-4 px-space-md py-3 items-center bg-surface-container-low">
+<span class="col-span-1 font-body-sm text-body-sm text-on-surface truncate">AI Stems</span>
+<span class="text-center font-body-sm text-body-sm text-on-surface-variant">3/mo</span>
+<span class="text-center font-body-sm text-body-sm text-primary font-semibold">Unlimited</span>
+<span class="text-center font-body-sm text-body-sm text-secondary font-semibold">Unlimited</span>
+</div>
+<!-- Row 3: Vault Storage -->
+<div class="grid grid-cols-4 px-space-md py-3 items-center bg-surface-container">
+<span class="col-span-1 font-body-sm text-body-sm text-on-surface truncate">Offline Vault</span>
+<span class="text-center font-body-sm text-body-sm text-on-surface-variant">5 GB</span>
+<span class="text-center font-body-sm text-body-sm text-primary font-semibold">100 GB</span>
+<span class="text-center font-body-sm text-body-sm text-secondary font-semibold">1 TB</span>
+</div>
+<!-- Row 4: Spatial Sync -->
+<div class="grid grid-cols-4 px-space-md py-3 items-center bg-surface-container-low">
+<span class="col-span-1 font-body-sm text-body-sm text-on-surface truncate">Ad-Free Flow</span>
+<span class="text-center font-body-sm text-body-sm text-outline">
+<span class="material-symbols-outlined text-[16px]">close</span>
+</span>
+<span class="text-center text-primary">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</span>
+<span class="text-center text-secondary">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</span>
+</div>
+</div>
+</section>
+<!-- Editorial Audiophile Visual Feature -->
+<section class="mb-space-xl rounded-xl bg-surface-container-high p-space-md relative overflow-hidden shadow-md">
+<div class="flex items-center gap-space-md">
+<div class="w-20 h-20 rounded-lg overflow-hidden flex-shrink-0 bg-surface-container-highest">
+<img class="w-full h-full object-cover" data-alt="Close-up of premium high-end planar magnetic open-back audiophile headphones resting on dark obsidian slate with warm violet and amber mood backlighting, hyper-detailed texture, depth of field." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDPChOYhLRpwNmbkwy-XkLcpOlqfmhUdbOtkctatfX19pLeRCE2TCeAFrqKSDvblz6BPsqAqUJyVKK8oQlQAi2rQ6MoBpQYB8buBJU3RJHRO4YGePA18gtPKN46HMMQ_OfECurqF45XCgzLJV-pwV2f2BHRUY4BxC1hJVCjV89nBfoP2MKpaIyc4y73iJ6GInVl5FpagQ2IyfRkrBsWiNPQ5wXPdCjyS7QbXpfs0UU2"/>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-label-sm text-label-sm text-tertiary uppercase tracking-wider font-semibold">Hardware Alignment</span>
+<h4 class="font-title-md text-title-md text-on-surface truncate">DAC &amp; Amp Direct Pass</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2">Bypasses Android system audio resamplers directly to USB-C bitstream hardware.</p>
+</div>
+</div>
+</section>
+<!-- Trust & Guarantees -->
+<section class="flex flex-col items-center text-center px-space-sm mb-space-lg">
+<div class="flex items-center justify-center gap-space-md text-on-surface-variant mb-space-sm">
+<div class="flex items-center gap-1.5 font-label-md text-label-md">
+<span class="material-symbols-outlined text-primary text-[18px]">verified_user</span>
+<span>30-Day Guarantee</span>
+</div>
+<span class="text-outline-variant">•</span>
+<div class="flex items-center gap-1.5 font-label-md text-label-md">
+<span class="material-symbols-outlined text-tertiary text-[18px]">lock_reset</span>
+<span>1-Tap Cancellation</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant max-w-[280px]">
+      Student &amp; verified educator discounts (-40%) automatically calibrated during checkout.
+    </p>
+</section>
+</div>
+<script>
+  function setBillingCycle(mode) {
+    const btnMonthly = document.getElementById('btn-monthly');
+    const btnAnnual = document.getElementById('btn-annual');
+    const priceElements = document.querySelectorAll('.price-value');
+    const labelElements = document.querySelectorAll('.billing-label');
+
+    if (mode === 'monthly') {
+      btnMonthly.className = "w-1/2 py-2.5 rounded-full font-label-md text-label-md bg-primary text-on-primary font-semibold shadow-md transition-all duration-200 text-center";
+      btnAnnual.className = "w-1/2 py-2.5 rounded-full font-label-md text-label-md text-on-surface-variant transition-all duration-200 text-center flex items-center justify-center gap-1";
+
+      priceElements.forEach(el => {
+        el.textContent = el.getAttribute('data-monthly');
+      });
+      labelElements.forEach(el => {
+        el.textContent = '/ month, billed monthly';
+      });
+    } else {
+      btnAnnual.className = "w-1/2 py-2.5 rounded-full font-label-md text-label-md bg-primary text-on-primary font-semibold shadow-md transition-all duration-200 text-center flex items-center justify-center gap-1";
+      btnMonthly.className = "w-1/2 py-2.5 rounded-full font-label-md text-label-md text-on-surface-variant transition-all duration-200 text-center";
+
+      priceElements.forEach(el => {
+        el.textContent = el.getAttribute('data-annual');
+      });
+      labelElements.forEach(el => {
+        el.textContent = '/ month, billed annually';
+      });
+    }
+  }
+</script></main><aside class="fixed bottom-0 w-full z-50 pb-safe bg-surface/90 backdrop-blur-xl shadow-[0_-4px_16px_rgba(0,0,0,0.4)]"><div class="px-margin py-2"><div class="w-full max-w-[361px] mx-auto h-16 rounded-xl bg-surface-container-high px-3 flex items-center justify-between relative overflow-hidden"><div class="flex items-center gap-3 overflow-hidden"><div class="w-10 h-10 rounded-lg bg-surface-container-highest flex-shrink-0 flex items-center justify-center"><span class="material-symbols-outlined text-primary text-[20px]">graphic_eq</span></div><div class="flex flex-col truncate"><span class="font-title-md text-title-md text-on-surface truncate">Cadence Ambient Core</span><span class="font-body-sm text-body-sm text-on-surface-variant truncate">Hi-Res Lossless 24-bit/192kHz</span></div></div><div class="flex items-center gap-1"><button aria-label="Play or Pause" class="w-11 h-11 flex items-center justify-center text-on-surface hover:text-primary transition-colors"><span class="material-symbols-outlined text-[26px]">play_arrow</span></button></div><div class="absolute bottom-0 left-0 right-0 h-[2px] bg-surface-container-highest"><div class="h-full bg-primary w-3/5"></div></div></div></div></aside></body></html>

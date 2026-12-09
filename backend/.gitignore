@@ -1,0 +1,14 @@
+# Dart tooling
+.dart_tool/
+.packages
+build/
+coverage/
+
+# Environment secrets (never commit real .env files)
+.env
+.env.*
+!.env.example
+
+# Logs and temporary files
+*.log
+.DS_Store

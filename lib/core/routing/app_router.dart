@@ -22,7 +22,7 @@ import '../../features/discovery/screens/recommendations_screen.dart';
 import '../../features/discovery/screens/sound_archetypes_screen.dart';
 import '../../features/downloads/screens/downloads_screen.dart';
 import '../../features/downloads/screens/offline_vault_screen.dart';
-import '../../features/home/screens/home_screen.dart';
+
 import '../../features/library/screens/library_screen.dart';
 import '../../features/library/screens/liked_songs_screen.dart';
 import '../../features/library/screens/saved_albums_screen.dart';
@@ -51,6 +51,8 @@ import '../../features/settings/screens/storage_settings_screen.dart';
 import '../../features/splash/screens/splash_screen.dart';
 import '../../features/subscription/screens/checkout_screen.dart';
 import '../../features/subscription/screens/membership_screen.dart';
+import '../../shared/widgets/main_shell.dart';
+import '../widgets/app_empty_state.dart';
 import 'route_names.dart';
 
 /// Centralized route generator for Cadence AI.
@@ -70,7 +72,7 @@ abstract final class AppRouter {
       case RouteNames.forgotPassword:
         return _page(const ForgotPasswordScreen(), settings);
       case RouteNames.home:
-        return _page(const HomeScreen(), settings);
+        return _page(const MainShell(), settings);
       case RouteNames.fullPlayer:
         return _page(const FullPlayerScreen(), settings);
       case RouteNames.playingQueue:
@@ -160,7 +162,7 @@ abstract final class AppRouter {
       case RouteNames.storageSettings:
         return _page(const StorageSettingsScreen(), settings);
       default:
-        return _page(const HomeScreen(), settings);
+        return _page(_NotFoundScreen(routeName: settings.name), settings);
     }
   }
 
@@ -171,6 +173,32 @@ abstract final class AppRouter {
     return MaterialPageRoute<dynamic>(
       builder: (_) => child,
       settings: settings,
+    );
+  }
+}
+
+class _NotFoundScreen extends StatelessWidget {
+  const _NotFoundScreen({this.routeName});
+
+  final String? routeName;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Not Found')),
+      body: AppEmptyState(
+        title: 'Page not found',
+        subtitle: routeName == null
+            ? 'This screen does not exist.'
+            : 'No screen is registered for "$routeName".',
+        icon: Icons.explore_off_outlined,
+        action: ElevatedButton(
+          onPressed: () =>
+              Navigator.of(context)
+                  .pushNamedAndRemoveUntil(RouteNames.home, (route) => false),
+          child: const Text('Go to Home'),
+        ),
+      ),
     );
   }
 }

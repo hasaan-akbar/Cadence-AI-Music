@@ -10,11 +10,35 @@ class UserModel extends AppUser {
     super.avatarUrl,
     super.role = UserRole.listener,
     this.isEmailVerified = false,
+    this.onboardingCompleted = true,
     this.createdAt,
   });
 
   final bool isEmailVerified;
+  final bool onboardingCompleted;
   final DateTime? createdAt;
+
+  UserModel copyWith({
+    String? id,
+    String? email,
+    String? displayName,
+    String? avatarUrl,
+    UserRole? role,
+    bool? isEmailVerified,
+    bool? onboardingCompleted,
+    DateTime? createdAt,
+  }) {
+    return UserModel(
+      id: id ?? this.id,
+      email: email ?? this.email,
+      displayName: displayName ?? this.displayName,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      role: role ?? this.role,
+      isEmailVerified: isEmailVerified ?? this.isEmailVerified,
+      onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
 
   factory UserModel.fromMap(Map<String, dynamic> map) {
     return UserModel(
@@ -24,6 +48,7 @@ class UserModel extends AppUser {
       avatarUrl: map['avatarUrl'] as String?,
       role: UserRole.fromString(map['role'] as String?),
       isEmailVerified: map['isEmailVerified'] as bool? ?? false,
+      onboardingCompleted: map['onboardingCompleted'] as bool? ?? true,
       createdAt: map['createdAt'] is String
           ? DateTime.tryParse(map['createdAt'] as String)
           : null,
@@ -35,6 +60,7 @@ class UserModel extends AppUser {
     return <String, dynamic>{
       ...super.toMap(),
       'isEmailVerified': isEmailVerified,
+      'onboardingCompleted': onboardingCompleted,
       'createdAt': createdAt?.toIso8601String(),
     };
   }

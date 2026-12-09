@@ -1,15 +1,13 @@
-import '../../../core/services/storage_service.dart';
-
-/// Handles downloading audio assets from Firebase Storage for offline playback.
+/// Service contract for resolving audio asset downloads for offline playback.
+///
+/// Pending integration with the custom Dart backend and MongoDB media storage.
 class DownloadService {
-  DownloadService({StorageService? storageService})
-    : _storageService = storageService ?? StorageService();
+  const DownloadService();
 
-  final StorageService _storageService;
-
-  StorageService get storage => _storageService;
-
-  Future<String> resolveTrackDownloadUrl(String storagePath) {
-    return _storageService.getDownloadUrl(storagePath);
+  Future<String> resolveTrackDownloadUrl(String storagePath) async {
+    throw UnimplementedError(
+      'DownloadService.resolveTrackDownloadUrl requires Dart backend and '
+      'MongoDB media storage integration.',
+    );
   }
 }

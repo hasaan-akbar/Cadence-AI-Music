@@ -1,0 +1,202 @@
+import 'database_collections.dart';
+import 'mongo_connection.dart';
+
+/// Declarative definition for a MongoDB collection index.
+class IndexDefinition {
+  const IndexDefinition({
+    required this.collection,
+    required this.name,
+    required this.keys,
+    this.unique = false,
+    this.sparse = false,
+  });
+
+  final String collection;
+  final String name;
+  final Map<String, Object> keys;
+  final bool unique;
+  final bool sparse;
+}
+
+/// Central registry and idempotent initializer for Cadence AI MongoDB indexes,
+/// including required GridFS bucket indexes (not auto-created by `mongo_dart`).
+class DatabaseIndexes {
+  const DatabaseIndexes({
+    required this.connection,
+    this.gridFsBucketName = 'cadence_media',
+  });
+
+  final MongoConnection connection;
+  final String gridFsBucketName;
+
+  List<IndexDefinition> get definitions => <IndexDefinition>[
+    const IndexDefinition(
+      collection: DatabaseCollections.users,
+      name: 'idx_users_user_id_unique',
+      keys: <String, Object>{'userId': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.users,
+      name: 'idx_users_email_unique',
+      keys: <String, Object>{'email': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.sessions,
+      name: 'idx_sessions_session_id_unique',
+      keys: <String, Object>{'sessionId': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.sessions,
+      name: 'idx_sessions_user_id',
+      keys: <String, Object>{'userId': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.sessions,
+      name: 'idx_sessions_expires_at',
+      keys: <String, Object>{'expiresAt': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.refreshTokens,
+      name: 'idx_refresh_tokens_hash_unique',
+      keys: <String, Object>{'tokenHash': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.passwordResets,
+      name: 'idx_password_resets_token_hash_unique',
+      keys: <String, Object>{'tokenHash': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.emailVerifications,
+      name: 'idx_email_verifications_token_hash_unique',
+      keys: <String, Object>{'tokenHash': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.playlists,
+      name: 'idx_playlists_owner_id',
+      keys: <String, Object>{'ownerId': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.tracks,
+      name: 'idx_tracks_track_id_unique',
+      keys: <String, Object>{'trackId': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.tracks,
+      name: 'idx_tracks_trending_score',
+      keys: <String, Object>{'trendingScore': -1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.tracks,
+      name: 'idx_tracks_categories',
+      keys: <String, Object>{'categories': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.likedTracks,
+      name: 'idx_liked_tracks_user_track_unique',
+      keys: <String, Object>{'userId': 1, 'trackId': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.likedTracks,
+      name: 'idx_liked_tracks_user_created',
+      keys: <String, Object>{'userId': 1, 'createdAt': -1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.listeningHistory,
+      name: 'idx_listening_history_user_played_at',
+      keys: <String, Object>{'userId': 1, 'playedAt': -1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.tracks,
+      name: 'idx_tracks_title',
+      keys: <String, Object>{'title': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.tracks,
+      name: 'idx_tracks_artist_name',
+      keys: <String, Object>{'artistName': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.tracks,
+      name: 'idx_tracks_genres',
+      keys: <String, Object>{'genres': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.artists,
+      name: 'idx_artists_artist_id_unique',
+      keys: <String, Object>{'artistId': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.artists,
+      name: 'idx_artists_name',
+      keys: <String, Object>{'name': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.albums,
+      name: 'idx_albums_album_id_unique',
+      keys: <String, Object>{'albumId': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.albums,
+      name: 'idx_albums_title',
+      keys: <String, Object>{'title': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.playlists,
+      name: 'idx_playlists_name',
+      keys: <String, Object>{'name': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.recentSearches,
+      name: 'idx_recent_searches_user_created',
+      keys: <String, Object>{'userId': 1, 'createdAt': -1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.recentSearches,
+      name: 'idx_recent_searches_user_query_unique',
+      keys: <String, Object>{'userId': 1, 'normalizedQuery': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.mediaMetadata,
+      name: 'idx_media_metadata_gridfs_file_id_unique',
+      keys: <String, Object>{'gridFsFileId': 1},
+      unique: true,
+    ),
+    // GridFS specification indexes (mongo_dart does not ensure these automatically).
+    IndexDefinition(
+      collection: '$gridFsBucketName.files',
+      name: 'idx_gridfs_files_filename_upload_date',
+      keys: const <String, Object>{'filename': 1, 'uploadDate': 1},
+    ),
+    IndexDefinition(
+      collection: '$gridFsBucketName.chunks',
+      name: 'idx_gridfs_chunks_files_id_n_unique',
+      keys: const <String, Object>{'files_id': 1, 'n': 1},
+      unique: true,
+    ),
+  ];
+
+  /// Creates all declared indexes idempotently against the active MongoDB database.
+  Future<void> ensureIndexes() async {
+    final db = connection.db;
+    for (final index in definitions) {
+      await db.createIndex(
+        index.collection,
+        keys: Map<String, dynamic>.from(index.keys),
+        unique: index.unique,
+        sparse: index.sparse,
+        name: index.name,
+      );
+    }
+  }
+}

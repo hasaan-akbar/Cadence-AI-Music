@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,600;0,8..60,700;1,8..60,600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#13121c;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "secondary-fixed": "#d8e2ff", "secondary-container": "#0566d9", "surface-variant": "#34343e", "surface-dim": "#13121c", "primary": "#d0bcff", "tertiary-fixed": "#6bff8f", "surface-container": "#1f1f28", "surface": "#13121c", "on-primary-fixed-variant": "#5516be", "inverse-primary": "#6d3bd7", "inverse-on-surface": "#302f3a", "on-surface": "#e4e1ee", "error-container": "#93000a", "error": "#ffb4ab", "surface-tint": "#d0bcff", "on-tertiary": "#003915", "outline-variant": "#494454", "surface-container-highest": "#34343e", "outline": "#958ea0", "surface-container-lowest": "#0d0d16", "tertiary-fixed-dim": "#4ae176", "secondary": "#adc6ff", "on-secondary-fixed": "#001a42", "primary-fixed-dim": "#d0bcff", "background": "#13121c", "secondary-fixed-dim": "#adc6ff", "surface-bright": "#393843", "on-error": "#690005", "on-primary-container": "#340080", "inverse-surface": "#e4e1ee", "on-tertiary-container": "#003111", "tertiary": "#4ae176", "surface-container-high": "#292933", "on-secondary": "#002e6a", "surface-container-low": "#1b1b24", "on-tertiary-fixed": "#002109", "on-primary": "#3c0091", "on-surface-variant": "#cbc3d7", "on-primary-fixed": "#23005c", "on-tertiary-fixed-variant": "#005321", "on-error-container": "#ffdad6", "on-background": "#e4e1ee", "on-secondary-container": "#e6ecff", "primary-container": "#a078ff", "on-secondary-fixed-variant": "#004395", "tertiary-container": "#00a74b", "primary-fixed": "#e9ddff" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-xs": "0.25rem", "space-lg": "1.5rem", "space-xl": "2rem", "space-sm": "0.5rem", "margin-expanded": "1.5rem", "margin": "1rem", "gutter": "1rem", "gutter-sm": "0.75rem", "space-md": "1rem" }, "fontFamily": { "body-sm": ["Inter"], "body-md": ["Inter"], "body-lg": ["Inter"], "headline-xl": ["\"Source Serif 4\""], "headline-lg-mobile": ["\"Source Serif 4\""], "headline-xl-mobile": ["\"Source Serif 4\""], "label-sm": ["Inter"], "headline-md": ["\"Source Serif 4\""], "label-md": ["Inter"], "headline-lg": ["\"Source Serif 4\""], "title-md": ["Inter"] }, "fontSize": { "body-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "400" }], "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }], "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-lg-mobile": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "700" }], "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "0em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }], "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "title-md": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "600" }] } } } }</script><style>body { min-height: max(884px, 100dvh); }</style><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface-container-lowest/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.35)]"><div class="flex items-center justify-between px-margin h-16"><div class="flex items-center gap-space-sm"><img alt="Cadence AI Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAlqDRZ4FN2KfEU1WGA8bS5YU2ApGtMOffwwT73HrASbG-jMiHeOiZDiE3tKQvQ_UDam0HCAvMd6q2FZiCpQtLiqQE_lvfUk_g0tgS9p1zF8zG-lg09t-PYR1f8ZB9bykffhwF5PauiXr1QQ91XHQBax_Unv8dEC8zlPxEl5QiNSlFXtnn3jwRRVJvUkGl4Kedq664SHMXXVMKFvs2ELVOckxZjbmBPcxMniDy2aP08"/><div class="flex flex-col"><span class="font-headline-md text-headline-md tracking-tight text-on-surface leading-none">Cadence</span><span class="font-label-sm text-label-sm text-on-surface-variant leading-tight">Home Discovery</span></div></div><div class="flex items-center gap-space-sm"><button aria-label="Notifications" class="relative w-11 h-11 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[22px]">notifications</span><span class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-primary-container ring-2 ring-surface-container-lowest"></span></button><div class="w-11 h-11 flex items-center justify-center"><img alt="Profile" class="w-8 h-8 rounded-full object-cover ring-1 ring-outline/30" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDvbSK-AIzGkzPkHqYasRjaGhys4tud7rf9XnzNlSmWYJB6rPd6sBWrOBHE7mjLJ1pssBw42Cnpi3fBbfmpwy_SKSwYtg2HipwEcIOCnRe1I1R42IInUanhD3kycWXbQfFkwO6JlUd11q7iG5PupJRlHmCTcI_WAP2gWSWK7Bm400WhBifzPPkzfOls0IjDE7_o6nolKNGvkRKCxNc-mBt8ZfL0fWV2Ufo-pMVdvWa1"/></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-40 bg-surface min-h-screen"><div class="flex flex-col w-full text-on-surface">
+<!-- Search Input Header Deck -->
+<section class="px-margin pt-space-xs pb-space-sm flex flex-col gap-space-sm">
+<div class="flex items-center gap-space-xs">
+<div class="flex-1 flex items-center h-12 px-space-sm bg-surface-container-low rounded-xl shadow-inner gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[22px]">search</span>
+<input aria-label="Active search query" class="flex-1 bg-transparent text-on-surface font-body-md text-body-md focus:outline-none min-w-0 tracking-tight" type="text" value="Cyberpunk Synthwave"/>
+<button aria-label="Clear query" class="w-8 h-8 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors active:scale-95" type="button">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+<button aria-label="Voice search" class="w-8 h-8 flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors active:scale-95" type="button">
+<span class="material-symbols-outlined text-[20px]">mic</span>
+</button>
+</div>
+<button aria-label="Filter active results" class="relative h-12 px-space-sm bg-surface-container-high rounded-xl flex items-center justify-center gap-1.5 text-on-surface active:scale-95 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px] text-primary">tune</span>
+<span class="font-label-sm text-label-sm text-primary font-bold">(3 active)</span>
+</button>
+</div>
+<!-- Segmented Chips Filter Carousel -->
+<div class="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-margin px-margin py-1">
+<button class="flex-shrink-0 h-8 px-3.5 rounded-full bg-primary-container text-on-primary font-label-md text-label-md shadow-sm flex items-center gap-1.5 transition-all">
+<span class="material-symbols-outlined text-[16px]">done</span>
+<span>All Results</span>
+</button>
+<button class="flex-shrink-0 h-8 px-3 rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors">
+        Tracks (48)
+      </button>
+<button class="flex-shrink-0 h-8 px-3 rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors">
+        Artists (12)
+      </button>
+<button class="flex-shrink-0 h-8 px-3.5 rounded-full bg-surface-container-high text-secondary flex items-center gap-1 font-label-md text-label-md transition-colors">
+<span class="material-symbols-outlined text-[14px]">auto_awesome</span>
+        AI Prompted Stems (24)
+      </button>
+<button class="flex-shrink-0 h-8 px-3 rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors">
+        Playlists (19)
+      </button>
+<button class="flex-shrink-0 h-8 px-3 rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors">
+        Albums (8)
+      </button>
+</div>
+</section>
+<!-- Top Best Match Hero Card -->
+<section class="px-margin mt-space-xs">
+<div class="flex flex-col bg-surface-container rounded-xl overflow-hidden shadow-lg p-space-sm gap-space-sm relative">
+<div class="flex items-center justify-between">
+<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10">
+<span class="material-symbols-outlined text-primary text-[14px]">neurology</span>
+<span class="font-label-sm text-label-sm text-primary tracking-wide uppercase">Top Result • 99% AI Match</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Editorial Pick</span>
+</div>
+<div class="flex gap-space-sm">
+<div class="relative w-28 h-28 rounded-lg overflow-hidden flex-shrink-0 shadow-md">
+<img class="w-full h-full object-cover" data-alt="Futuristic cyber city illuminated by neon violet, deep magenta, and laser cyan rain puddles with soaring brutalist skyscrapers, holographic advertising signs reflecting in wet asphalt, dark atmospheric synthwave digital painting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCPqDxiaGuSrMBlNKgL5wSsNoJMGBXgBLegdB60UqIZMwGmDexxCDifLGPApqduB14OXq9jckrAIk-nWXUT8T0LDz_GcQJ9Pw94ItHeE-ARtQ-xhUAi6jM9G-XELyBBYi8ygsXEi3FbKQuKN85ACJ4f58BtxI29CnLRbHwlPr46z2d3mOKnj4xzrZruutwDJklWW9PHYJNF-y2xbI3DjKHBvSzM0u1akx0MtCmty6Nk"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-transparent"></div>
+<span class="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-surface-container-lowest/90 font-label-sm text-label-sm text-primary">MASTER</span>
+</div>
+<div class="flex flex-col justify-center min-w-0 flex-1">
+<span class="font-headline-md text-headline-md font-semibold text-on-surface tracking-tight truncate leading-tight">Neon Rain Arpeggio</span>
+<span class="font-title-md text-title-md text-primary truncate mt-0.5">Kaelen Vance &amp; Sable Synth</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1 line-clamp-2 leading-tight">
+            Album • Cybernetic Drift (2024) • 12 Tracks • 24-bit Lossless
+          </p>
+</div>
+</div>
+<div class="flex items-center gap-space-xs pt-1">
+<button class="flex-1 h-11 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md flex items-center justify-center gap-2 active:scale-98 transition-transform shadow-md" onclick="this.classList.toggle('scale-95')" type="button">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+<span>Play Match</span>
+</button>
+<button aria-label="Add to Library" class="h-11 px-space-sm rounded-lg bg-surface-container-high text-on-surface hover:text-primary font-label-md text-label-md flex items-center justify-center gap-1.5 active:scale-95 transition-all" type="button">
+<span class="material-symbols-outlined text-[18px]">library_add</span>
+<span>Library</span>
+</button>
+<button aria-label="Share or more options" class="w-11 h-11 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-colors" type="button">
+<span class="material-symbols-outlined text-[20px]">more_vert</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Matching Tracks Section -->
+<section class="mt-space-lg px-margin flex flex-col">
+<div class="flex items-center justify-between mb-space-xs">
+<div class="flex items-baseline gap-2">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">Tracks</h2>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Instant Stream</span>
+</div>
+<button class="font-label-md text-label-md text-primary hover:text-primary-fixed transition-colors">See all 48</button>
+</div>
+<div class="flex flex-col bg-surface-container-low rounded-xl overflow-hidden shadow-sm">
+<!-- Item 1 -->
+<div class="flex items-center justify-between p-space-sm hover:bg-surface-container-high/60 transition-colors">
+<div class="flex items-center gap-space-sm min-w-0 flex-1">
+<span class="font-label-md text-label-md text-on-surface-variant w-5 text-center flex-shrink-0">01</span>
+<div class="relative w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 shadow">
+<img class="w-full h-full object-cover" data-alt="Dark midnight highway in 1980s retro cyber neon, glowing violet horizon grid, red tail lights streaking at high speed in digital synthesizer vapor aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAKPNHG1VZzpnQcv-TadYMqwf817CZLBIA0K0hOLCctDQQjfS8Oc1xcrfLROsLpkYpkq7UQjbMSIqdmZ2P7j8XXXXz2KlowJ24he72IR2mop63IwaLwlOhG06DStaPFqhWyoh67wVKD9L7TBgecs43qIouQhtWzCNbUBf-ri5j83HcFFKvqKAX_I-sdlWpCu5kr8FEzTziBSpUouq_CXJJpqcAsbO8F7HgGD4A8NLRU"/>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center gap-1.5">
+<span class="font-title-md text-title-md text-on-surface truncate">Midnight Overdrive</span>
+</div>
+<div class="flex items-center gap-2 mt-0.5">
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">CyberMatrix</span>
+<span class="inline-block px-1 rounded bg-surface-container font-label-sm text-label-sm text-primary-fixed flex-shrink-0">Lossless</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1 flex-shrink-0 ml-space-xs">
+<span class="font-body-sm text-body-sm text-on-surface-variant mr-1">3:42</span>
+<button aria-label="Unlike track" class="w-9 h-9 flex items-center justify-center text-primary active:scale-90 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">favorite</span>
+</button>
+<button aria-label="Options" class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Item 2 -->
+<div class="flex items-center justify-between p-space-sm bg-surface-container/30 hover:bg-surface-container-high/60 transition-colors">
+<div class="flex items-center gap-space-sm min-w-0 flex-1">
+<span class="font-label-md text-label-md text-on-surface-variant w-5 text-center flex-shrink-0">02</span>
+<div class="relative w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 shadow">
+<img class="w-full h-full object-cover" data-alt="Glacial ice cyber city with frosted holographic blue wires, cold neon cyan spotlights, high-tech dystopian frozen metropolis." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBDv8wMUcb5CzndRPfJnzsSSgXAzt9ID2zQT-qoPRu7NwvhlZgJT5EDh3W5aA8WrZj4wWvYN4JBaJ_6OnwssQJyqWUUKQJw_CjUN-qpoJ-ARRmUW_V1Tm5IuXPp-WknurZwAtjAiPkSa4Qx7kyJGXSy0s1yPOCYeRD_jid1e-G6wWNa7mZZH8lJOk5ATh5UiNDaU8-Cu_3EO68yt6S9CWEs1SSv5CQauXu3o6LMS3mr"/>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<span class="font-title-md text-title-md text-on-surface truncate">Sub-Zero Dystopia</span>
+<div class="flex items-center gap-2 mt-0.5">
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">NeuroDyne</span>
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-secondary-container/40 text-secondary-fixed font-label-sm text-label-sm flex-shrink-0">
+<span class="material-symbols-outlined text-[11px]">splitscreen</span>
+<span>Stems</span>
+</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1 flex-shrink-0 ml-space-xs">
+<span class="font-body-sm text-body-sm text-on-surface-variant mr-1">4:18</span>
+<button aria-label="Favorite track" class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-primary active:scale-90 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px]">favorite</span>
+</button>
+<button aria-label="Options" class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Item 3 -->
+<div class="flex items-center justify-between p-space-sm hover:bg-surface-container-high/60 transition-colors">
+<div class="flex items-center gap-space-sm min-w-0 flex-1">
+<span class="font-label-md text-label-md text-on-surface-variant w-5 text-center flex-shrink-0">03</span>
+<div class="relative w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 shadow">
+<img class="w-full h-full object-cover" data-alt="Shinjuku neon alleys year 2088, gigantic translucent violet geisha hologram floating above cybernetic crowd with flying vehicles in rainy mist." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAyac--KizD1wHx_AeHe4hGjc2oyDAJB7OtyioAGzcdJuKkdfvHbfT1jK-SK_u2WjXM0wBJOqnKIlmac2vxIHDFmYr5ZbALUV9BsGTJQpq9cGU3uBZ1SqRHcACSq1FJBlaeQUAqVZQWC9m-6bOnPA6M1vUNfEJrGWjcbjAqSzF3aUfKAC3n4PliKY1cKetkCSSalniFWh9gEBDo2Z8fOcoTv_0M4S-P6xpeYi5B24uo"/>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<span class="font-title-md text-title-md text-on-surface truncate">Tokyo Hologram 2088</span>
+<div class="flex items-center gap-2 mt-0.5">
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Sora Vance</span>
+<span class="inline-block px-1 rounded bg-surface-container font-label-sm text-label-sm text-primary-fixed flex-shrink-0">Lossless</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1 flex-shrink-0 ml-space-xs">
+<span class="font-body-sm text-body-sm text-on-surface-variant mr-1">3:15</span>
+<button aria-label="Favorite track" class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-primary active:scale-90 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px]">favorite</span>
+</button>
+<button aria-label="Options" class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Item 4 -->
+<div class="flex items-center justify-between p-space-sm bg-surface-container/30 hover:bg-surface-container-high/60 transition-colors">
+<div class="flex items-center gap-space-sm min-w-0 flex-1">
+<span class="font-label-md text-label-md text-on-surface-variant w-5 text-center flex-shrink-0">04</span>
+<div class="relative w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 shadow">
+<img class="w-full h-full object-cover" data-alt="Gothic architectural cathedral made of reflective chrome and glowing fiber optics, synthwave laser beams piercing stained cybernetic glass." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCyUvb_-UrjvC3R1rcLU9WdpLKM0beeQGBpKp803t4SgFEb8IZdVmub5YoovFds1J_g7y5NJKasV0lrNsxmsRye-Jr2TRPuqhZ_DVPSclL1xzqxYj6K6_FvMVN1C1_jr_b67NzVaNJi-weJ1ENjkZN9ae4EUSvuM_gPO7aU8oT1nFL95uwLo3MfpyIUP8LmoV2wHw9FfP4q3G1rMAhjO7YsaJfbjuhs1xmmKJS5T94l"/>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<span class="font-title-md text-title-md text-on-surface truncate">Chrome Cathedral</span>
+<div class="flex items-center gap-2 mt-0.5">
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Lyra Collective</span>
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-tertiary-container/30 text-tertiary-fixed font-label-sm text-label-sm flex-shrink-0">
+<span class="material-symbols-outlined text-[11px]">headphones</span>
+<span>Binaural 40Hz</span>
+</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1 flex-shrink-0 ml-space-xs">
+<span class="font-body-sm text-body-sm text-on-surface-variant mr-1">5:04</span>
+<button aria-label="Favorite track" class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-primary active:scale-90 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px]">favorite</span>
+</button>
+<button aria-label="Options" class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<!-- Matching Artists Carousel -->
+<section class="mt-space-lg">
+<div class="px-margin flex items-center justify-between mb-space-xs">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">Artists</h2>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Verified Creators</span>
+</div>
+<div class="flex gap-3 overflow-x-auto no-scrollbar px-margin pb-2">
+<!-- Artist 1 -->
+<div class="flex-shrink-0 w-36 bg-surface-container p-3 rounded-xl flex flex-col items-center text-center shadow-md">
+<div class="relative w-18 h-18 mb-2">
+<div class="w-16 h-16 rounded-full overflow-hidden shadow mx-auto">
+<img class="w-full h-full object-cover" data-alt="Editorial portrait of Kaelen Vance, cyber synthwave producer with sleek futuristic audio headset, glowing ultraviolet studio rim lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAaPxLDDfWItp7g4w9jw3fbJKHNDRqyXEaeLqkGON546Zr5frmEFLHZgPS-aMvCCxO3dkOjLeLgxNuEHy4uzquF-gc0u_o10_YZxFR4TPuGNIe2-pcxtdH7wNnr2ZCNnD1KixVYfGVyODElZ3_Xmt6hw3-hyy17Bv1cWEWqy5KQLKHPnnQ6Zm_HHhsi2A_5JQdq2F6tlQtSTaTklveTYBJ6_iz1Q9s1Uk9ggdj2nsl0"/>
+</div>
+<span class="absolute bottom-0 right-2 w-5 h-5 rounded-full bg-primary-container text-on-primary flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">verified</span>
+</span>
+</div>
+<span class="font-title-md text-title-md text-on-surface truncate w-full">Kaelen Vance</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">182K Listeners</span>
+<button class="mt-2.5 w-full h-7 rounded-full bg-surface-variant text-on-surface font-label-sm text-label-sm hover:bg-surface-bright transition-colors">
+          Following
+        </button>
+</div>
+<!-- Artist 2 -->
+<div class="flex-shrink-0 w-36 bg-surface-container p-3 rounded-xl flex flex-col items-center text-center shadow-md">
+<div class="relative w-18 h-18 mb-2">
+<div class="w-16 h-16 rounded-full overflow-hidden shadow mx-auto">
+<img class="w-full h-full object-cover" data-alt="Portrait of female electronic synthwave musician Sable Synth wearing tinted violet cyberpunk eyewear against deep indigo studio background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCUBf0DvBe_0ZNXXDEBwsMFhK_s0lcKQVaNpd2PwRP9XOuvpljLUFE2V9YHW_DymJwHgghnDrLyBb3FVeR_pVxVEbBckoDI8oTcGZTXImVag04iNSPjtk0KywyqbinyBLsDXsm4H4MhnN7FMOfT1GxI6jxgjyZ-kapccEcj4l0he_lMV4IRN0h18jQSuVXo-bCMUyyZzBRWp-0eOVaEcyMPD5QJAovyUYv6QCtoX93Y"/>
+</div>
+<span class="absolute bottom-0 right-2 w-5 h-5 rounded-full bg-primary-container text-on-primary flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">verified</span>
+</span>
+</div>
+<span class="font-title-md text-title-md text-on-surface truncate w-full">Sable Synth</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">94K Listeners</span>
+<button class="mt-2.5 w-full h-7 rounded-full bg-primary-container text-on-primary font-label-sm text-label-sm hover:opacity-90 transition-opacity">
+          + Follow
+        </button>
+</div>
+<!-- Artist 3 -->
+<div class="flex-shrink-0 w-36 bg-surface-container p-3 rounded-xl flex flex-col items-center text-center shadow-md">
+<div class="relative w-18 h-18 mb-2">
+<div class="w-16 h-16 rounded-full overflow-hidden shadow mx-auto">
+<img class="w-full h-full object-cover" data-alt="Duo music producers NeuroDyne in futuristic metallic streetwear illuminated by geometric cyan laser projections in nocturnal sound lab." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA_DaBFkRMj9SJswWILRZOX--fjR6D5RlcytZWGpiHE31Bc5rqOLs5flYhn5XZbWnOADARYmbigYCRN76o-kqvwuYf1AUnGEiQFqNWer9X-MVUauVCF0VMCTilxs7FH2XuN0y9jIfvRuMM6iRNvRq_ozYgFSuW0jgAGkJnfwZIEMsdW_gUioGBCNZRNxSdzanx2U_wFMt8zBdxhXsdrBzrgrfEw12Vxn1nmbD-nZRjW"/>
+</div>
+<span class="absolute bottom-0 right-2 w-5 h-5 rounded-full bg-primary-container text-on-primary flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">verified</span>
+</span>
+</div>
+<span class="font-title-md text-title-md text-on-surface truncate w-full">NeuroDyne</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">210K Listeners</span>
+<button class="mt-2.5 w-full h-7 rounded-full bg-primary-container text-on-primary font-label-sm text-label-sm hover:opacity-90 transition-opacity">
+          + Follow
+        </button>
+</div>
+</div>
+</section>
+<!-- Related AI Curated Playlists (2-Column Grid) -->
+<section class="mt-space-lg px-margin">
+<div class="flex items-center justify-between mb-space-xs">
+<div class="flex items-center gap-1.5">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">Curated Playlists</h2>
+<span class="material-symbols-outlined text-secondary text-[18px]">auto_awesome</span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-medium">Algorithmic</span>
+</div>
+<div class="grid grid-cols-2 gap-space-sm">
+<!-- Playlist 1 -->
+<div class="flex flex-col bg-surface-container rounded-xl overflow-hidden shadow-md group active:scale-98 transition-transform">
+<div class="relative aspect-square w-full overflow-hidden">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Endless neon highway stretching toward retro purple sun at 2am, glowing cyber street lamps, retro wave dreamscape art." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD_i3SnZfVZQY7lIdDWlrJ7K69hyLXyt14nRm1sM4S-peaygGYVhzLvK-nYNfJMloTr2tflgKcKzTRvqGvg936vabyckbI2kHf7rY8bgZ_c_5mg03sgvWgQ2BCdDhgCh2mssUH6rpzhOv2s6Z-kx3Xd0fBn1U_pXWk7LJS1KfhmqlRX1Qz8DA9hZeicjSqaWhbRo_7jcab6fR96ynw3oNEmqhVUqbxgRrj6n2P4vh3N"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-transparent"></div>
+<button aria-label="Quick play playlist" class="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-primary-container text-on-primary flex items-center justify-center shadow-lg" type="button">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<div class="p-space-sm flex flex-col">
+<span class="font-title-md text-title-md text-on-surface truncate font-semibold">Neon Highway 2AM</span>
+<span class="font-label-sm text-label-sm text-secondary flex items-center gap-1 mt-0.5">
+<span class="material-symbols-outlined text-[12px]">bolt</span>
+<span>AI Curated</span>
+</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant mt-1">35 tracks • 2h 14m</span>
+</div>
+</div>
+<!-- Playlist 2 -->
+<div class="flex flex-col bg-surface-container rounded-xl overflow-hidden shadow-md group active:scale-98 transition-transform">
+<div class="relative aspect-square w-full overflow-hidden">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Abstract cyber glitch pattern with chrome liquid textures, reflective metallic cubes floating in dark violet cybernetic space." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAE0wzsUiAN4pDe8ZgrzOFsr8kdAL-2p-T8mws04RSaF5FumdtpXfCeyAW991bIFSiROHxsm9Yld2Tkd6QMjKLe4gLRXm7-8_T5XjRdNVr2mgNVo-nfV-8Jsa6CPu3Vyl7sAk9cCFtK7qPL-DeVWN64xvI6Ansb71hLbKKsCTTxjWsk2-qsQIgD209RC0oAEcMvm_H6MVWkEVzEzK8sc4E51zNwgv8sCP1h30DePNqk"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-transparent"></div>
+<button aria-label="Quick play playlist" class="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-primary-container text-on-primary flex items-center justify-center shadow-lg" type="button">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<div class="p-space-sm flex flex-col">
+<span class="font-title-md text-title-md text-on-surface truncate font-semibold">Glitch &amp; Chrome Focus</span>
+<span class="font-label-sm text-label-sm text-secondary flex items-center gap-1 mt-0.5">
+<span class="material-symbols-outlined text-[12px]">bolt</span>
+<span>AI Curated</span>
+</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant mt-1">50 tracks • 3h 05m</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Query Feedback / Generative AI Banner -->
+<section class="mt-space-lg px-margin pb-space-lg">
+<div class="relative overflow-hidden bg-gradient-to-r from-surface-container-high to-surface-container rounded-xl p-space-md shadow-lg flex items-center justify-between gap-space-sm">
+<div class="flex items-start gap-space-sm">
+<div class="w-10 h-10 rounded-full bg-secondary-container/40 flex items-center justify-center flex-shrink-0 text-secondary-fixed">
+<span class="material-symbols-outlined text-[22px]">smart_toy</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-label-sm text-label-sm text-secondary uppercase font-bold tracking-wider">Generative Synthesis</span>
+<p class="font-body-md text-body-md text-on-surface font-medium leading-snug mt-0.5">
+            Looking for custom generation?
+          </p>
+<span class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+            Synthesize your own Cyberpunk track in AI Studio.
+          </span>
+</div>
+</div>
+<a aria-label="Navigate to AI Studio" class="w-10 h-10 rounded-full bg-primary-container text-on-primary flex items-center justify-center flex-shrink-0 shadow active:scale-95 transition-transform" href="#">
+<span class="material-symbols-outlined text-[20px]">arrow_forward</span>
+</a>
+</div>
+</section>
+</div>
+<script>
+  // Simple micro-interactions for favorite toggling & feedback
+  document.querySelectorAll('button[aria-label="Favorite track"], button[aria-label="Unlike track"]').forEach((btn) => {
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      const icon = this.querySelector('.material-symbols-outlined');
+      const isFilled = icon.style.fontVariationSettings && icon.style.fontVariationSettings.includes("'FILL' 1");
+      if (isFilled) {
+        icon.style.fontVariationSettings = "'FILL' 0";
+        this.classList.remove('text-primary');
+        this.classList.add('text-on-surface-variant');
+        this.setAttribute('aria-label', 'Favorite track');
+      } else {
+        icon.style.fontVariationSettings = "'FILL' 1";
+        this.classList.add('text-primary');
+        this.classList.remove('text-on-surface-variant');
+        this.setAttribute('aria-label', 'Unlike track');
+      }
+    });
+  });
+</script></main><aside class="fixed bottom-[72px] inset-x-0 z-40 px-margin pointer-events-none pb-safe"><div class="pointer-events-auto relative overflow-hidden flex items-center justify-between h-16 px-space-sm bg-surface-container-high/95 backdrop-blur-xl rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.6)]"><div class="flex items-center gap-space-sm min-w-0 flex-1 mr-space-sm"><div class="w-11 h-11 rounded-lg bg-surface-variant flex-shrink-0 flex items-center justify-center overflow-hidden"><span class="material-symbols-outlined text-primary text-[24px]">album</span></div><div class="min-w-0 flex-1 flex flex-col justify-center"><span class="font-title-md text-title-md text-on-surface truncate">Midnight Resonance</span><span class="font-body-sm text-body-sm text-on-surface-variant truncate">Kaelen Vance • AI Synthwave</span></div></div><div class="flex items-center gap-space-xs flex-shrink-0"><button aria-label="Queue" class="w-11 h-11 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">queue_music</span></button><button aria-label="Play or Pause" class="w-11 h-11 flex items-center justify-center rounded-full bg-primary-container text-on-primary transition-transform active:scale-95"><span class="material-symbols-outlined text-[24px]">play_arrow</span></button><button aria-label="Next track" class="w-11 h-11 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[22px]">skip_next</span></button></div><div class="absolute bottom-0 left-0 right-0 h-0.5 bg-surface-variant"><div class="h-full bg-primary w-2/5 rounded-full"></div></div></div></aside><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface-container-low/95 backdrop-blur-xl shadow-[0_-4px_16px_rgba(0,0,0,0.45)]" data-active-classes="text-primary font-bold"><div class="h-16 px-space-xs flex items-center justify-around"><a class="flex flex-col items-center justify-center gap-0.5 min-w-[56px] h-12 text-on-surface-variant hover:text-on-surface transition-all" data-path="home-discovery" href="#"><span class="material-symbols-outlined text-[22px]">home</span><span class="font-label-sm text-label-sm">Home</span></a><a class="flex flex-col items-center justify-center gap-0.5 min-w-[56px] h-12 text-on-surface-variant hover:text-on-surface transition-all" data-path="search-explore" href="#"><span class="material-symbols-outlined text-[22px]">search</span><span class="font-label-sm text-label-sm">Search</span></a><a class="flex flex-col items-center justify-center gap-0.5 min-w-[56px] h-12 text-on-surface-variant hover:text-on-surface transition-all" data-path="ai-music-studio" href="#"><div class="relative flex items-center justify-center"><span class="material-symbols-outlined text-[22px] text-primary">auto_awesome</span><span class="absolute -top-1 -right-2 w-2 h-2 rounded-full bg-primary ring-2 ring-surface-container-low"></span></div><span class="font-label-sm text-label-sm">Studio</span></a><a class="flex flex-col items-center justify-center gap-0.5 min-w-[56px] h-12 text-on-surface-variant hover:text-on-surface transition-all" data-path="library-playlists" href="#"><span class="material-symbols-outlined text-[22px]">library_music</span><span class="font-label-sm text-label-sm">Library</span></a><a class="flex flex-col items-center justify-center gap-0.5 min-w-[56px] h-12 text-on-surface-variant hover:text-on-surface transition-all" data-path="user-profile" href="#"><span class="material-symbols-outlined text-[22px]">person</span><span class="font-label-sm text-label-sm">Profile</span></a></div></nav></body></html>

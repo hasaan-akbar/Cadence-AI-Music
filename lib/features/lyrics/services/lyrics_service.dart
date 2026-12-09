@@ -1,18 +1,12 @@
-import '../../../core/constants/firebase_constants.dart';
-import '../../../core/services/firestore_service.dart';
-
-/// Handles Firestore persistence and retrieval of track lyrics.
+/// Service contract for persistence and retrieval of track lyrics.
+///
+/// Pending integration with the custom Dart backend and MongoDB.
 class LyricsService {
-  LyricsService({FirestoreService? firestoreService})
-    : _firestoreService = firestoreService ?? FirestoreService();
-
-  final FirestoreService _firestoreService;
+  const LyricsService();
 
   Future<Map<String, dynamic>?> fetchLyrics(String trackId) async {
-    final snapshot = await _firestoreService.getDocument(
-      FirebaseConstants.lyricsCollection,
-      trackId,
+    throw UnimplementedError(
+      'LyricsService.fetchLyrics requires Dart backend and MongoDB integration.',
     );
-    return snapshot.data();
   }
 }

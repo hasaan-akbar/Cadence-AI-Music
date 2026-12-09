@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,600;0,8..60,700;1,8..60,600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "inverse-on-surface": "#302f3a", "surface-container-high": "#292933", "outline": "#958ea0", "on-tertiary-fixed": "#002109", "on-surface-variant": "#cbc3d7", "surface-variant": "#34343e", "inverse-surface": "#e4e1ee", "tertiary-fixed-dim": "#4ae176", "surface-container": "#1f1f28", "secondary": "#adc6ff", "on-secondary-fixed": "#001a42", "surface": "#13121c", "secondary-container": "#0566d9", "surface-container-low": "#1b1b24", "secondary-fixed": "#d8e2ff", "primary": "#d0bcff", "on-tertiary-container": "#003111", "background": "#13121c", "surface-container-lowest": "#0d0d16", "surface-tint": "#d0bcff", "secondary-fixed-dim": "#adc6ff", "inverse-primary": "#6d3bd7", "surface-bright": "#393843", "on-error-container": "#ffdad6", "on-tertiary-fixed-variant": "#005321", "primary-container": "#a078ff", "on-background": "#e4e1ee", "surface-container-highest": "#34343e", "primary-fixed-dim": "#d0bcff", "on-primary-container": "#340080", "on-primary-fixed-variant": "#5516be", "outline-variant": "#494454", "on-tertiary": "#003915", "tertiary-fixed": "#6bff8f", "primary-fixed": "#e9ddff", "error-container": "#93000a", "on-primary": "#3c0091", "surface-dim": "#13121c", "on-surface": "#e4e1ee", "tertiary": "#4ae176", "on-secondary": "#002e6a", "tertiary-container": "#00a74b", "error": "#ffb4ab", "on-primary-fixed": "#23005c", "on-secondary-fixed-variant": "#004395", "on-error": "#690005", "on-secondary-container": "#e6ecff" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "space-md": "1rem", "gutter": "1rem", "space-lg": "1.5rem", "space-xs": "0.25rem", "gutter-sm": "0.75rem", "margin-expanded": "1.5rem", "space-sm": "0.5rem", "space-xl": "2rem", "margin": "1rem" }, fontFamily: { "headline-xl-mobile": ["\"Source Serif 4\""], "headline-lg-mobile": ["\"Source Serif 4\""], "body-lg": ["Inter"], "headline-lg": ["\"Source Serif 4\""], "label-md": ["Inter"], "headline-md": ["\"Source Serif 4\""], "title-md": ["Inter"], "headline-xl": ["\"Source Serif 4\""], "label-sm": ["Inter"], "body-sm": ["Inter"], "body-md": ["Inter"] }, fontSize: { "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }], "headline-lg-mobile": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }], "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "0em", "fontWeight": "600" }], "title-md": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "600" }], "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "700" }], "body-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "400" }], "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }] } } } };</script><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#13121c;color:#e4e1ee;}body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}.bottom-safe{bottom:env(safe-area-inset-bottom,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface font-body-md text-on-surface flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_12px_rgba(0,0,0,0.45)]"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-space-xs"><button aria-label="Go Back" class="w-11 h-11 -ml-space-xs flex items-center justify-center rounded-full text-on-surface hover:text-primary transition-colors active:scale-95" onclick="history.back()"><span class="material-symbols-outlined text-[24px]">arrow_back_ios_new</span></button><h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Notifications</h1></div><div class="flex items-center gap-space-xs"><button aria-label="Search or Action" class="w-11 h-11 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface transition-colors active:scale-95"><span class="material-symbols-outlined text-[22px]">more_vert</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-[96px] bg-surface min-h-screen"><div class="flex flex-col w-full">
+<!-- Status & Telemetry Strip -->
+<div class="px-margin pt-space-xs pb-space-sm">
+<div class="flex items-center justify-between py-space-xs px-space-md rounded-full bg-surface-container-low shadow-sm">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-2 h-2 rounded-full bg-tertiary animate-pulse shrink-0"></span>
+<span class="font-label-sm text-label-sm text-tertiary tracking-wider uppercase truncate">Push Engine Active</span>
+<span class="text-on-surface-variant font-label-sm text-label-sm opacity-40">•</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Circadian DND Synced</span>
+</div>
+<button class="font-label-md text-label-md text-primary hover:text-primary-fixed active:scale-95 transition-all shrink-0 ml-space-xs" id="reset-btn">
+        Reset All
+      </button>
+</div>
+</div>
+<!-- Main Scrollable Settings Stack -->
+<div class="px-margin flex flex-col gap-space-lg pb-space-xl">
+<!-- Master Notification Controls -->
+<section class="flex flex-col gap-space-xs">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant px-space-xs">
+        Master Engine
+      </span>
+<div class="flex flex-col bg-surface-container rounded-xl overflow-hidden shadow-sm">
+<!-- Master Push Toggle -->
+<div class="flex items-center justify-between p-space-md bg-surface-container-high/60">
+<div class="flex items-center gap-space-md min-w-0 pr-space-xs">
+<div class="w-10 h-10 rounded-lg bg-primary-container/20 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-primary text-[22px]">notifications_active</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-title-md text-title-md text-on-surface truncate">Allow Push Notifications</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Global push routing &amp; high-priority acoustic events</span>
+</div>
+</div>
+<button class="w-12 h-7 bg-primary rounded-full relative flex items-center px-1 transition-colors duration-200 shrink-0" data-toggle="push-master">
+<span class="w-5 h-5 bg-surface-container-lowest rounded-full transition-transform duration-200 transform translate-x-5 shadow-sm"></span>
+</button>
+</div>
+<!-- Quiet Hours / Circadian Sleep Sync -->
+<div class="flex items-center justify-between p-space-md">
+<div class="flex items-center gap-space-md min-w-0 pr-space-xs">
+<div class="w-10 h-10 rounded-lg bg-surface-container-highest flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-secondary text-[22px]">bedtime</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="font-title-md text-title-md text-on-surface truncate">Quiet Hours &amp; Circadian Sync</span>
+<span class="px-1.5 py-0.5 rounded font-label-sm text-label-sm bg-surface-container-highest text-secondary shrink-0">23:00 - 07:00</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant line-clamp-1">Silences non-critical alerts during detected delta sleep sessions</span>
+</div>
+</div>
+<button class="w-12 h-7 bg-primary rounded-full relative flex items-center px-1 transition-colors duration-200 shrink-0" data-toggle="circadian-sync">
+<span class="w-5 h-5 bg-surface-container-lowest rounded-full transition-transform duration-200 transform translate-x-5 shadow-sm"></span>
+</button>
+</div>
+</div>
+</section>
+<!-- Channel 1: Music Releases & Radar Alerts -->
+<section class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between px-space-xs">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
+          Music Releases &amp; Radar Alerts
+        </span>
+<span class="material-symbols-outlined text-primary text-[18px]">radio</span>
+</div>
+<div class="flex flex-col bg-surface-container rounded-xl overflow-hidden shadow-sm">
+<!-- Item 1 -->
+<div class="flex items-center justify-between p-space-md">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<span class="font-title-md text-title-md text-on-surface truncate">New Followed Artist Drops</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Instant alerts when Kaelen Vance, Sable Synth, or NeuroDyne drop music</span>
+</div>
+<button class="w-12 h-7 bg-primary rounded-full relative flex items-center px-1 transition-colors duration-200 shrink-0" data-toggle="followed-artists">
+<span class="w-5 h-5 bg-surface-container-lowest rounded-full transition-transform duration-200 transform translate-x-5 shadow-sm"></span>
+</button>
+</div>
+<div class="h-[1px] bg-surface-container-highest/40 mx-space-md"></div>
+<!-- Item 2 -->
+<div class="flex items-center justify-between p-space-md">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<span class="font-title-md text-title-md text-on-surface truncate">Weekly Radar &amp; Discovery Drop</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Personalized neural compilation delivered Friday mornings</span>
+</div>
+<button class="w-12 h-7 bg-primary rounded-full relative flex items-center px-1 transition-colors duration-200 shrink-0" data-toggle="weekly-radar">
+<span class="w-5 h-5 bg-surface-container-lowest rounded-full transition-transform duration-200 transform translate-x-5 shadow-sm"></span>
+</button>
+</div>
+<div class="h-[1px] bg-surface-container-highest/40 mx-space-md"></div>
+<!-- Item 3 -->
+<div class="flex items-center justify-between p-space-md">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<span class="font-title-md text-title-md text-on-surface truncate">Concert &amp; Spatial Listening Events</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Live co-listening auditoriums and digital binaural premieres</span>
+</div>
+<button class="w-12 h-7 bg-surface-container-highest rounded-full relative flex items-center px-1 transition-colors duration-200 shrink-0" data-toggle="spatial-events">
+<span class="w-5 h-5 bg-outline rounded-full transition-transform duration-200 transform translate-x-0 shadow-sm"></span>
+</button>
+</div>
+</div>
+</section>
+<!-- Channel 2: AI Studio & Generative Renders -->
+<section class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between px-space-xs">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
+          AI Studio &amp; Generative Renders
+        </span>
+<span class="material-symbols-outlined text-secondary text-[18px]">graphic_eq</span>
+</div>
+<div class="flex flex-col bg-surface-container rounded-xl overflow-hidden shadow-sm">
+<!-- Item 1 -->
+<div class="flex items-center justify-between p-space-md">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="font-title-md text-title-md text-on-surface truncate">Stem Separation Completion</span>
+<span class="px-1.5 py-0.5 rounded font-label-sm text-label-sm bg-tertiary-container/30 text-tertiary shrink-0">24-bit Lossless</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Alert when multitrack vocal &amp; drum unmixing finishes in the cloud</span>
+</div>
+<button class="w-12 h-7 bg-primary rounded-full relative flex items-center px-1 transition-colors duration-200 shrink-0" data-toggle="stem-render">
+<span class="w-5 h-5 bg-surface-container-lowest rounded-full transition-transform duration-200 transform translate-x-5 shadow-sm"></span>
+</button>
+</div>
+<div class="h-[1px] bg-surface-container-highest/40 mx-space-md"></div>
+<!-- Item 2 -->
+<div class="flex items-center justify-between p-space-md">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<span class="font-title-md text-title-md text-on-surface truncate">AI Playlist Synthesizer Ready</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Notifies when bespoke semantic acoustic prompts compile</span>
+</div>
+<button class="w-12 h-7 bg-primary rounded-full relative flex items-center px-1 transition-colors duration-200 shrink-0" data-toggle="synthesizer-ready">
+<span class="w-5 h-5 bg-surface-container-lowest rounded-full transition-transform duration-200 transform translate-x-5 shadow-sm"></span>
+</button>
+</div>
+<div class="h-[1px] bg-surface-container-highest/40 mx-space-md"></div>
+<!-- Item 3 -->
+<div class="flex items-center justify-between p-space-md">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<span class="font-title-md text-title-md text-on-surface truncate">Studio Credit Replenishments</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Monthly render token resets and premium generative promotions</span>
+</div>
+<button class="w-12 h-7 bg-surface-container-highest rounded-full relative flex items-center px-1 transition-colors duration-200 shrink-0" data-toggle="studio-credits">
+<span class="w-5 h-5 bg-outline rounded-full transition-transform duration-200 transform translate-x-0 shadow-sm"></span>
+</button>
+</div>
+</div>
+</section>
+<!-- Channel 3: Social, Sync & Community -->
+<section class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between px-space-xs">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
+          Social, Sync &amp; Community
+        </span>
+<span class="material-symbols-outlined text-primary text-[18px]">hub</span>
+</div>
+<div class="flex flex-col bg-surface-container rounded-xl overflow-hidden shadow-sm">
+<!-- Item 1 -->
+<div class="flex items-center justify-between p-space-md">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<span class="font-title-md text-title-md text-on-surface truncate">Friend Session Invites (Sonic Sync)</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Direct invitations to real-time low-latency collaborative listening rooms</span>
+</div>
+<button class="w-12 h-7 bg-primary rounded-full relative flex items-center px-1 transition-colors duration-200 shrink-0" data-toggle="friend-sync">
+<span class="w-5 h-5 bg-surface-container-lowest rounded-full transition-transform duration-200 transform translate-x-5 shadow-sm"></span>
+</button>
+</div>
+<div class="h-[1px] bg-surface-container-highest/40 mx-space-md"></div>
+<!-- Item 2 -->
+<div class="flex items-center justify-between p-space-md">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<span class="font-title-md text-title-md text-on-surface truncate">Prompt Forks &amp; Stem Remakes</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Alert when another creator creates a variant of your audio formula</span>
+</div>
+<button class="w-12 h-7 bg-primary rounded-full relative flex items-center px-1 transition-colors duration-200 shrink-0" data-toggle="prompt-forks">
+<span class="w-5 h-5 bg-surface-container-lowest rounded-full transition-transform duration-200 transform translate-x-5 shadow-sm"></span>
+</button>
+</div>
+<div class="h-[1px] bg-surface-container-highest/40 mx-space-md"></div>
+<!-- Item 3 -->
+<div class="flex items-center justify-between p-space-md">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<span class="font-title-md text-title-md text-on-surface truncate">New Followers &amp; Collaborative Decks</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Curation updates and profile additions from like-minded audiophiles</span>
+</div>
+<button class="w-12 h-7 bg-primary rounded-full relative flex items-center px-1 transition-colors duration-200 shrink-0" data-toggle="followers">
+<span class="w-5 h-5 bg-surface-container-lowest rounded-full transition-transform duration-200 transform translate-x-5 shadow-sm"></span>
+</button>
+</div>
+</div>
+</section>
+<!-- Channel 4: System & Hardware Alerts -->
+<section class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between px-space-xs">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
+          Acoustic Hardware &amp; System
+        </span>
+<span class="material-symbols-outlined text-secondary text-[18px]">equalizer</span>
+</div>
+<div class="flex flex-col bg-surface-container rounded-xl overflow-hidden shadow-sm">
+<!-- Item 1 -->
+<div class="flex items-center justify-between p-space-md">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<span class="font-title-md text-title-md text-on-surface truncate">DAC &amp; Bit-Perfect Passthrough</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Alert when external Hi-Res DAC falls back to OS downsampling</span>
+</div>
+<button class="w-12 h-7 bg-primary rounded-full relative flex items-center px-1 transition-colors duration-200 shrink-0" data-toggle="dac-passthrough">
+<span class="w-5 h-5 bg-surface-container-lowest rounded-full transition-transform duration-200 transform translate-x-5 shadow-sm"></span>
+</button>
+</div>
+<div class="h-[1px] bg-surface-container-highest/40 mx-space-md"></div>
+<!-- Item 2 -->
+<div class="flex items-center justify-between p-space-md">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<span class="font-title-md text-title-md text-on-surface truncate">Offline Storage Threshold Warnings</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Triggered when lossless FLAC cache passes 85% allocated ceiling</span>
+</div>
+<button class="w-12 h-7 bg-primary rounded-full relative flex items-center px-1 transition-colors duration-200 shrink-0" data-toggle="cache-warning">
+<span class="w-5 h-5 bg-surface-container-lowest rounded-full transition-transform duration-200 transform translate-x-5 shadow-sm"></span>
+</button>
+</div>
+</div>
+</section>
+<!-- Channel Selection Matrix -->
+<section class="flex flex-col gap-space-xs">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant px-space-xs">
+        Delivery Routing Matrix
+      </span>
+<div class="grid grid-cols-2 gap-space-sm">
+<!-- In-App Banner -->
+<div class="flex items-center justify-between p-space-md rounded-xl bg-surface-container shadow-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="material-symbols-outlined text-primary text-[20px]">view_agenda</span>
+<span class="font-title-md text-title-md text-on-surface truncate">In-App Banner</span>
+</div>
+<span class="material-symbols-outlined text-primary text-[20px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<!-- Push Notifications -->
+<div class="flex items-center justify-between p-space-md rounded-xl bg-surface-container shadow-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="material-symbols-outlined text-primary text-[20px]">send_to_mobile</span>
+<span class="font-title-md text-title-md text-on-surface truncate">Push Alert</span>
+</div>
+<span class="material-symbols-outlined text-primary text-[20px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<!-- Email Digest -->
+<div class="flex items-center justify-between p-space-md rounded-xl bg-surface-container shadow-sm">
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-[20px]">mail</span>
+<span class="font-title-md text-title-md text-on-surface truncate">Email Digest</span>
+</div>
+<span class="font-label-sm text-label-sm text-primary">Weekly Drop</span>
+</div>
+<span class="material-symbols-outlined text-primary text-[20px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<!-- SMS -->
+<div class="flex items-center justify-between p-space-md rounded-xl bg-surface-container-low opacity-60">
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]">sms</span>
+<span class="font-title-md text-title-md text-on-surface truncate">SMS Alerts</span>
+</div>
+<span class="font-label-sm text-label-sm text-outline">Disabled</span>
+</div>
+<span class="material-symbols-outlined text-outline text-[20px]">do_not_disturb_on</span>
+</div>
+</div>
+</section>
+<!-- Save & Confirmation CTA -->
+<div class="pt-space-sm flex flex-col gap-space-xs">
+<button class="w-full h-14 bg-primary text-on-primary rounded-xl font-title-md text-title-md flex items-center justify-center gap-space-xs shadow-md hover:brightness-105 active:scale-[0.98] transition-all" id="save-button">
+<span class="material-symbols-outlined text-[20px]">save</span>
+        Save Notification Preferences
+      </button>
+<div class="hidden py-space-xs px-space-md rounded-lg bg-surface-container-high text-center" id="save-toast">
+<span class="font-body-sm text-body-sm text-tertiary">Settings synchronized with cloud audio engine</span>
+</div>
+</div>
+</div>
+</div>
+<script>
+  (function initNotificationControls() {
+    const toggleButtons = document.querySelectorAll('button[data-toggle]');
+    toggleButtons.forEach(button => {
+      button.addEventListener('click', () => {
+        const thumb = button.querySelector('span');
+        const isActive = button.classList.contains('bg-primary');
+
+        if (isActive) {
+          button.classList.remove('bg-primary');
+          button.classList.add('bg-surface-container-highest');
+          thumb.classList.remove('translate-x-5', 'bg-surface-container-lowest');
+          thumb.classList.add('translate-x-0', 'bg-outline');
+        } else {
+          button.classList.remove('bg-surface-container-highest');
+          button.classList.add('bg-primary');
+          thumb.classList.remove('translate-x-0', 'bg-outline');
+          thumb.classList.add('translate-x-5', 'bg-surface-container-lowest');
+        }
+      });
+    });
+
+    const saveBtn = document.getElementById('save-button');
+    const toast = document.getElementById('save-toast');
+    if (saveBtn && toast) {
+      saveBtn.addEventListener('click', () => {
+        toast.classList.remove('hidden');
+        saveBtn.classList.add('brightness-125');
+        setTimeout(() => {
+          saveBtn.classList.remove('brightness-125');
+          toast.classList.add('hidden');
+        }, 2400);
+      });
+    }
+
+    const resetBtn = document.getElementById('reset-btn');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        toggleButtons.forEach(button => {
+          const thumb = button.querySelector('span');
+          button.classList.add('bg-primary');
+          button.classList.remove('bg-surface-container-highest');
+          thumb.classList.add('translate-x-5', 'bg-surface-container-lowest');
+          thumb.classList.remove('translate-x-0', 'bg-outline');
+        });
+      });
+    }
+  })();
+</script></main><aside class="fixed left-margin right-margin bottom-space-md bottom-safe z-40 h-16 bg-surface-container-high/95 backdrop-blur-xl rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.5)] overflow-hidden flex items-center justify-between px-space-sm"><div class="flex items-center gap-space-sm flex-1 min-w-0 pr-space-xs"><div class="w-12 h-12 rounded-lg bg-surface-container-highest shrink-0 flex items-center justify-center overflow-hidden"><span class="material-symbols-outlined text-primary text-[24px]">album</span></div><div class="flex flex-col min-w-0"><span class="font-title-md text-title-md text-on-surface truncate">Algorithmic Nocturne</span><span class="font-body-sm text-body-sm text-on-surface-variant truncate">Cadence Studio · Neural Mix</span></div></div><div class="flex items-center gap-space-xs shrink-0"><button aria-label="Previous" class="w-11 h-11 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-transform active:scale-95"><span class="material-symbols-outlined text-[20px]">skip_previous</span></button><button aria-label="Play or Pause" class="w-11 h-11 rounded-full bg-primary flex items-center justify-center text-on-primary shadow-sm hover:brightness-105 active:scale-95 transition-all"><span class="material-symbols-outlined text-[22px]">play_arrow</span></button><button aria-label="Next" class="w-11 h-11 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-transform active:scale-95"><span class="material-symbols-outlined text-[20px]">skip_next</span></button></div><div class="absolute bottom-0 left-0 right-0 h-[2px] bg-surface-container-highest"><div class="h-full w-2/5 bg-primary"></div></div></aside></body></html>

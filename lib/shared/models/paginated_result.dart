@@ -1,4 +1,4 @@
-/// Generic container for paginated Firestore or API query results.
+/// Generic container for paginated database or API query results.
 class PaginatedResult<T> {
   const PaginatedResult({
     required this.items,

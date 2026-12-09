@@ -6,7 +6,7 @@ class ConnectivityService {
   const ConnectivityService();
 
   Future<bool> hasNetworkConnection({
-    String lookupHost = 'firebase.google.com',
+    String lookupHost = 'example.com',
   }) async {
     try {
       final result = await InternetAddress.lookup(lookupHost);

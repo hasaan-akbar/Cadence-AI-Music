@@ -1,10 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import '../constants/api_constants.dart';
 import 'network_exceptions.dart';
 
-/// Lightweight HTTP client for communicating with the external Python AI service.
+/// Lightweight HTTP client for communicating with the Cadence AI Dart backend
+/// and external AI REST services.
 class ApiClient {
   ApiClient({String? baseUrl, HttpClient? httpClient})
     : _baseUrl = baseUrl ?? ApiConstants.baseUrl,
@@ -12,6 +14,13 @@ class ApiClient {
 
   final String _baseUrl;
   final HttpClient _httpClient;
+
+  /// Builds standard Bearer authentication headers for protected REST requests.
+  static Map<String, String> bearerHeaders(String accessToken) {
+    return <String, String>{
+      ApiConstants.authorizationHeader: 'Bearer $accessToken',
+    };
+  }
 
   Uri buildUri(String endpoint, [Map<String, String>? queryParameters]) {
     final base = Uri.parse('$_baseUrl$endpoint');
@@ -22,36 +31,85 @@ class ApiClient {
     String endpoint, {
     Map<String, String>? queryParameters,
     Map<String, String>? headers,
-  }) async {
-    final uri = buildUri(endpoint, queryParameters);
-    try {
-      final request = await _httpClient
-          .getUrl(uri)
-          .timeout(ApiConstants.connectTimeout);
-      headers?.forEach(request.headers.set);
-      final response = await request.close().timeout(
-        ApiConstants.receiveTimeout,
-      );
-      return await _decodeResponse(response);
-    } on SocketException catch (e) {
-      throw NetworkException('Network connection error', cause: e);
-    }
+  }) {
+    return _send(
+      method: 'GET',
+      uri: buildUri(endpoint, queryParameters),
+      headers: headers,
+    );
   }
 
   Future<Map<String, dynamic>> post(
     String endpoint, {
     Map<String, dynamic>? body,
     Map<String, String>? headers,
+  }) {
+    return _send(
+      method: 'POST',
+      uri: buildUri(endpoint),
+      body: body,
+      headers: headers,
+    );
+  }
+
+  Future<Map<String, dynamic>> put(
+    String endpoint, {
+    Map<String, dynamic>? body,
+    Map<String, String>? headers,
+  }) {
+    return _send(
+      method: 'PUT',
+      uri: buildUri(endpoint),
+      body: body,
+      headers: headers,
+    );
+  }
+
+  Future<Map<String, dynamic>> patch(
+    String endpoint, {
+    Map<String, dynamic>? body,
+    Map<String, String>? headers,
+  }) {
+    return _send(
+      method: 'PATCH',
+      uri: buildUri(endpoint),
+      body: body,
+      headers: headers,
+    );
+  }
+
+  Future<Map<String, dynamic>> delete(
+    String endpoint, {
+    Map<String, String>? queryParameters,
+    Map<String, String>? headers,
+  }) {
+    return _send(
+      method: 'DELETE',
+      uri: buildUri(endpoint, queryParameters),
+      headers: headers,
+    );
+  }
+
+  Future<Map<String, dynamic>> _send({
+    required String method,
+    required Uri uri,
+    Map<String, dynamic>? body,
+    Map<String, String>? headers,
   }) async {
-    final uri = buildUri(endpoint);
     try {
       final request = await _httpClient
-          .postUrl(uri)
+          .openUrl(method, uri)
           .timeout(ApiConstants.connectTimeout);
       request.headers.set(
-        HttpHeaders.contentTypeHeader,
+        ApiConstants.acceptHeader,
         ApiConstants.contentTypeJson,
       );
+      if (body != null) {
+        request.headers.set(
+          HttpHeaders.contentTypeHeader,
+          ApiConstants.contentTypeJson,
+        );
+      }
       headers?.forEach(request.headers.set);
       if (body != null) {
         request.write(jsonEncode(body));
@@ -60,6 +118,8 @@ class ApiClient {
         ApiConstants.receiveTimeout,
       );
       return await _decodeResponse(response);
+    } on TimeoutException {
+      throw const TimeoutNetworkException();
     } on SocketException catch (e) {
       throw NetworkException('Network connection error', cause: e);
     }
@@ -75,8 +135,32 @@ class ApiClient {
       if (decoded is Map<String, dynamic>) return decoded;
       return <String, dynamic>{'data': decoded};
     }
+
+    String? apiErrorMessage;
+    String? apiErrorCode;
+    if (raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          final errorObj = decoded['error'];
+          if (errorObj is Map<String, dynamic>) {
+            apiErrorMessage = errorObj['message'] as String?;
+            apiErrorCode = errorObj['code'] as String?;
+          }
+        }
+      } on FormatException {
+        // Ignore non-JSON error bodies and fall back to status message.
+      }
+    }
+
+    if (response.statusCode == HttpStatus.unauthorized) {
+      throw UnauthorizedNetworkException(
+        apiErrorMessage ?? 'Unauthorized request.',
+      );
+    }
     throw NetworkException(
-      'Request failed with status ${response.statusCode}',
+      apiErrorMessage ?? 'Request failed with status ${response.statusCode}',
+      code: apiErrorCode,
       statusCode: response.statusCode,
     );
   }

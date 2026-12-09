@@ -1,18 +1,13 @@
-import '../../../core/constants/firebase_constants.dart';
-import '../../../core/services/firestore_service.dart';
-
-/// Fetches user listening analytics from Firestore.
+/// Service contract for fetching user listening analytics.
+///
+/// Pending integration with the custom Dart backend and MongoDB.
 class ListeningInsightsService {
-  ListeningInsightsService({FirestoreService? firestoreService})
-    : _firestoreService = firestoreService ?? FirestoreService();
-
-  final FirestoreService _firestoreService;
+  const ListeningInsightsService();
 
   Future<Map<String, dynamic>?> fetchInsights(String userId) async {
-    final doc = await _firestoreService.getDocument(
-      FirebaseConstants.insightsCollection,
-      userId,
+    throw UnimplementedError(
+      'ListeningInsightsService.fetchInsights requires Dart backend and '
+      'MongoDB integration.',
     );
-    return doc.data();
   }
 }

@@ -1,0 +1,53 @@
+/// Base HTTP-aware exception for structured API error responses.
+class ApiException implements Exception {
+  const ApiException({
+    required this.statusCode,
+    required this.code,
+    required this.message,
+    this.details,
+  });
+
+  final int statusCode;
+  final String code;
+  final String message;
+  final Map<String, Object?>? details;
+
+  @override
+  String toString() => 'ApiException($statusCode, $code: $message)';
+}
+
+class BadRequestException extends ApiException {
+  const BadRequestException(
+    String message, {
+    super.code = 'bad_request',
+    super.details,
+  }) : super(statusCode: 400, message: message);
+}
+
+class UnauthorizedException extends ApiException {
+  const UnauthorizedException([String message = 'Authentication is required.'])
+    : super(statusCode: 401, code: 'unauthorized', message: message);
+}
+
+class ForbiddenException extends ApiException {
+  const ForbiddenException([
+    String message = 'You do not have permission to perform this action.',
+  ]) : super(statusCode: 403, code: 'forbidden', message: message);
+}
+
+class NotFoundException extends ApiException {
+  const NotFoundException([
+    String message = 'The requested resource was not found.',
+  ]) : super(statusCode: 404, code: 'not_found', message: message);
+}
+
+class ConflictException extends ApiException {
+  const ConflictException(String message, {super.code = 'conflict'})
+    : super(statusCode: 409, message: message);
+}
+
+class NotImplementedException extends ApiException {
+  const NotImplementedException([
+    String message = 'This endpoint is not implemented yet.',
+  ]) : super(statusCode: 501, code: 'not_implemented', message: message);
+}

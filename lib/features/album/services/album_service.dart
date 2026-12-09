@@ -1,18 +1,12 @@
-import '../../../core/constants/firebase_constants.dart';
-import '../../../core/services/firestore_service.dart';
-
-/// Fetches album details from Firestore.
+/// Service contract for fetching album details.
+///
+/// Pending integration with the custom Dart backend and MongoDB.
 class AlbumService {
-  AlbumService({FirestoreService? firestoreService})
-    : _firestoreService = firestoreService ?? FirestoreService();
-
-  final FirestoreService _firestoreService;
+  const AlbumService();
 
   Future<Map<String, dynamic>?> fetchAlbum(String albumId) async {
-    final doc = await _firestoreService.getDocument(
-      FirebaseConstants.albumsCollection,
-      albumId,
+    throw UnimplementedError(
+      'AlbumService.fetchAlbum requires Dart backend and MongoDB integration.',
     );
-    return doc.data();
   }
 }

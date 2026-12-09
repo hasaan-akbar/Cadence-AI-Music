@@ -1,18 +1,12 @@
-import '../../../core/constants/firebase_constants.dart';
-import '../../../core/services/firestore_service.dart';
-
-/// Retrieves artist metadata and discography from Firestore.
+/// Service contract for retrieving artist metadata and discography.
+///
+/// Pending integration with the custom Dart backend and MongoDB.
 class ArtistService {
-  ArtistService({FirestoreService? firestoreService})
-    : _firestoreService = firestoreService ?? FirestoreService();
-
-  final FirestoreService _firestoreService;
+  const ArtistService();
 
   Future<Map<String, dynamic>?> fetchArtist(String artistId) async {
-    final doc = await _firestoreService.getDocument(
-      FirebaseConstants.artistsCollection,
-      artistId,
+    throw UnimplementedError(
+      'ArtistService.fetchArtist requires Dart backend and MongoDB integration.',
     );
-    return doc.data();
   }
 }

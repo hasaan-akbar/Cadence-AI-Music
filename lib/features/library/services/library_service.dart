@@ -1,15 +1,13 @@
-import '../../../core/services/firestore_service.dart';
-
-/// Handles Firestore operations for the user's saved songs and albums.
+/// Service contract for the user's saved songs and albums.
+///
+/// Pending integration with the custom Dart backend and MongoDB.
 class LibraryService {
-  LibraryService({FirestoreService? firestoreService})
-    : _firestoreService = firestoreService ?? FirestoreService();
-
-  final FirestoreService _firestoreService;
-
-  FirestoreService get firestore => _firestoreService;
+  const LibraryService();
 
   Future<List<Map<String, dynamic>>> fetchSavedItems(String userId) async {
-    return const <Map<String, dynamic>>[];
+    throw UnimplementedError(
+      'LibraryService.fetchSavedItems requires Dart backend and MongoDB '
+      'integration.',
+    );
   }
 }

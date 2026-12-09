@@ -1,26 +1,23 @@
-import '../../../core/constants/firebase_constants.dart';
-import '../../../core/services/firestore_service.dart';
-
-/// Handles Firestore operations for playlists.
+/// Service contract for playlist data operations.
+///
+/// Pending integration with the custom Dart backend and MongoDB.
 class PlaylistService {
-  PlaylistService({FirestoreService? firestoreService})
-    : _firestoreService = firestoreService ?? FirestoreService();
-
-  final FirestoreService _firestoreService;
+  const PlaylistService();
 
   Future<Map<String, dynamic>?> fetchPlaylist(String playlistId) async {
-    final doc = await _firestoreService.getDocument(
-      FirebaseConstants.playlistsCollection,
-      playlistId,
+    throw UnimplementedError(
+      'PlaylistService.fetchPlaylist requires Dart backend and MongoDB '
+      'integration.',
     );
-    return doc.data();
   }
 
-  Future<void> savePlaylist(String playlistId, Map<String, dynamic> data) {
-    return _firestoreService.setDocument(
-      FirebaseConstants.playlistsCollection,
-      playlistId,
-      data,
+  Future<void> savePlaylist(
+    String playlistId,
+    Map<String, dynamic> data,
+  ) async {
+    throw UnimplementedError(
+      'PlaylistService.savePlaylist requires Dart backend and MongoDB '
+      'integration.',
     );
   }
 }

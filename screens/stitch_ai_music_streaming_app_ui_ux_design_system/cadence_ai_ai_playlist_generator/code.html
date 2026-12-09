@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,600;0,8..60,700;1,8..60,600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#13121c;}body{overscroll-behavior:none;min-height:max(884px,100dvh);}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "secondary-fixed": "#d8e2ff", "secondary-container": "#0566d9", "surface-variant": "#34343e", "surface-dim": "#13121c", "primary": "#d0bcff", "tertiary-fixed": "#6bff8f", "surface-container": "#1f1f28", "surface": "#13121c", "on-primary-fixed-variant": "#5516be", "inverse-primary": "#6d3bd7", "inverse-on-surface": "#302f3a", "on-surface": "#e4e1ee", "error-container": "#93000a", "error": "#ffb4ab", "surface-tint": "#d0bcff", "on-tertiary": "#003915", "outline-variant": "#494454", "surface-container-highest": "#34343e", "outline": "#958ea0", "surface-container-lowest": "#0d0d16", "tertiary-fixed-dim": "#4ae176", "secondary": "#adc6ff", "on-secondary-fixed": "#001a42", "primary-fixed-dim": "#d0bcff", "background": "#13121c", "secondary-fixed-dim": "#adc6ff", "surface-bright": "#393843", "on-error": "#690005", "on-primary-container": "#340080", "inverse-surface": "#e4e1ee", "on-tertiary-container": "#003111", "tertiary": "#4ae176", "surface-container-high": "#292933", "on-secondary": "#002e6a", "surface-container-low": "#1b1b24", "on-tertiary-fixed": "#002109", "on-primary": "#3c0091", "on-surface-variant": "#cbc3d7", "on-primary-fixed": "#23005c", "on-tertiary-fixed-variant": "#005321", "on-error-container": "#ffdad6", "on-background": "#e4e1ee", "on-secondary-container": "#e6ecff", "primary-container": "#a078ff", "on-secondary-fixed-variant": "#004395", "tertiary-container": "#00a74b", "primary-fixed": "#e9ddff" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-xs": "0.25rem", "space-lg": "1.5rem", "space-xl": "2rem", "space-sm": "0.5rem", "margin-expanded": "1.5rem", "margin": "1rem", "gutter": "1rem", "gutter-sm": "0.75rem", "space-md": "1rem" }, "fontFamily": { "body-sm": ["Inter"], "body-md": ["Inter"], "body-lg": ["Inter"], "headline-xl": ["\"Source Serif 4\""], "headline-lg-mobile": ["\"Source Serif 4\""], "headline-xl-mobile": ["\"Source Serif 4\""], "label-sm": ["Inter"], "headline-md": ["\"Source Serif 4\""], "label-md": ["Inter"], "headline-lg": ["\"Source Serif 4\""], "title-md": ["Inter"] }, "fontSize": { "body-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "400" }], "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }], "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-lg-mobile": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "700" }], "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "0em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }], "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "title-md": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "600" }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface-container-lowest/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.35)]"><div class="flex items-center justify-between px-margin h-16"><div class="flex items-center gap-space-xs"><button aria-label="Go back" class="w-11 h-11 -ml-space-xs flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface transition-colors active:scale-95"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><h1 class="font-title-md text-title-md text-on-surface truncate">Cadence Ai   Ai Playlist Generator</h1></div><div class="flex items-center gap-space-xs"><button aria-label="Close" class="w-11 h-11 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface transition-colors active:scale-95"><span class="material-symbols-outlined text-[22px]">close</span></button></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 bg-surface min-h-screen"><div class="flex flex-col w-full pb-36 px-margin">
+<!-- Acoustic Engine Context Badge -->
+<div class="flex items-center gap-space-xs mt-space-sm mb-space-md">
+<div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-high shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-pulse"></span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Acoustic Synthesizer Engine</span>
+<span class="text-outline text-body-sm">•</span>
+<span class="font-label-sm text-label-sm text-primary">Prompt to Curated Flow</span>
+</div>
+</div>
+<!-- Prompt Studio Card -->
+<section class="bg-surface-container rounded-xl p-space-md shadow-md mb-space-lg relative overflow-hidden">
+<div class="flex items-center justify-between mb-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[20px]" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+<span class="font-label-md text-label-md text-on-surface uppercase tracking-wide">Acoustic Prompt</span>
+</div>
+<button class="font-label-sm text-label-sm text-primary hover:text-primary-fixed transition-colors active:scale-95" id="clear-prompt-btn">Reset</button>
+</div>
+<!-- Multi-line Interactive Prompt Area -->
+<div class="bg-surface-container-lowest rounded-lg p-space-sm mb-space-sm shadow-inner focus-within:ring-1 focus-within:ring-primary transition-all">
+<textarea class="w-full bg-transparent text-on-surface font-body-md text-body-md placeholder:text-outline resize-none focus:outline-none leading-relaxed" id="prompt-input" placeholder="Describe sonic mood, frequency, or environment..." rows="3">Late night coding session after 2 AM, deep synthwave mixed with 432Hz binaural drone, minimal vocals, steady 115 BPM rhythm for deep flow state</textarea>
+<div class="flex items-center justify-between pt-1 text-on-surface-variant font-label-sm text-label-sm">
+<span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-primary"></span> 115 BPM Core Cadence</span>
+<span class="font-label-sm text-label-sm text-outline">128 / 250</span>
+</div>
+</div>
+<!-- Quick Context Injection Chips -->
+<div class="flex items-center gap-space-xs overflow-x-auto pb-1 -mx-space-xs px-space-xs no-scrollbar">
+<button class="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface hover:bg-surface-variant font-label-sm text-label-sm active:scale-95 transition-all">
+<span class="material-symbols-outlined text-[14px] text-error">favorite</span>
+<span>+ Heart Rate (72 BPM)</span>
+</button>
+<button class="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface hover:bg-surface-variant font-label-sm text-label-sm active:scale-95 transition-all">
+<span class="material-symbols-outlined text-[14px] text-secondary">rainy</span>
+<span>+ Sync Weather (Rainy 14°C)</span>
+</button>
+<button class="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface hover:bg-surface-variant font-label-sm text-label-sm active:scale-95 transition-all">
+<span class="material-symbols-outlined text-[14px] text-tertiary">star</span>
+<span>+ Liked Artists</span>
+</button>
+</div>
+</section>
+<!-- Synthesis Tuning Panel -->
+<section class="bg-surface-container rounded-xl p-space-md shadow-md mb-space-lg flex flex-col gap-space-md">
+<!-- Target Duration & Size -->
+<div>
+<div class="flex items-center justify-between mb-space-xs">
+<span class="font-label-md text-label-md text-on-surface">Target Architecture</span>
+<span class="font-label-sm text-label-sm text-secondary">Optimized for Cognitive Focus</span>
+</div>
+<div class="grid grid-cols-3 gap-space-xs p-1 bg-surface-container-lowest rounded-lg">
+<button class="py-2 text-center rounded-md font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface transition-colors active:scale-95">
+<span class="block text-on-surface">30 Mins</span>
+<span class="text-[10px] text-outline">8 tracks</span>
+</button>
+<button class="py-2 text-center rounded-md font-label-sm text-label-sm bg-primary-container text-on-primary font-bold shadow-sm transition-transform active:scale-95">
+<span class="block">1 Hour</span>
+<span class="text-[10px] text-on-primary/80">16 tracks</span>
+</button>
+<button class="py-2 text-center rounded-md font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface transition-colors active:scale-95">
+<span class="block text-on-surface">2 Hours</span>
+<span class="text-[10px] text-outline">32 tracks</span>
+</button>
+</div>
+</div>
+<!-- Energy Arc Profile Curve Selector -->
+<div>
+<div class="flex items-center justify-between mb-space-xs">
+<span class="font-label-md text-label-md text-on-surface">Cadence Energy Arc</span>
+<span class="font-label-sm text-label-sm text-primary">Steady Flow Selected</span>
+</div>
+<div class="grid grid-cols-3 gap-space-xs">
+<!-- Steady Flow (Active) -->
+<div class="bg-surface-container-high p-2.5 rounded-lg flex flex-col items-center gap-1.5 cursor-pointer shadow-sm relative overflow-hidden group">
+<div class="absolute inset-0 bg-primary/10"></div>
+<svg class="w-full h-7 text-primary" fill="none" viewbox="0 0 100 28">
+<path d="M0,14 C20,13 40,15 60,14 C80,13 90,14 100,14" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"></path>
+</svg>
+<span class="font-label-sm text-label-sm text-primary font-bold z-10">Steady Flow</span>
+<div class="w-1.5 h-1.5 rounded-full bg-primary"></div>
+</div>
+<!-- Rising Peak -->
+<div class="bg-surface-container-lowest p-2.5 rounded-lg flex flex-col items-center gap-1.5 cursor-pointer hover:bg-surface-container-high transition-colors">
+<svg class="w-full h-7 text-outline" fill="none" viewbox="0 0 100 28">
+<path d="M0,24 C30,22 50,18 70,6 C85,12 95,20 100,22" stroke="currentColor" stroke-linecap="round" stroke-width="2"></path>
+</svg>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Rising Peak</span>
+<div class="w-1.5 h-1.5 rounded-full bg-transparent"></div>
+</div>
+<!-- Descending Sleep -->
+<div class="bg-surface-container-lowest p-2.5 rounded-lg flex flex-col items-center gap-1.5 cursor-pointer hover:bg-surface-container-high transition-colors">
+<svg class="w-full h-7 text-outline" fill="none" viewbox="0 0 100 28">
+<path d="M0,6 C25,8 45,16 65,22 C80,24 95,25 100,26" stroke="currentColor" stroke-linecap="round" stroke-width="2"></path>
+</svg>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Descending</span>
+<div class="w-1.5 h-1.5 rounded-full bg-transparent"></div>
+</div>
+</div>
+</div>
+<!-- Discovery Balance Slider -->
+<div>
+<div class="flex items-center justify-between mb-1.5">
+<span class="font-label-md text-label-md text-on-surface">Synthesis Horizon</span>
+<span class="font-label-sm text-label-sm text-secondary">70% Novelty Ratio</span>
+</div>
+<div class="relative w-full h-6 flex items-center">
+<div class="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden">
+<div class="h-full bg-gradient-to-r from-secondary via-primary to-primary-container w-[70%] rounded-full"></div>
+</div>
+<div class="absolute left-[70%] -translate-x-1/2 w-4 h-4 rounded-full bg-on-surface shadow-md flex items-center justify-center">
+<div class="w-1.5 h-1.5 rounded-full bg-primary-container"></div>
+</div>
+</div>
+<div class="flex justify-between items-center text-outline font-label-sm text-label-sm">
+<span>Familiar Anchors (30%)</span>
+<span class="text-primary">Novel Neural (70%)</span>
+</div>
+</div>
+<!-- Audio Master Specs Multi-select -->
+<div>
+<span class="font-label-md text-label-md text-on-surface block mb-space-xs">Acoustic Precision Filters</span>
+<div class="flex flex-wrap gap-space-xs">
+<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary-container text-on-primary font-label-sm text-label-sm active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[16px]">check</span>
+<span>24-bit FLAC Master</span>
+</button>
+<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary-container text-on-primary font-label-sm text-label-sm active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[16px]">check</span>
+<span>Instrumental Only</span>
+</button>
+<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm hover:text-on-surface active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[16px]">add</span>
+<span>Custom Stems Enabled</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Live Playlist Synthesis Preview Section -->
+<section class="bg-surface-container rounded-xl p-space-md shadow-md mb-space-lg">
+<!-- Predicted Flow Header -->
+<div class="flex items-start justify-between gap-space-sm mb-space-sm">
+<div class="min-w-0">
+<div class="flex items-center gap-1.5 text-tertiary mb-0.5">
+<span class="material-symbols-outlined text-[14px]">graphic_eq</span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider">Projected Output</span>
+</div>
+<h2 class="font-headline-md text-headline-md text-on-surface truncate">Nocturnal Neural Horizon — Vol. 1</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">16 Tracks • 1 hr 08 min • 98.2% Cognitive Coherence</p>
+</div>
+<div class="flex items-center justify-center w-10 h-10 rounded-full bg-surface-container-high text-primary flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">insights</span>
+</div>
+</div>
+<!-- Acoustic Wave Preview Strip -->
+<div class="bg-surface-container-lowest rounded-lg p-2.5 mb-space-sm flex items-center justify-between gap-1 h-11">
+<div class="h-3 w-1.5 bg-primary/40 rounded-full"></div>
+<div class="h-5 w-1.5 bg-primary/60 rounded-full"></div>
+<div class="h-7 w-1.5 bg-primary rounded-full"></div>
+<div class="h-6 w-1.5 bg-primary rounded-full"></div>
+<div class="h-8 w-1.5 bg-primary rounded-full"></div>
+<div class="h-5 w-1.5 bg-primary rounded-full"></div>
+<div class="h-7 w-1.5 bg-primary rounded-full"></div>
+<div class="h-6 w-1.5 bg-primary/70 rounded-full"></div>
+<div class="h-8 w-1.5 bg-primary rounded-full"></div>
+<div class="h-5 w-1.5 bg-primary/90 rounded-full"></div>
+<div class="h-6 w-1.5 bg-primary rounded-full"></div>
+<div class="h-7 w-1.5 bg-primary rounded-full"></div>
+<div class="h-4 w-1.5 bg-primary/60 rounded-full"></div>
+<div class="h-6 w-1.5 bg-primary/80 rounded-full"></div>
+<div class="h-8 w-1.5 bg-primary rounded-full"></div>
+<div class="h-5 w-1.5 bg-primary/60 rounded-full"></div>
+<div class="h-4 w-1.5 bg-primary/40 rounded-full"></div>
+<div class="h-3 w-1.5 bg-primary/30 rounded-full"></div>
+</div>
+<!-- Generated Track Items Preview -->
+<div class="flex flex-col gap-space-xs">
+<!-- Track 1 -->
+<div class="flex items-center justify-between p-space-xs rounded-lg bg-surface-container-high/60 hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="font-label-md text-label-md text-outline w-5 text-center flex-shrink-0">01</span>
+<div class="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 relative">
+<img class="w-full h-full object-cover" data-alt="Dark aesthetic neon album cover with iridescent violet and cyan sound waves in a sleek minimalist cybernetic style" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB2oGLZvWKnxI6mxvZyBka92N5rAhT5tcQ5_ZeT5R0oWGtpHW0EhiThDoWJ-Zm3nI3UwDb598om3TQ1ucOdUL-TQqrQCLaRt8WueqmmH9cqRD-3EP9Kf6Y9lyF3zNNyXa2-ytZUvHLuM43MSVQycxEAmndALwKYcFuJXoiDJnvrIg-j_2_in_VS2zvMiywOGscEmPJVFF8V4_qxuPLJim53x3qGGlKmyVKUIFHwz80b"/>
+<div class="absolute inset-0 bg-primary/20 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
+<span class="material-symbols-outlined text-on-surface text-[18px]">play_arrow</span>
+</div>
+</div>
+<div class="min-w-0">
+<p class="font-title-md text-title-md text-on-surface truncate">Midnight Resonance</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">Kaelen Vance • 96kHz Lossless</p>
+</div>
+</div>
+<div class="flex items-center gap-1.5 flex-shrink-0">
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest font-label-sm text-label-sm text-tertiary">99% Match</span>
+<button aria-label="Track actions" class="w-8 h-8 flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Track 2 -->
+<div class="flex items-center justify-between p-space-xs rounded-lg bg-surface-container-high/60 hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="font-label-md text-label-md text-outline w-5 text-center flex-shrink-0">02</span>
+<div class="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 relative">
+<img class="w-full h-full object-cover" data-alt="Abstract deep blue geometric polygonal sculpture floating in dark nocturnal space with glowing cyan lines" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA73xNdWljSMuN8OP_90GWUwrzniY8QOemPuUL3kdsiBZuUDtGYPKklREoSgcLIZPgJoYS1l6on2t2cQiGz2JQmcm3P3RMdI1qYah4pT7RXI83dLNq_PWQ3DTTfmxSP7Kcbs2pmynm2FmrjJevG-DeXaUynNu-Uxr1RGytCBz8_TonteOMP_1_s9GQekOm-hIgxTy-Hkt12KfSJmx9SfkgCjr06-8SpphJ9mdeNFJYF"/>
+</div>
+<div class="min-w-0">
+<p class="font-title-md text-title-md text-on-surface truncate">Vector Horizon</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">Lyra Collective • Binaural 432Hz</p>
+</div>
+</div>
+<div class="flex items-center gap-1.5 flex-shrink-0">
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest font-label-sm text-label-sm text-secondary">98% Match</span>
+<button aria-label="Track actions" class="w-8 h-8 flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Track 3 -->
+<div class="flex items-center justify-between p-space-xs rounded-lg bg-surface-container-high/60 hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="font-label-md text-label-md text-outline w-5 text-center flex-shrink-0">03</span>
+<div class="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 relative">
+<img class="w-full h-full object-cover" data-alt="Atmospheric deep slate liquid mercury metal fluid ripples with subtle violet reflections in dark mood studio lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDz8Ersrvws15eMPmk91-88zb7GfF3s0V2vtuXjogIwqj6TDaOUWVHMP7eC0778tmYnk3NJy5tmg4fzi0f9cbHqtBEPaw5hdp-ESOYXzQgTEZh950pINIrWw5yEb6KqV0ZWfGxNem1kYpkUWRFPRXPrUJLtbDqcMuU7wEoQufeB4feaShN5dcppIlilUo0zc4x8n6O9-uHrJ8lw6HiM2y9VJrjFsZueEqIJUK7jq-8D"/>
+</div>
+<div class="min-w-0">
+<p class="font-title-md text-title-md text-on-surface truncate">Liquid Architecture</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">NeuroDyne • Stems Ready</p>
+</div>
+</div>
+<div class="flex items-center gap-1.5 flex-shrink-0">
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest font-label-sm text-label-sm text-primary">Stems Active</span>
+<button aria-label="Track actions" class="w-8 h-8 flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<!-- Tactile Action Stack -->
+<section class="flex flex-col gap-space-xs mb-space-sm">
+<button class="w-full h-14 rounded-xl bg-primary-container text-on-primary flex items-center justify-center gap-2 font-title-md text-title-md shadow-lg shadow-primary-container/20 active:scale-[0.98] transition-transform">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+<span>Generate &amp; Build Playlist</span>
+</button>
+<button class="w-full h-11 rounded-xl bg-surface-container text-on-surface-variant hover:text-on-surface flex items-center justify-center gap-1.5 font-label-md text-label-md active:scale-[0.98] transition-all">
+<span class="material-symbols-outlined text-[18px]">tune</span>
+<span>Tune Mood &amp; Acoustic Parameters</span>
+</button>
+</section>
+</div>
+<script>
+  // Simple prompt clear/reset micro-interaction
+  const clearBtn = document.getElementById('clear-prompt-btn');
+  const promptInput = document.getElementById('prompt-input');
+
+  if (clearBtn && promptInput) {
+    clearBtn.addEventListener('click', () => {
+      promptInput.value = '';
+      promptInput.placeholder = 'Type a new prompt or pick a preset chip above...';
+      promptInput.focus();
+    });
+  }
+</script></main><aside class="fixed bottom-0 inset-x-0 z-40 px-margin pointer-events-none pb-safe mb-2"><div class="pointer-events-auto relative overflow-hidden flex items-center justify-between h-16 px-space-sm bg-surface-container-high/95 backdrop-blur-xl rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.6)]"><div class="flex items-center gap-space-sm min-w-0 flex-1 mr-space-sm"><div class="w-11 h-11 rounded-lg bg-surface-variant flex-shrink-0 flex items-center justify-center overflow-hidden"><span class="material-symbols-outlined text-primary text-[24px]">album</span></div><div class="min-w-0 flex-1 flex flex-col justify-center"><span class="font-title-md text-title-md text-on-surface truncate">Midnight Resonance</span><span class="font-body-sm text-body-sm text-on-surface-variant truncate">Kaelen Vance • AI Synthwave</span></div></div><div class="flex items-center gap-space-xs flex-shrink-0"><button aria-label="Queue" class="w-11 h-11 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">queue_music</span></button><button aria-label="Play or Pause" class="w-11 h-11 flex items-center justify-center rounded-full bg-primary-container text-on-primary transition-transform active:scale-95"><span class="material-symbols-outlined text-[24px]">play_arrow</span></button><button aria-label="Next track" class="w-11 h-11 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[22px]">skip_next</span></button></div><div class="absolute bottom-0 left-0 right-0 h-0.5 bg-surface-variant"><div class="h-full bg-primary w-2/5 rounded-full"></div></div></div></aside></body></html>

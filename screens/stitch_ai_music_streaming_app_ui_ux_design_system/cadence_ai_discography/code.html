@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,600;0,8..60,700;1,8..60,600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#13121c;}body{overscroll-behavior:none;min-height:max(884px,100dvh);}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "secondary-fixed": "#d8e2ff", "secondary-container": "#0566d9", "surface-variant": "#34343e", "surface-dim": "#13121c", "primary": "#d0bcff", "tertiary-fixed": "#6bff8f", "surface-container": "#1f1f28", "surface": "#13121c", "on-primary-fixed-variant": "#5516be", "inverse-primary": "#6d3bd7", "inverse-on-surface": "#302f3a", "on-surface": "#e4e1ee", "error-container": "#93000a", "error": "#ffb4ab", "surface-tint": "#d0bcff", "on-tertiary": "#003915", "outline-variant": "#494454", "surface-container-highest": "#34343e", "outline": "#958ea0", "surface-container-lowest": "#0d0d16", "tertiary-fixed-dim": "#4ae176", "secondary": "#adc6ff", "on-secondary-fixed": "#001a42", "primary-fixed-dim": "#d0bcff", "background": "#13121c", "secondary-fixed-dim": "#adc6ff", "surface-bright": "#393843", "on-error": "#690005", "on-primary-container": "#340080", "inverse-surface": "#e4e1ee", "on-tertiary-container": "#003111", "tertiary": "#4ae176", "surface-container-high": "#292933", "on-secondary": "#002e6a", "surface-container-low": "#1b1b24", "on-tertiary-fixed": "#002109", "on-primary": "#3c0091", "on-surface-variant": "#cbc3d7", "on-primary-fixed": "#23005c", "on-tertiary-fixed-variant": "#005321", "on-error-container": "#ffdad6", "on-background": "#e4e1ee", "on-secondary-container": "#e6ecff", "primary-container": "#a078ff", "on-secondary-fixed-variant": "#004395", "tertiary-container": "#00a74b", "primary-fixed": "#e9ddff" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-xs": "0.25rem", "space-lg": "1.5rem", "space-xl": "2rem", "space-sm": "0.5rem", "margin-expanded": "1.5rem", "margin": "1rem", "gutter": "1rem", "gutter-sm": "0.75rem", "space-md": "1rem" }, "fontFamily": { "body-sm": ["Inter"], "body-md": ["Inter"], "body-lg": ["Inter"], "headline-xl": ["\"Source Serif 4\""], "headline-lg-mobile": ["\"Source Serif 4\""], "headline-xl-mobile": ["\"Source Serif 4\""], "label-sm": ["Inter"], "headline-md": ["\"Source Serif 4\""], "label-md": ["Inter"], "headline-lg": ["\"Source Serif 4\""], "title-md": ["Inter"] }, "fontSize": { "body-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "400" }], "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }], "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-lg-mobile": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "700" }], "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "0em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }], "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "title-md": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "600" }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface-container-lowest/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.35)]"><div class="flex items-center justify-between px-margin h-16"><div class="flex items-center gap-space-xs min-w-0 mr-space-sm"><button aria-label="Navigate back" class="w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-full text-on-surface hover:text-primary transition-colors active:scale-95" onclick="history.back()"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><div class="flex flex-col min-w-0"><span class="font-label-sm text-label-sm text-primary uppercase tracking-wider leading-none truncate">Cadence Stack</span><h1 class="font-headline-md text-headline-md text-on-surface truncate leading-tight">Discography</h1></div></div><div class="flex items-center gap-space-xs flex-shrink-0"><button aria-label="Share" class="w-11 h-11 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface transition-colors active:scale-95"><span class="material-symbols-outlined text-[22px]">share</span></button><button aria-label="More options" class="w-11 h-11 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface transition-colors active:scale-95"><span class="material-symbols-outlined text-[22px]">more_vert</span></button></div></div></header><main class="flex flex-col relative w-full pt-16 pb-safe bg-surface min-h-screen"><div class="flex flex-col w-full pb-36">
+<!-- Artist Metadata Banner -->
+<section class="px-margin pt-space-md pb-space-sm flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-primary/10 text-primary font-label-sm text-label-sm uppercase tracking-widest">
+          Verified Master
+        </span>
+<span class="inline-flex items-center gap-1 text-tertiary font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">graphic_eq</span>
+          Neural Catalog
+        </span>
+</div>
+<button aria-label="Search discography" class="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[18px]">search</span>
+</button>
+</div>
+<div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mt-1">
+<p class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface font-semibold">Kaelen Vance</p>
+<span class="font-body-sm text-body-sm text-outline">/ Discography</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1.5 flex-wrap">
+<span>14 Releases</span>
+<span class="w-1 h-1 rounded-full bg-outline-variant"></span>
+<span>86 Tracks</span>
+<span class="w-1 h-1 rounded-full bg-outline-variant"></span>
+<span class="text-primary-fixed-dim">Lossless 24-Bit FLAC</span>
+</p>
+</section>
+<!-- Sound Evolution DNA Telemetry Card -->
+<section class="px-margin my-space-sm">
+<div class="bg-surface-container-high rounded-xl p-space-md relative overflow-hidden shadow-lg">
+<div class="absolute -right-12 -top-12 w-36 h-36 rounded-full bg-primary/10 blur-2xl pointer-events-none"></div>
+<div class="flex items-start justify-between relative z-10">
+<div class="flex items-center gap-space-xs">
+<div class="w-7 h-7 rounded-lg bg-surface-container-highest flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">timeline</span>
+</div>
+<div>
+<h2 class="font-title-md text-title-md text-on-surface leading-snug">Acoustic Progression DNA</h2>
+<p class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Cadence Timbre Analysis</p>
+</div>
+</div>
+<span class="font-label-sm text-label-sm bg-surface-variant text-primary-fixed-dim px-2 py-0.5 rounded-full">
+          3 Epochs
+        </span>
+</div>
+<!-- Sparkline Graph Representation -->
+<div class="my-space-md relative z-10">
+<div class="h-16 w-full flex items-end">
+<svg class="w-full h-full overflow-visible" preserveaspectratio="none" viewbox="0 0 320 60">
+<defs>
+<lineargradient id="dnaGrad" x1="0%" x2="100%" y1="0%" y2="0%">
+<stop offset="0%" stop-color="#adc6ff" stop-opacity="0.3"></stop>
+<stop offset="50%" stop-color="#4ae176" stop-opacity="0.6"></stop>
+<stop offset="100%" stop-color="#d0bcff" stop-opacity="0.95"></stop>
+</lineargradient>
+<lineargradient id="dnaFill" x1="0%" x2="0%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="#d0bcff" stop-opacity="0.25"></stop>
+<stop offset="100%" stop-color="#d0bcff" stop-opacity="0"></stop>
+</lineargradient>
+</defs>
+<path d="M0 48 Q 45 42, 90 44 T 180 28 T 260 14 T 320 6 L 320 60 L 0 60 Z" fill="url(#dnaFill)"></path>
+<path d="M0 48 Q 45 42, 90 44 T 180 28 T 260 14 T 320 6" fill="none" stroke="url(#dnaGrad)" stroke-linecap="round" stroke-width="2.5"></path>
+<circle cx="80" cy="43" fill="#adc6ff" r="3.5"></circle>
+<circle cx="180" cy="28" fill="#4ae176" r="3.5"></circle>
+<circle cx="310" cy="8" fill="#d0bcff" r="4.5"></circle>
+</svg>
+</div>
+<!-- Nodes descriptors -->
+<div class="grid grid-cols-3 gap-1 pt-1.5 text-center">
+<div class="flex flex-col items-start text-left">
+<span class="font-label-sm text-label-sm text-secondary font-semibold">2022</span>
+<span class="font-body-sm text-[11px] text-on-surface-variant leading-tight truncate w-full">Lo-Fi Synth Wave</span>
+</div>
+<div class="flex flex-col items-center text-center">
+<span class="font-label-sm text-label-sm text-tertiary font-semibold">2023</span>
+<span class="font-body-sm text-[11px] text-on-surface-variant leading-tight truncate w-full">432Hz Neural Ambience</span>
+</div>
+<div class="flex flex-col items-end text-right">
+<span class="font-label-sm text-label-sm text-primary font-semibold">2024</span>
+<span class="font-body-sm text-[11px] text-on-surface-variant leading-tight truncate w-full">Hyper-Cybernetic Arp</span>
+</div>
+</div>
+</div>
+<!-- Chronological Journey CTA -->
+<button class="w-full h-11 bg-primary text-on-primary rounded-xl font-label-md text-label-md flex items-center justify-center gap-space-xs transition-transform active:scale-[0.98] shadow-md">
+<span class="material-symbols-outlined text-[19px]" style="font-variation-settings: 'FILL' 1;">play_circle</span>
+<span>Listen to Evolution Chronologically</span>
+</button>
+</div>
+</section>
+<!-- Filter Ribbon & View Controls -->
+<section class="sticky top-16 z-40 bg-surface/90 backdrop-blur-md pt-space-xs pb-space-sm">
+<!-- Horizontal Filter Chips Tray -->
+<div class="flex items-center gap-space-xs overflow-x-auto px-margin no-scrollbar">
+<button class="flex-shrink-0 h-8 px-3.5 rounded-full bg-primary text-on-primary font-label-md text-label-md shadow-sm active:scale-95 transition-transform flex items-center gap-1.5">
+<span>All</span>
+<span class="text-[10px] opacity-80">(14)</span>
+</button>
+<button class="flex-shrink-0 h-8 px-3.5 rounded-full bg-surface-container-high text-on-surface font-label-md text-label-md active:scale-95 transition-transform flex items-center gap-1.5">
+<span>Albums</span>
+<span class="text-outline text-[10px]">(4)</span>
+</button>
+<button class="flex-shrink-0 h-8 px-3.5 rounded-full bg-surface-container-high text-on-surface font-label-md text-label-md active:scale-95 transition-transform flex items-center gap-1.5">
+<span>EPs &amp; Singles</span>
+<span class="text-outline text-[10px]">(8)</span>
+</button>
+<button class="flex-shrink-0 h-8 px-3.5 rounded-full bg-surface-container-high text-on-surface font-label-md text-label-md active:scale-95 transition-transform flex items-center gap-1.5">
+<span>Remixes &amp; Stems</span>
+<span class="text-outline text-[10px]">(2)</span>
+</button>
+<button class="flex-shrink-0 h-8 px-3.5 rounded-full bg-surface-container-high text-on-surface font-label-md text-label-md active:scale-95 transition-transform">
+<span>Compilations</span>
+</button>
+</div>
+<!-- Sub-bar: Sort & Layout Mode Switcher -->
+<div class="flex items-center justify-between px-margin mt-space-sm">
+<button class="flex items-center gap-1.5 text-on-surface-variant font-label-md text-label-md py-1 px-2.5 rounded-lg bg-surface-container active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[16px] text-primary">sort</span>
+<span>Latest First (2024)</span>
+<span class="material-symbols-outlined text-[14px]">expand_more</span>
+</button>
+<div class="flex items-center bg-surface-container p-0.5 rounded-lg">
+<button aria-label="Grid layout" class="w-7 h-7 rounded-md bg-surface-container-highest text-primary flex items-center justify-center transition-colors" id="viewGridBtn">
+<span class="material-symbols-outlined text-[18px]">grid_view</span>
+</button>
+<button aria-label="List layout" class="w-7 h-7 rounded-md text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-colors" id="viewListBtn">
+<span class="material-symbols-outlined text-[18px]">view_agenda</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Releases Feed -->
+<div class="flex flex-col gap-space-lg px-margin mt-space-xs">
+<!-- YEAR GROUP: 2024 -->
+<section class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between pb-1">
+<div class="flex items-center gap-2">
+<span class="font-headline-md text-headline-md text-on-surface">2024</span>
+<span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">3 Works</span>
+</div>
+<div class="grid grid-cols-2 gap-gutter-sm">
+<!-- Release 1: Cybernetic Drift (Album) - Col-span-2 Feature -->
+<article class="col-span-2 bg-surface-container-high rounded-xl p-3.5 flex flex-col sm:flex-row gap-3.5 relative overflow-hidden group shadow-md">
+<div class="relative w-full sm:w-36 aspect-square rounded-lg overflow-hidden flex-shrink-0 bg-surface-container-lowest">
+<img class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" data-alt="High-end dark cyberpunk album cover art with obsidian textures, electric violet laser prisms, bioluminescent teal typography, high fidelity render for electronic music LP" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBvNkNDiCW5nSxHpBxO17znGiZbHUg6Dy88Muw6LhuRJLfJNwL0VrbMGhtliuWkF58QFPVT5dHyjhL3YGTCqAZlDQak9fYZ4_I6HvTMqxJ_ROhz0tC8snGEB6e4OyU4ZgGuIvobZ9JaAJuErWJhtpMOdv5EwRZ6jT1ipGFEP-bRGzNaReDmfsVU8xMqe7FTOu8Igarbzx3MC2rc-31xmkH1S3-0JQiTZ_-tXwgOdFpJ"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-transparent"></div>
+<div class="absolute bottom-2 left-2 flex items-center gap-1 bg-surface-container-lowest/90 px-1.5 py-0.5 rounded text-[10px] text-tertiary font-medium">
+<span class="material-symbols-outlined text-[12px]">hd</span>
+<span>24/96</span>
+</div>
+<button aria-label="Play Cybernetic Drift" class="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-lg active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<div class="flex flex-col justify-between flex-1 min-w-0">
+<div>
+<div class="flex items-center justify-between gap-1 mb-1">
+<span class="px-2 py-0.5 rounded-full bg-primary-container/20 text-primary-fixed-dim font-label-sm text-label-sm uppercase font-bold tracking-wider">LP • Album</span>
+<span class="text-on-surface-variant font-label-sm text-label-sm">May 2024</span>
+</div>
+<h3 class="font-title-md text-title-md text-on-surface font-semibold truncate leading-tight">Cybernetic Drift</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate mt-0.5">12 Tracks • 48 min • Lossless Master</p>
+<div class="flex items-center gap-2 mt-2">
+<span class="text-[11px] text-tertiary-fixed-dim bg-surface-container px-2 py-0.5 rounded-md flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">bolt</span> Top Streamed
+                </span>
+<span class="text-[11px] text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-md">Neural Stems Included</span>
+</div>
+</div>
+<div class="flex items-center justify-between pt-2.5 mt-2">
+<div class="flex items-center gap-3">
+<button aria-label="Favorite release" class="text-on-surface-variant hover:text-error transition-colors">
+<span class="material-symbols-outlined text-[20px]">favorite</span>
+</button>
+<button aria-label="Download lossless archive" class="text-on-surface-variant hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined text-[20px]">download_done</span>
+</button>
+</div>
+<button aria-label="More options for Cybernetic Drift" class="text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[20px]">more_horiz</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Release 2: Synthetic Echoes (Single) -->
+<article class="bg-surface-container-high rounded-xl p-3 flex flex-col justify-between relative group shadow-sm">
+<div class="relative w-full aspect-square rounded-lg overflow-hidden bg-surface-container-lowest">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Fluid iridescent violet and midnight indigo chrome liquid spheres suspended in dark void, minimalist electronic single artwork" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA5IAXwJGe4zgJvE004uUzrvsjCqy3Y37jPKuEyrR9GxnMd1hg9vxA7lhjP05bTk8nnDy7PKBHX2nqEK00IRd0tDpf-cip4dF9PpfKhkT13d0S0-jhU-IiF2JV3R8t1sZO0mBpizWJiErzQx8kp2VGEm8XtDj3HcLSjHNG-y79gBk4mtiC9mE1umSLiHO5QSqew-zY4DginVVdcGE84J29us1wnC13g7pKYFQjujp3x"/>
+<button aria-label="Play Synthetic Echoes" class="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center active:scale-90 transition-transform shadow-md">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<div class="mt-2.5 flex flex-col">
+<span class="font-label-sm text-label-sm text-primary uppercase font-bold tracking-wider">Single • Feb 2024</span>
+<h4 class="font-title-md text-title-md text-on-surface font-semibold truncate leading-tight mt-0.5">Synthetic Echoes</h4>
+<p class="font-body-sm text-[12px] text-on-surface-variant truncate">1 Track • 04:12</p>
+</div>
+</article>
+<!-- Release 3: Neural Convergence (EP Collab) -->
+<article class="bg-surface-container-high rounded-xl p-3 flex flex-col justify-between relative group shadow-sm">
+<div class="relative w-full aspect-square rounded-lg overflow-hidden bg-surface-container-lowest">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Deep nocturnal neon grid landscape with glowing magenta geometric crystal monolith, Sable Synth collaborative EP album art cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAiK5DZdjIZxo5vN0xsu8zY3EomY33KO_tdeLqRzzc2y_bpjO9VcZan7VgpxHJtsQ35q1NmjwBP0DMmQxZANo3TNwnQvC3yshtKsHZMDoG-Gwcxs-mUB1oRIEPDXaIXsmC4cr7cQ9WvAaBpGItE43rzxjxgXQnD1h0RFxMBNOEV71iVAeID3SICOlUJOqwlEP7UtfsQ5FayotS1F55JUn6ZRGCpGWtNGMQnhbMVQL9k"/>
+<span class="absolute top-2 left-2 bg-surface-container-lowest/80 text-[10px] text-secondary font-medium px-1.5 py-0.5 rounded">Collab</span>
+<button aria-label="Play Neural Convergence" class="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center active:scale-90 transition-transform shadow-md">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<div class="mt-2.5 flex flex-col">
+<span class="font-label-sm text-label-sm text-secondary uppercase font-bold tracking-wider">EP • Jan 2024</span>
+<h4 class="font-title-md text-title-md text-on-surface font-semibold truncate leading-tight mt-0.5">Neural Convergence</h4>
+<p class="font-body-sm text-[12px] text-on-surface-variant truncate">w/ Sable Synth • 4 Tracks</p>
+</div>
+</article>
+</div>
+</section>
+<!-- YEAR GROUP: 2023 -->
+<section class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between pb-1">
+<span class="font-headline-md text-headline-md text-on-surface">2023</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">4 Works</span>
+</div>
+<div class="grid grid-cols-2 gap-gutter-sm">
+<!-- Release 4: Midnight Overdrive EP -->
+<article class="bg-surface-container-high rounded-xl p-3 flex flex-col justify-between relative group shadow-sm">
+<div class="relative w-full aspect-square rounded-lg overflow-hidden bg-surface-container-lowest">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Retro-futuristic synthwave perspective wireframe horizon in deep purple and cyan neon glow, digital atmospheric cover art" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD-wzaiHajahQ8dB9k2K7wU5V2RMlRonxCVqXAi7z0_6Xu03SxUFXY7aywkQO_cOeIKn_Zk6GkI3gudS-gDV-pS3fqW3cS6zoLBKAPR9hgarloC3ZkTiqp9eZSxaKtLffMUvQyupbIOofp3KUS_CB7YIAWjepghFmMFz0Yn-2FwzC84MGF5eQdS54JrH9zYGWMD002nlxpN9rP8MtjigaqrwHJXpYEUDngpwCK_1BkO"/>
+<button aria-label="Play Midnight Overdrive" class="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center active:scale-90 transition-transform shadow-md">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<div class="mt-2.5 flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase font-bold tracking-wider">EP • Nov 2023</span>
+<h4 class="font-title-md text-title-md text-on-surface font-semibold truncate leading-tight mt-0.5">Midnight Overdrive</h4>
+<p class="font-body-sm text-[12px] text-on-surface-variant truncate">5 Tracks • 21 min</p>
+</div>
+</article>
+<!-- Release 5: Architectures of Silence (Album) -->
+<article class="bg-surface-container-high rounded-xl p-3 flex flex-col justify-between relative group shadow-sm">
+<div class="relative w-full aspect-square rounded-lg overflow-hidden bg-surface-container-lowest">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Subtle monochromatic brutalist concrete monolith bathed in soft foggy violet twilight, 432Hz ambient meditation acoustic album cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDIrfZdaLMTDErYsrmUM89FIpqkpmvwL2J-90dYboX4spIF83VfcQYVfIdtqN17x8jEHtybDaLX8KOt8zjDCHozo6BDn5cQw0UQVyMEet8SKB0HkkCME40hPc4z1LX30CSAAwXiIkat4LyUKtSmwfbUGVX9iVQIP6FhHI1upErD9k5SDOUGJALPE0D6msT9ASr5lK7LRH6KgEl_k8EawT3-LnZd3_UmyIBQkwI5cunS"/>
+<span class="absolute top-2 left-2 bg-surface-container-lowest/80 text-[10px] text-tertiary-fixed font-medium px-1.5 py-0.5 rounded">432Hz</span>
+<button aria-label="Play Architectures of Silence" class="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center active:scale-90 transition-transform shadow-md">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<div class="mt-2.5 flex flex-col">
+<span class="font-label-sm text-label-sm text-primary uppercase font-bold tracking-wider">LP • Aug 2023</span>
+<h4 class="font-title-md text-title-md text-on-surface font-semibold truncate leading-tight mt-0.5">Architectures of Silence</h4>
+<p class="font-body-sm text-[12px] text-on-surface-variant truncate">10 Tracks • Ambient 432Hz</p>
+</div>
+</article>
+<!-- Release 6: Quantum Pulse (Single) -->
+<article class="bg-surface-container-high rounded-xl p-3 flex flex-col justify-between relative group shadow-sm">
+<div class="relative w-full aspect-square rounded-lg overflow-hidden bg-surface-container-lowest">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Deep dark cosmic nebula with high frequency sound wave interference pattern in vibrant electric lavender" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAuXDWNATTX27JChZ_Zgg4Gg-SVlJxu6bT07FHPYtCJSzy-5MwYQ-AD4mGL6WN2tSfmUbr1EGDcehWKJ-rX8xn0NCIfKsGux2ukHRvDQJ_Xqx4K4AeqD3r-MlHAOQilQ-COAFYD2ET1VKcgq5mJxR1cqNwTSfjXTCJfDUakk0GC2PUDBxZ3bwAjuBG8r9ophaFoXGTdYy6VQcHOVaMvgxbOIr9jiI_pGpJICCj_5gJz"/>
+<button aria-label="Play Quantum Pulse" class="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center active:scale-90 transition-transform shadow-md">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<div class="mt-2.5 flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase font-bold tracking-wider">Single • Apr 2023</span>
+<h4 class="font-title-md text-title-md text-on-surface font-semibold truncate leading-tight mt-0.5">Quantum Pulse</h4>
+<p class="font-body-sm text-[12px] text-on-surface-variant truncate">1 Track • 05:44</p>
+</div>
+</article>
+<!-- Release 7: Sub-Zero Stems Edition (Remix/Stems) -->
+<article class="bg-surface-container-high rounded-xl p-3 flex flex-col justify-between relative group shadow-sm">
+<div class="relative w-full aspect-square rounded-lg overflow-hidden bg-surface-container-lowest">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Frosted geometric glass prism refracted over high tech circuit audio waveform patterns, cold deep blue tone" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAdap__u0Wi7jkPPz-cpaaPsnrJeaWE845-w-btIg75rgmIUtISK7F_sFqInbXf9TsqvGnQqvtwoL8A6nE2hfDY-QQfKUNVFxGyQibshj9JsqpKPIP7Ri7xurmuOdzFbM_HH9NCztDdLDypnqDMy5B48Z0DOn1w65v7pYjtdR9ym2MYDgGJs4E12ILMX5-a2L5sEPVcx4cEzl3zYkPEOhEdxywE_TsCXRrDkbnf1Ixr"/>
+<span class="absolute top-2 left-2 bg-surface-container-lowest/80 text-[10px] text-secondary font-medium px-1.5 py-0.5 rounded">Multitrack</span>
+<button aria-label="Play Sub-Zero Stems" class="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center active:scale-90 transition-transform shadow-md">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<div class="mt-2.5 flex flex-col">
+<span class="font-label-sm text-label-sm text-secondary uppercase font-bold tracking-wider">Remix / Stems • Jan 2023</span>
+<h4 class="font-title-md text-title-md text-on-surface font-semibold truncate leading-tight mt-0.5">Sub-Zero Stems</h4>
+<p class="font-body-sm text-[12px] text-on-surface-variant truncate">6 Multitracks • Lossless</p>
+</div>
+</article>
+</div>
+</section>
+<!-- YEAR GROUP: 2022 -->
+<section class="flex flex-col gap-space-sm mb-4">
+<div class="flex items-center justify-between pb-1">
+<span class="font-headline-md text-headline-md text-on-surface">2022</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Debut Era</span>
+</div>
+<div class="grid grid-cols-1 gap-gutter-sm">
+<!-- Release 8: Nocturnal Matrix (Debut Album) -->
+<article class="bg-surface-container-high rounded-xl p-3 flex items-center gap-3.5 shadow-sm group">
+<div class="relative w-20 h-20 rounded-lg overflow-hidden flex-shrink-0 bg-surface-container-lowest">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Nocturnal dark electronic debut album artwork with vintage glowing oscilloscope waveforms and minimal typography" src="https://lh3.googleusercontent.com/aida-public/AB6AXuArC2aDmrGUfbdpDR7-AdHaacP_A3tpct1J2aOZ0ir5lQuBw04MZvsr40M3ZTWNzqcpbdxQ84JdEACoyrp9gT0yX7MX8ardfCc5zKCsrzxwSC9wknujG1YwMPEh42dgApLR1-xEtneWpVj8UYxDDe19QF6TNebfpDZw3D7uNCl-P4SKrbvlv6JrrGK86TYAXvzrSXiuQe7QRxZeHDzC4jcXup3RI7xqzm1gw1PikKQM"/>
+<button aria-label="Play Nocturnal Matrix" class="absolute inset-0 m-auto w-7 h-7 rounded-full bg-primary/90 text-on-primary flex items-center justify-center opacity-90 active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<div class="flex flex-col justify-center flex-1 min-w-0">
+<span class="font-label-sm text-label-sm text-primary uppercase font-bold tracking-wider">Debut LP • Oct 2022</span>
+<h4 class="font-title-md text-title-md text-on-surface font-semibold truncate leading-tight mt-0.5">Nocturnal Matrix</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">11 Tracks • Breakthrough Master</p>
+</div>
+<button aria-label="Options" class="w-9 h-9 flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[20px]">chevron_right</span>
+</button>
+</article>
+</div>
+</section>
+</div>
+<!-- Persistent Docked Mini-Player -->
+<div class="fixed bottom-3 left-4 right-4 z-50 bg-surface-container-high/95 backdrop-blur-xl rounded-xl p-2.5 flex flex-col shadow-2xl">
+<div class="flex items-center justify-between gap-3">
+<!-- Thumbnail & Track Info -->
+<div class="flex items-center gap-3 min-w-0 flex-1">
+<div class="relative w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 bg-surface-container-lowest shadow-sm">
+<img class="w-full h-full object-cover" data-alt="Album art micro thumbnail for Midnight Resonance synth track by Kaelen Vance" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDLeUe-BR8A3WAcPmOQSyETsbxghnB9A5JThHA2ABWNkRaBH5BIGYz9Ij4DHyCH8duqScgOKVizVTEf7e8oTM6GVlX-HwPlXp2DFNSiy6Lxruk4lBHIYaIhlipNb2dW32z5A9JbRiazHBjOxj8d7E-NWYtHn-pQhDNbPskNc3NSFHB8msfZcngYuBzgkotr2a_hN9Icwf972hzkOCZCKTSihsz64H31_J1dB4Y5bV2d"/>
+<div class="absolute inset-0 bg-primary/10 mix-blend-screen"></div>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-title-md text-title-md text-on-surface truncate leading-snug">Midnight Resonance</span>
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary flex-shrink-0 animate-ping"></span>
+</div>
+<p class="font-body-sm text-[12px] text-on-surface-variant truncate">Kaelen Vance • Cybernetic Drift</p>
+</div>
+</div>
+<!-- Controls -->
+<div class="flex items-center gap-1 flex-shrink-0">
+<button aria-label="Like track" class="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:text-error active:scale-90 transition-transform" id="likeBtn">
+<span class="material-symbols-outlined text-[20px]">favorite_border</span>
+</button>
+<button aria-label="Pause or Play" class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-md active:scale-95 transition-transform" id="playToggleBtn">
+<span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">pause</span>
+</button>
+<button aria-label="Skip to next track" class="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:text-on-surface active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[22px]">skip_next</span>
+</button>
+</div>
+</div>
+<!-- Live Scrubber Track -->
+<div class="w-full mt-2 flex items-center gap-2">
+<span class="font-label-sm text-[10px] text-on-surface-variant w-7 text-right">02:48</span>
+<div class="relative flex-1 h-1 bg-surface-variant rounded-full overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 bg-primary rounded-full" style="width: 68%;"></div>
+</div>
+<span class="font-label-sm text-[10px] text-on-surface-variant w-7">04:12</span>
+</div>
+</div>
+</div>
+<script>
+  // Simple interactive toggle for player Play/Pause micro-interaction
+  const playToggleBtn = document.getElementById('playToggleBtn');
+  if (playToggleBtn) {
+    playToggleBtn.addEventListener('click', () => {
+      const icon = playToggleBtn.querySelector('.material-symbols-outlined');
+      if (icon.textContent.trim() === 'pause') {
+        icon.textContent = 'play_arrow';
+      } else {
+        icon.textContent = 'pause';
+      }
+    });
+  }
+
+  // Favorite toggle
+  const likeBtn = document.getElementById('likeBtn');
+  if (likeBtn) {
+    likeBtn.addEventListener('click', () => {
+      const icon = likeBtn.querySelector('.material-symbols-outlined');
+      if (icon.textContent.trim() === 'favorite_border') {
+        icon.textContent = 'favorite';
+        icon.style.fontVariationSettings = "'FILL' 1";
+        likeBtn.classList.add('text-error');
+      } else {
+        icon.textContent = 'favorite_border';
+        icon.style.fontVariationSettings = "'FILL' 0";
+        likeBtn.classList.remove('text-error');
+      }
+    });
+  }
+
+  // View switchers styling micro-feedback
+  const gridBtn = document.getElementById('viewGridBtn');
+  const listBtn = document.getElementById('viewListBtn');
+  if (gridBtn && listBtn) {
+    gridBtn.addEventListener('click', () => {
+      gridBtn.classList.add('bg-surface-container-highest', 'text-primary');
+      gridBtn.classList.remove('text-on-surface-variant');
+      listBtn.classList.remove('bg-surface-container-highest', 'text-primary');
+      listBtn.classList.add('text-on-surface-variant');
+    });
+    listBtn.addEventListener('click', () => {
+      listBtn.classList.add('bg-surface-container-highest', 'text-primary');
+      listBtn.classList.remove('text-on-surface-variant');
+      gridBtn.classList.remove('bg-surface-container-highest', 'text-primary');
+      gridBtn.classList.add('text-on-surface-variant');
+    });
+  }
+</script></main></body></html>

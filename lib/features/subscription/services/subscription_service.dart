@@ -1,18 +1,13 @@
-import '../../../core/constants/firebase_constants.dart';
-import '../../../core/services/firestore_service.dart';
-
-/// Handles Firestore persistence for user subscription status.
+/// Service contract for user subscription status persistence.
+///
+/// Pending integration with the custom Dart backend and MongoDB.
 class SubscriptionService {
-  SubscriptionService({FirestoreService? firestoreService})
-    : _firestoreService = firestoreService ?? FirestoreService();
-
-  final FirestoreService _firestoreService;
+  const SubscriptionService();
 
   Future<Map<String, dynamic>?> fetchSubscription(String userId) async {
-    final doc = await _firestoreService.getDocument(
-      FirebaseConstants.subscriptionsCollection,
-      userId,
+    throw UnimplementedError(
+      'SubscriptionService.fetchSubscription requires Dart backend and MongoDB '
+      'integration.',
     );
-    return doc.data();
   }
 }

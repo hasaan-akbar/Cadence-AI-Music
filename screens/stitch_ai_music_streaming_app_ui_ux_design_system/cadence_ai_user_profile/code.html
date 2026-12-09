@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,600;0,8..60,700;1,8..60,600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "inverse-on-surface": "#302f3a", "surface-container-high": "#292933", "outline": "#958ea0", "on-tertiary-fixed": "#002109", "on-surface-variant": "#cbc3d7", "surface-variant": "#34343e", "inverse-surface": "#e4e1ee", "tertiary-fixed-dim": "#4ae176", "surface-container": "#1f1f28", "secondary": "#adc6ff", "on-secondary-fixed": "#001a42", "surface": "#13121c", "secondary-container": "#0566d9", "surface-container-low": "#1b1b24", "secondary-fixed": "#d8e2ff", "primary": "#d0bcff", "on-tertiary-container": "#003111", "background": "#13121c", "surface-container-lowest": "#0d0d16", "surface-tint": "#d0bcff", "secondary-fixed-dim": "#adc6ff", "inverse-primary": "#6d3bd7", "surface-bright": "#393843", "on-error-container": "#ffdad6", "on-tertiary-fixed-variant": "#005321", "primary-container": "#a078ff", "on-background": "#e4e1ee", "surface-container-highest": "#34343e", "primary-fixed-dim": "#d0bcff", "on-primary-container": "#340080", "on-primary-fixed-variant": "#5516be", "outline-variant": "#494454", "on-tertiary": "#003915", "tertiary-fixed": "#6bff8f", "primary-fixed": "#e9ddff", "error-container": "#93000a", "on-primary": "#3c0091", "surface-dim": "#13121c", "on-surface": "#e4e1ee", "tertiary": "#4ae176", "on-secondary": "#002e6a", "tertiary-container": "#00a74b", "error": "#ffb4ab", "on-primary-fixed": "#23005c", "on-secondary-fixed-variant": "#004395", "on-error": "#690005", "on-secondary-container": "#e6ecff" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "space-md": "1rem", "gutter": "1rem", "space-lg": "1.5rem", "space-xs": "0.25rem", "gutter-sm": "0.75rem", "margin-expanded": "1.5rem", "space-sm": "0.5rem", "space-xl": "2rem", "margin": "1rem" }, fontFamily: { "headline-xl-mobile": ["\"Source Serif 4\""], "headline-lg-mobile": ["\"Source Serif 4\""], "body-lg": ["Inter"], "headline-lg": ["\"Source Serif 4\""], "label-md": ["Inter"], "headline-md": ["\"Source Serif 4\""], "title-md": ["Inter"], "headline-xl": ["\"Source Serif 4\""], "label-sm": ["Inter"], "body-sm": ["Inter"], "body-md": ["Inter"] }, fontSize: { "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }], "headline-lg-mobile": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }], "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "0em", "fontWeight": "600" }], "title-md": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "600" }], "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "700" }], "body-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "400" }], "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }] } } } };</script><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#13121c;color:#e4e1ee;}body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}.bottom-safe{bottom:env(safe-area-inset-bottom,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface font-body-md text-on-surface flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_12px_rgba(0,0,0,0.45)]"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center"><span class="material-symbols-outlined text-primary text-[20px]">graphic_eq</span></div><div class="flex flex-col"><span class="font-headline-md text-headline-md tracking-tight text-on-surface">Cadence AI</span></div></div><div class="flex items-center gap-space-xs"><button aria-label="Notifications" class="w-11 h-11 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[22px]">notifications</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-[148px] bg-surface min-h-screen"><div class="flex flex-col w-full px-margin space-y-space-lg pb-space-xl">
+<!-- Profile Header Card -->
+<section class="relative w-full rounded-xl bg-surface-container-low p-space-md shadow-md overflow-hidden mt-space-sm">
+<!-- Subtle Ambient Violet Wave Glow Background -->
+<div class="absolute -top-12 -right-12 w-48 h-48 bg-primary/10 rounded-full blur-3xl pointer-events-none"></div>
+<div class="absolute -bottom-8 -left-8 w-36 h-36 bg-tertiary/5 rounded-full blur-2xl pointer-events-none"></div>
+<div class="relative z-10 flex flex-col gap-space-md">
+<!-- Top Row: Avatar & Primary ID Info -->
+<div class="flex items-start gap-space-md">
+<!-- Avatar with Glowing Aura & Neural Status Indicator -->
+<div class="relative shrink-0">
+<div class="relative w-20 h-20 rounded-full p-[3px] bg-gradient-to-tr from-primary via-primary-container to-secondary shadow-[0_0_16px_rgba(208,188,255,0.35)]">
+<img class="w-full h-full object-cover rounded-full bg-surface-container-highest" data-alt="Editorial close-up portrait of Elena Rostova, a sophisticated sound architect with sleek dark hair, neon violet and deep blue nocturnal ambient reflections on skin, high fidelity studio headphones lightly resting around neck, ultra photorealistic, cinematic atmospheric lighting, 8k resolution" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBDCQsXk8Bsp9i8nUFrY-qWZcbo8mx93aW3eLN5R-rMDvv0sl8SfgY25zYUdus0U6blPlpbei-OHT4DprWdR13fL7ZBOuQM2ZFq7xsZjG8rmnv1P6rN_UAzS-TMXl9XOVG-VHlfsBdOaXGtKj7GcfCT0L8FFEuFC84ullB_IJ8dVyOgn9Qi1mSMDCTlprt3skgeYNk2vOfE8TQOUOQ8VGPF-7Qsz1ILSikEuL6SzmkO"/>
+</div>
+<!-- Verified Sonic Badge -->
+<div class="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-primary flex items-center justify-center shadow-sm" title="Verified Sonic Architect">
+<span class="material-symbols-outlined text-[14px] text-on-primary" style="font-variation-settings: 'FILL' 1;">verified</span>
+</div>
+<!-- Neural Sync Dot -->
+<div class="absolute top-1 left-1 w-3.5 h-3.5 rounded-full bg-surface-container-low flex items-center justify-center" title="Neural Link Active">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary animate-pulse"></span>
+</div>
+</div>
+<!-- Name, Bio, Membership -->
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center gap-space-xs flex-wrap">
+<span class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface tracking-tight">Elena Rostova</span>
+</div>
+<span class="font-body-sm text-body-sm text-primary font-medium truncate">Neural Audiophile &amp; Stem Architect</span>
+<!-- Handle & Copy -->
+<div class="flex items-center gap-space-xs mt-1">
+<span class="font-body-sm text-body-sm text-on-surface-variant">@elena.cadence</span>
+<button aria-label="Copy Handle" class="w-6 h-6 rounded-full flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors active:scale-90" id="copyHandleBtn" onclick="copyHandle()">
+<span class="material-symbols-outlined text-[15px]" id="copyIcon">content_copy</span>
+</button>
+</div>
+<!-- Membership Tier Pill -->
+<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-high self-start mt-2">
+<span class="text-primary text-[11px] font-bold">✦</span>
+<span class="font-label-sm text-label-sm text-primary font-semibold tracking-wider">CADENCE PRO MASTER</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-normal font-normal">· Hi-Res 192kHz</span>
+</div>
+</div>
+</div>
+<!-- Action Buttons: Edit Profile & Share Sonic ID -->
+<div class="grid grid-cols-2 gap-space-sm pt-1">
+<button class="h-10 px-space-md rounded-xl bg-surface-container-high hover:bg-surface-bright text-on-surface flex items-center justify-center gap-space-xs transition-transform active:scale-[0.97]">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+<span class="font-label-md text-label-md">Edit Profile</span>
+</button>
+<button class="h-10 px-space-md rounded-xl bg-primary text-on-primary flex items-center justify-center gap-space-xs shadow-sm transition-transform active:scale-[0.97]">
+<span class="material-symbols-outlined text-[18px]">qr_code_2</span>
+<span class="font-label-md text-label-md">Share Sonic ID</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Profile Stats Bar -->
+<section class="grid grid-cols-4 gap-gutter-sm bg-surface-container-low p-space-md rounded-xl shadow-sm">
+<div class="flex flex-col items-center text-center">
+<span class="font-title-md text-title-md text-on-surface font-bold">142</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">Playlists</span>
+</div>
+<div class="flex flex-col items-center text-center">
+<span class="font-title-md text-title-md text-primary font-bold">1.8k</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">Stems</span>
+</div>
+<div class="flex flex-col items-center text-center">
+<span class="font-title-md text-title-md text-on-surface font-bold">4.2k</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">Following</span>
+</div>
+<div class="flex flex-col items-center text-center">
+<span class="font-title-md text-title-md text-on-surface font-bold">12.8k</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">Followers</span>
+</div>
+</section>
+<!-- Neuro-Acoustic Archetype Badge Card -->
+<section class="relative w-full rounded-xl bg-surface-container-low p-space-md shadow-md overflow-hidden space-y-space-md">
+<div class="flex items-start justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-primary text-[22px]">psychology</span>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-primary uppercase tracking-widest font-bold block">Acoustic Identity</span>
+<h2 class="font-headline-md text-headline-md text-on-surface leading-tight">Nocturnal Architect</h2>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-tertiary font-label-sm text-label-sm font-semibold">432Hz Mode</span>
+</div>
+<!-- Telemetry Bar & Coherence Metrics -->
+<div class="bg-surface-container p-space-sm rounded-lg space-y-2">
+<div class="flex justify-between items-center text-on-surface">
+<span class="font-body-sm text-body-sm text-on-surface-variant">Harmonic Neural Coherence</span>
+<span class="font-label-md text-label-md text-tertiary font-bold tracking-wide">96.4% Coherent</span>
+</div>
+<!-- Progress Bar Visualizer -->
+<div class="h-2 w-full bg-surface-container-highest rounded-full overflow-hidden flex">
+<div class="h-full bg-tertiary transition-all duration-700" style="width: 96.4%;"></div>
+</div>
+<div class="flex justify-between items-center text-on-surface-variant">
+<span class="font-label-sm text-label-sm">Gamma Entrainment Sync</span>
+<span class="font-label-sm text-label-sm text-on-surface">Phase Aligned · 0.2ms Latency</span>
+</div>
+</div>
+<!-- Top Genre Archetype Pills -->
+<div class="flex flex-wrap gap-space-xs pt-1">
+<span class="px-3 py-1 rounded-full bg-surface-container-high font-label-md text-label-md text-on-surface">Deep Ambient Modular</span>
+<span class="px-3 py-1 rounded-full bg-surface-container-high font-label-md text-label-md text-on-surface">Cyberpunk Arp</span>
+<span class="px-3 py-1 rounded-full bg-surface-container-high font-label-md text-label-md text-secondary">Binaural 6Hz</span>
+<span class="px-3 py-1 rounded-full bg-surface-container-high font-label-md text-label-md text-primary">Sub-bass Resonator</span>
+</div>
+<!-- Link to Insights -->
+<div class="pt-1 flex items-center justify-between">
+<a class="inline-flex items-center gap-1 font-label-md text-label-md text-primary hover:brightness-125 transition-colors group" href="#">
+<span>View Full Listening Insights</span>
+<span class="material-symbols-outlined text-[16px] group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
+</a>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Calibrated today</span>
+</div>
+</section>
+<!-- Segment Tabs Navigation Carousel -->
+<section class="w-full overflow-x-auto no-scrollbar py-1">
+<div class="flex items-center gap-gutter-sm whitespace-nowrap min-w-max">
+<button class="px-4 py-2 rounded-full bg-primary text-on-primary font-label-md text-label-md font-semibold shadow-sm transition-transform active:scale-95">Overview</button>
+<button class="px-4 py-2 rounded-full bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium transition-colors">Public Decks (18)</button>
+<button class="px-4 py-2 rounded-full bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium transition-colors">Stem Creations (42)</button>
+<button class="px-4 py-2 rounded-full bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium transition-colors">Saved Mixes</button>
+<button class="px-4 py-2 rounded-full bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium transition-colors">Badges</button>
+</div>
+</section>
+<!-- Pinned Creation / Featured Deck Card -->
+<section class="space-y-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-primary text-[18px]">push_pin</span>
+<span class="font-label-md text-label-md uppercase tracking-wider text-on-surface-variant font-bold">Featured Masterwork</span>
+</div>
+<span class="font-body-sm text-body-sm text-tertiary flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span> 24-bit Lossless
+      </span>
+</div>
+<div class="relative rounded-xl bg-surface-container-low overflow-hidden shadow-md group">
+<!-- Media Cover -->
+<div class="relative w-full h-44 bg-cover bg-center" data-alt="Hyper-detailed dark synthwave cassette art displaying a glowing geometric pyramid radiating deep violet and electric blue beams across a reflective dark water surface in a nocturnal mist, aesthetic audiophile album art" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAg-j_NTdoGiNFaN7DzdcSdMOlEBoEKp4mznA5zx0C7A7uK-R-QRl3qjAGqA3tpYHYXrbeoPdyQkRzIlAV2inAqqIuQ57UgSZzwJX2RapcTKL51Lo_0QdngMbnAWgzc2NzH1JSnEYCsD_MHvtAZqJdoNat8UdjOMk_hhvinkHde6ok1d461r8zUbCwem_DzpJUlFbPewIawtP7Floo03-auPvLFflkhZO3gXI6o8mzu')">
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-surface-container-low/40 to-transparent"></div>
+<!-- Top tags over art -->
+<div class="absolute top-space-sm left-space-sm flex gap-space-xs">
+<span class="px-2.5 py-1 rounded-md bg-surface-container-lowest/80 backdrop-blur-md text-primary font-label-sm text-label-sm font-semibold">STEM REMASTER</span>
+<span class="px-2.5 py-1 rounded-md bg-surface-container-lowest/80 backdrop-blur-md text-on-surface font-label-sm text-label-sm">48 kHz / FLAC</span>
+</div>
+<button aria-label="Playback Options" class="absolute top-space-sm right-space-sm w-9 h-9 rounded-full bg-surface-container-lowest/70 backdrop-blur-md text-on-surface flex items-center justify-center hover:bg-surface-container-highest transition-colors">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+<!-- Floating Tactile Play Button -->
+<button aria-label="Play Featured Track" class="absolute bottom-3 right-space-md w-14 h-14 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-lg hover:brightness-110 active:scale-95 transition-all">
+<span class="material-symbols-outlined text-[30px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<!-- Card Details & Waveform Snippet -->
+<div class="p-space-md space-y-space-sm">
+<div>
+<h3 class="font-headline-md text-headline-md text-on-surface">Neon Solitude</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Generative Modular Stems · Spatial Audio Engine v4.2</p>
+</div>
+<!-- Waveform Visualizer Vector Preview -->
+<div class="bg-surface-container p-space-sm rounded-lg flex items-center justify-between gap-1 h-12">
+<!-- Stylized CSS SVG Waveform Bars -->
+<svg class="w-full h-8 text-primary" fill="none" preserveaspectratio="none" viewbox="0 0 240 32">
+<rect fill="currentColor" fill-opacity="0.4" height="12" rx="1.5" width="3" x="2" y="10"></rect>
+<rect fill="currentColor" fill-opacity="0.6" height="20" rx="1.5" width="3" x="8" y="6"></rect>
+<rect fill="currentColor" height="28" rx="1.5" width="3" x="14" y="2"></rect>
+<rect fill="currentColor" height="16" rx="1.5" width="3" x="20" y="8"></rect>
+<rect fill="currentColor" fill-opacity="0.5" height="8" rx="1.5" width="3" x="26" y="12"></rect>
+<rect fill="currentColor" height="24" rx="1.5" width="3" x="32" y="4"></rect>
+<rect fill="currentColor" height="14" rx="1.5" width="3" x="38" y="9"></rect>
+<rect fill="currentColor" fill-opacity="0.4" height="6" rx="1.5" width="3" x="44" y="13"></rect>
+<rect fill="currentColor" height="22" rx="1.5" width="3" x="50" y="5"></rect>
+<rect fill="currentColor" height="30" rx="1.5" width="3" x="56" y="1"></rect>
+<rect fill="currentColor" height="18" rx="1.5" width="3" x="62" y="7"></rect>
+<rect fill="currentColor" fill-opacity="0.7" height="10" rx="1.5" width="3" x="68" y="11"></rect>
+<rect fill="currentColor" height="26" rx="1.5" width="3" x="74" y="3"></rect>
+<rect fill="currentColor" height="20" rx="1.5" width="3" x="80" y="6"></rect>
+<rect fill="currentColor" fill-opacity="0.4" height="8" rx="1.5" width="3" x="86" y="12"></rect>
+<rect fill="currentColor" height="24" rx="1.5" width="3" x="92" y="4"></rect>
+<rect fill="currentColor" height="28" rx="1.5" width="3" x="98" y="2"></rect>
+<rect fill="currentColor" height="16" rx="1.5" width="3" x="104" y="8"></rect>
+<rect fill="currentColor" fill-opacity="0.6" height="12" rx="1.5" width="3" x="110" y="10"></rect>
+<rect fill="currentColor" height="22" rx="1.5" width="3" x="116" y="5"></rect>
+<rect fill="currentColor" height="30" rx="1.5" width="3" x="122" y="1"></rect>
+<rect fill="currentColor" height="18" rx="1.5" width="3" x="128" y="7"></rect>
+<rect fill="currentColor" height="26" rx="1.5" width="3" x="134" y="3"></rect>
+<rect fill="currentColor" height="14" rx="1.5" width="3" x="140" y="9"></rect>
+<rect fill="currentColor" fill-opacity="0.4" height="6" rx="1.5" width="3" x="146" y="13"></rect>
+<rect fill="currentColor" height="20" rx="1.5" width="3" x="152" y="6"></rect>
+<rect fill="currentColor" height="28" rx="1.5" width="3" x="158" y="2"></rect>
+<rect fill="currentColor" height="16" rx="1.5" width="3" x="164" y="8"></rect>
+<rect fill="currentColor" fill-opacity="0.5" height="8" rx="1.5" width="3" x="170" y="12"></rect>
+<rect fill="currentColor" height="24" rx="1.5" width="3" x="176" y="4"></rect>
+<rect fill="currentColor" height="18" rx="1.5" width="3" x="182" y="7"></rect>
+<rect fill="currentColor" height="30" rx="1.5" width="3" x="188" y="1"></rect>
+<rect fill="currentColor" height="22" rx="1.5" width="3" x="194" y="5"></rect>
+<rect fill="currentColor" fill-opacity="0.6" height="12" rx="1.5" width="3" x="200" y="10"></rect>
+<rect fill="currentColor" height="24" rx="1.5" width="3" x="206" y="4"></rect>
+<rect fill="currentColor" height="16" rx="1.5" width="3" x="212" y="8"></rect>
+<rect fill="currentColor" fill-opacity="0.3" height="6" rx="1.5" width="3" x="218" y="13"></rect>
+<rect fill="currentColor" fill-opacity="0.7" height="18" rx="1.5" width="3" x="224" y="7"></rect>
+<rect fill="currentColor" height="26" rx="1.5" width="3" x="230" y="3"></rect>
+<rect fill="currentColor" fill-opacity="0.5" height="14" rx="1.5" width="3" x="236" y="9"></rect>
+</svg>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant pt-1 font-body-sm text-body-sm">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px] text-tertiary">graphic_eq</span>
+<span>4 Deconstructed Stems</span>
+</span>
+<span class="flex items-center gap-3">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[16px]">favorite</span> 1.4k</span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[16px]">fork_right</span> 328 forks</span>
+</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Recent Generative Activity Feed -->
+<section class="space-y-space-sm">
+<div class="flex items-center justify-between">
+<h3 class="font-headline-md text-headline-md text-on-surface">Recent Neural Activity</h3>
+<a class="font-label-md text-label-md text-primary hover:underline" href="#">View Log</a>
+</div>
+<div class="space-y-space-xs">
+<!-- Activity Item 1 -->
+<div class="flex items-start gap-space-sm p-space-sm rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center shrink-0 text-primary">
+<span class="material-symbols-outlined text-[20px]">music_note</span>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center justify-between gap-2">
+<span class="font-title-md text-title-md text-on-surface truncate">Synthesized 'Tokyo Rain Arp'</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant shrink-0">12m ago</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">Neural prompt: Vance 808s · 130 BPM · Acid Phrygian mode</p>
+<div class="flex items-center gap-space-xs mt-1.5">
+<span class="px-2 py-0.5 rounded bg-surface-container-highest font-label-sm text-label-sm text-primary font-medium">Prompt Seed #8820</span>
+<span class="font-label-sm text-label-sm text-tertiary flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[12px]">check_circle</span> Rendered FLAC
+            </span>
+</div>
+</div>
+</div>
+<!-- Activity Item 2 -->
+<div class="flex items-start gap-space-sm p-space-sm rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center shrink-0 text-secondary">
+<span class="material-symbols-outlined text-[20px]">equalizer</span>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center justify-between gap-2">
+<span class="font-title-md text-title-md text-on-surface truncate">Tuned Harmonic EQ</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant shrink-0">2h ago</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">Configured 432Hz Sacred Geometry micro-tuning across master</p>
+<div class="flex items-center gap-space-xs mt-1.5">
+<span class="px-2 py-0.5 rounded bg-surface-container-highest font-label-sm text-label-sm text-secondary font-medium">DSP Master Preset</span>
+</div>
+</div>
+</div>
+<!-- Activity Item 3 -->
+<div class="flex items-start gap-space-sm p-space-sm rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center shrink-0 text-tertiary">
+<span class="material-symbols-outlined text-[20px]">bookmark</span>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center justify-between gap-2">
+<span class="font-title-md text-title-md text-on-surface truncate">Saved 'Cybernetic Drift'</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant shrink-0">Yesterday</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">Full Lossless Deck added to Private Offline Vault</p>
+<div class="flex items-center gap-space-xs mt-1.5">
+<span class="px-2 py-0.5 rounded bg-surface-container-highest font-label-sm text-label-sm text-on-surface-variant">Deck ID #A9-10</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Pro Membership & Acoustic Cloud Storage Widget -->
+<section class="rounded-xl bg-surface-container-low p-space-md shadow-md space-y-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<div class="w-9 h-9 rounded-lg bg-primary-container/20 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">cloud_done</span>
+</div>
+<div>
+<span class="font-title-md text-title-md text-on-surface block">Cloud Master Audio Vault</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Lossless Stem Preservation</span>
+</div>
+</div>
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-high hover:bg-surface-bright text-primary font-label-md text-label-md font-semibold transition-colors">
+        Manage
+      </button>
+</div>
+<!-- Storage Bar & Telemetry -->
+<div class="space-y-1.5 pt-1">
+<div class="flex justify-between items-center text-on-surface-variant font-body-sm text-body-sm">
+<span>48.2 GB utilized</span>
+<span class="text-on-surface font-medium">100 GB Master Quota</span>
+</div>
+<div class="w-full h-2.5 bg-surface-container rounded-full overflow-hidden flex">
+<div class="h-full bg-primary" style="width: 48.2%;"></div>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant pt-0.5">
+<span class="font-label-sm text-label-sm text-tertiary">● Encrypted with AES-256</span>
+<span class="font-label-sm text-label-sm">51.8 GB Remaining</span>
+</div>
+</div>
+</section>
+<!-- Quick Navigation & Audio Hardware Shortcuts List -->
+<section class="space-y-space-xs">
+<h3 class="font-label-sm text-label-sm uppercase tracking-widest text-on-surface-variant font-bold px-1">Hardware &amp; System Configuration</h3>
+<div class="rounded-xl bg-surface-container-low overflow-hidden shadow-sm">
+<!-- Setting: Audio Quality & Engine -->
+<a class="flex items-center justify-between p-space-md hover:bg-surface-container transition-colors" href="#">
+<div class="flex items-center gap-space-md">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[18px]">graphic_eq</span>
+</div>
+<div class="flex flex-col">
+<span class="font-title-md text-title-md text-on-surface">Lossless DSP &amp; Sample Engine</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">192kHz / 32-bit Floating Point</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs text-on-surface-variant">
+<span class="px-2 py-0.5 rounded bg-surface-container-highest font-label-sm text-label-sm text-primary font-semibold">Studio High</span>
+<span class="material-symbols-outlined text-[18px]">chevron_right</span>
+</div>
+</a>
+<!-- Setting: Connected Hardware (DAC) -->
+<a class="flex items-center justify-between p-space-md hover:bg-surface-container transition-colors" href="#">
+<div class="flex items-center gap-space-md">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-tertiary">
+<span class="material-symbols-outlined text-[18px]">settings_input_hdmi</span>
+</div>
+<div class="flex flex-col">
+<span class="font-title-md text-title-md text-on-surface">Connected Audiophile DAC</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Chord Hugo 2 · Direct Bit-Perfect Link</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs text-on-surface-variant">
+<span class="w-2 h-2 rounded-full bg-tertiary mr-1 animate-pulse"></span>
+<span class="material-symbols-outlined text-[18px]">chevron_right</span>
+</div>
+</a>
+<!-- Setting: Offline Vault -->
+<a class="flex items-center justify-between p-space-md hover:bg-surface-container transition-colors" href="#">
+<div class="flex items-center gap-space-md">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[18px]">offline_bolt</span>
+</div>
+<div class="flex flex-col">
+<span class="font-title-md text-title-md text-on-surface">Offline Vault Repository</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">240 Cached Stems · Zero Data Mode</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px]">chevron_right</span>
+</a>
+<!-- Setting: Security & Neural Profile -->
+<a class="flex items-center justify-between p-space-md hover:bg-surface-container transition-colors" href="#">
+<div class="flex items-center gap-space-md">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px]">security</span>
+</div>
+<div class="flex flex-col">
+<span class="font-title-md text-title-md text-on-surface">Acoustic Identity &amp; Key Vault</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Decentralized Sonic ID Keys</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px]">chevron_right</span>
+</a>
+<!-- Setting: Global App Settings -->
+<a class="flex items-center justify-between p-space-md hover:bg-surface-container transition-colors" href="#">
+<div class="flex items-center gap-space-md">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px]">settings</span>
+</div>
+<div class="flex flex-col">
+<span class="font-title-md text-title-md text-on-surface">Preferences &amp; Calibration</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Haptics, UI Nocturne Shading, Telemetry</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px]">chevron_right</span>
+</a>
+</div>
+</section>
+<!-- Sign Out / Session Info -->
+<div class="flex flex-col items-center justify-center py-space-sm space-y-1">
+<button class="font-body-sm text-body-sm text-error hover:brightness-125 transition-colors">
+      Sign Out of Cadence Master Node
+    </button>
+<span class="font-label-sm text-label-sm text-on-surface-variant/60">Cadence Engine v3.12.8 · Build 9024</span>
+</div>
+</div>
+<script>
+  function copyHandle() {
+    const handleText = "@elena.cadence";
+    navigator.clipboard.writeText(handleText).then(() => {
+      const copyIcon = document.getElementById("copyIcon");
+      if (copyIcon) {
+        copyIcon.textContent = "check";
+        copyIcon.classList.add("text-tertiary");
+        setTimeout(() => {
+          copyIcon.textContent = "content_copy";
+          copyIcon.classList.remove("text-tertiary");
+        }, 1800);
+      }
+    });
+  }
+
+  // Highlight the active bottom profile tab in the App Shell
+  document.addEventListener("DOMContentLoaded", () => {
+    const profileTab = document.querySelector('nav a[data-path="user-profile"]');
+    if (profileTab) {
+      profileTab.classList.remove("text-on-surface-variant");
+      profileTab.classList.add("text-primary", "font-bold");
+      const icon = profileTab.querySelector(".material-symbols-outlined");
+      if (icon) {
+        icon.style.fontVariationSettings = "'FILL' 1";
+      }
+    }
+  });
+</script></main><aside class="fixed left-margin right-margin bottom-[72px] bottom-safe z-40 h-16 bg-surface-container-high/95 backdrop-blur-xl rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.5)] overflow-hidden flex items-center justify-between px-space-sm"><div class="flex items-center gap-space-sm flex-1 min-w-0 pr-space-xs"><div class="w-12 h-12 rounded-lg bg-surface-container-highest shrink-0 flex items-center justify-center overflow-hidden"><span class="material-symbols-outlined text-primary text-[24px]">album</span></div><div class="flex flex-col min-w-0"><span class="font-title-md text-title-md text-on-surface truncate">Algorithmic Nocturne</span><span class="font-body-sm text-body-sm text-on-surface-variant truncate">Cadence Studio · Neural Mix</span></div></div><div class="flex items-center gap-space-xs shrink-0"><button aria-label="Previous" class="w-11 h-11 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-transform active:scale-95"><span class="material-symbols-outlined text-[20px]">skip_previous</span></button><button aria-label="Play or Pause" class="w-11 h-11 rounded-full bg-primary flex items-center justify-center text-on-primary shadow-sm hover:brightness-105 active:scale-95 transition-all"><span class="material-symbols-outlined text-[22px]">play_arrow</span></button><button aria-label="Next" class="w-11 h-11 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-transform active:scale-95"><span class="material-symbols-outlined text-[20px]">skip_next</span></button></div><div class="absolute bottom-0 left-0 right-0 h-[2px] bg-surface-container-highest"><div class="h-full w-2/5 bg-primary"></div></div></aside><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface-container-low/90 backdrop-blur-xl shadow-[0_-4px_20px_rgba(0,0,0,0.5)]" data-active-classes="text-primary font-bold"><div class="flex items-center justify-around h-16 px-space-xs"><a class="flex flex-col items-center justify-center w-14 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="home" href="#"><span class="material-symbols-outlined text-[22px]">home</span><span class="font-label-sm text-label-sm mt-0.5">Home</span></a><a class="flex flex-col items-center justify-center w-14 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="search" href="#"><span class="material-symbols-outlined text-[22px]">search</span><span class="font-label-sm text-label-sm mt-0.5">Search</span></a><a class="flex flex-col items-center justify-center w-14 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="studio" href="#"><span class="material-symbols-outlined text-[22px]">tune</span><span class="font-label-sm text-label-sm mt-0.5">Studio</span></a><a class="flex flex-col items-center justify-center w-14 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="library" href="#"><span class="material-symbols-outlined text-[22px]">library_music</span><span class="font-label-sm text-label-sm mt-0.5">Library</span></a><a aria-current="page" class="flex flex-col items-center justify-center w-14 h-12 transition-colors text-primary font-bold" data-path="user-profile" href="#"><span class="material-symbols-outlined text-[22px]">account_circle</span><span class="font-label-sm text-label-sm mt-0.5">Profile</span></a></div></nav></body></html>

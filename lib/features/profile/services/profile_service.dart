@@ -1,26 +1,20 @@
-import '../../../core/constants/firebase_constants.dart';
-import '../../../core/services/firestore_service.dart';
-
-/// Reads and updates user profile documents in Firestore.
+/// Service contract for reading and updating user profiles.
+///
+/// Pending integration with the custom Dart backend and MongoDB.
 class ProfileService {
-  ProfileService({FirestoreService? firestoreService})
-    : _firestoreService = firestoreService ?? FirestoreService();
-
-  final FirestoreService _firestoreService;
+  const ProfileService();
 
   Future<Map<String, dynamic>?> fetchProfile(String userId) async {
-    final doc = await _firestoreService.getDocument(
-      FirebaseConstants.usersCollection,
-      userId,
+    throw UnimplementedError(
+      'ProfileService.fetchProfile requires Dart backend and MongoDB '
+      'integration.',
     );
-    return doc.data();
   }
 
-  Future<void> updateProfile(String userId, Map<String, dynamic> data) {
-    return _firestoreService.setDocument(
-      FirebaseConstants.usersCollection,
-      userId,
-      data,
+  Future<void> updateProfile(String userId, Map<String, dynamic> data) async {
+    throw UnimplementedError(
+      'ProfileService.updateProfile requires Dart backend and MongoDB '
+      'integration.',
     );
   }
 }

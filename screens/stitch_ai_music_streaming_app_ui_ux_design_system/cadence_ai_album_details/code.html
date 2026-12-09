@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,600;0,8..60,700;1,8..60,600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#13121c;}body{overscroll-behavior:none;min-height:max(884px,100dvh);}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "secondary-fixed": "#d8e2ff", "secondary-container": "#0566d9", "surface-variant": "#34343e", "surface-dim": "#13121c", "primary": "#d0bcff", "tertiary-fixed": "#6bff8f", "surface-container": "#1f1f28", "surface": "#13121c", "on-primary-fixed-variant": "#5516be", "inverse-primary": "#6d3bd7", "inverse-on-surface": "#302f3a", "on-surface": "#e4e1ee", "error-container": "#93000a", "error": "#ffb4ab", "surface-tint": "#d0bcff", "on-tertiary": "#003915", "outline-variant": "#494454", "surface-container-highest": "#34343e", "outline": "#958ea0", "surface-container-lowest": "#0d0d16", "tertiary-fixed-dim": "#4ae176", "secondary": "#adc6ff", "on-secondary-fixed": "#001a42", "primary-fixed-dim": "#d0bcff", "background": "#13121c", "secondary-fixed-dim": "#adc6ff", "surface-bright": "#393843", "on-error": "#690005", "on-primary-container": "#340080", "inverse-surface": "#e4e1ee", "on-tertiary-container": "#003111", "tertiary": "#4ae176", "surface-container-high": "#292933", "on-secondary": "#002e6a", "surface-container-low": "#1b1b24", "on-tertiary-fixed": "#002109", "on-primary": "#3c0091", "on-surface-variant": "#cbc3d7", "on-primary-fixed": "#23005c", "on-tertiary-fixed-variant": "#005321", "on-error-container": "#ffdad6", "on-background": "#e4e1ee", "on-secondary-container": "#e6ecff", "primary-container": "#a078ff", "on-secondary-fixed-variant": "#004395", "tertiary-container": "#00a74b", "primary-fixed": "#e9ddff" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-xs": "0.25rem", "space-lg": "1.5rem", "space-xl": "2rem", "space-sm": "0.5rem", "margin-expanded": "1.5rem", "margin": "1rem", "gutter": "1rem", "gutter-sm": "0.75rem", "space-md": "1rem" }, "fontFamily": { "body-sm": ["Inter"], "body-md": ["Inter"], "body-lg": ["Inter"], "headline-xl": ["\"Source Serif 4\""], "headline-lg-mobile": ["\"Source Serif 4\""], "headline-xl-mobile": ["\"Source Serif 4\""], "label-sm": ["Inter"], "headline-md": ["\"Source Serif 4\""], "label-md": ["Inter"], "headline-lg": ["\"Source Serif 4\""], "title-md": ["Inter"] }, "fontSize": { "body-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "400" }], "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }], "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-lg-mobile": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "700" }], "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "0em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }], "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "title-md": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "600" }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface-container-lowest/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.35)]"><div class="flex items-center justify-between px-margin h-16"><div class="flex items-center gap-space-xs min-w-0 mr-space-sm"><button aria-label="Navigate back" class="w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-full text-on-surface hover:text-primary transition-colors active:scale-95" onclick="history.back()"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><div class="flex flex-col min-w-0"><span class="font-label-sm text-label-sm text-primary uppercase tracking-wider leading-none truncate">Cadence Stack</span><h1 class="font-headline-md text-headline-md text-on-surface truncate leading-tight">Album Details</h1></div></div><div class="flex items-center gap-space-xs flex-shrink-0"><button aria-label="Share" class="w-11 h-11 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface transition-colors active:scale-95"><span class="material-symbols-outlined text-[22px]">share</span></button><button aria-label="More options" class="w-11 h-11 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface transition-colors active:scale-95"><span class="material-symbols-outlined text-[22px]">more_vert</span></button></div></div></header><main class="flex flex-col relative w-full pt-16 pb-safe bg-surface min-h-screen"><div class="flex flex-col w-full pb-36">
+<!-- Hero Artwork & Atmosphere Section -->
+<section class="relative px-margin pt-space-md flex flex-col items-center">
+<!-- Ambient Radial Glow -->
+<div class="absolute top-4 w-64 h-64 bg-primary/20 blur-3xl pointer-events-none rounded-full"></div>
+<!-- Album Cover Showcase -->
+<div class="relative w-64 h-64 sm:w-72 sm:h-72 rounded-xl overflow-hidden shadow-2xl bg-surface-container-highest flex-shrink-0 group">
+<img class="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105" data-alt="Futuristic cybernetic music album artwork with deep indigo, vibrant violet, and electric cyan light streaks through foggy nocturnal Tokyo skyscrapers, holographic wireframe waves, tactile analog synthesizer knobs faintly visible, ultra-high-definition cinematic mood." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDSuU6pbVrrMpvS3YtBRu1uyPBPZlh7B6Un40P5nv65APvQiviL4QC3lKyPf2xaadjYMhSuJtCX0D0zBAoGSLxuRCgZQ_ko0EloSeFmCwwC6pRgPQ8GZZ-APHc3YIiImxRDgQOxCfEWVOXetnlOBq4zj4vwqYpwWnx5JKRARUcyMaaUuiubqOv9AA81qpwkYFieDPuf8h1MQAW6pN0bKRxDq73r6rjtNZQO0m4q_9Wu"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-transparent"></div>
+<div class="absolute bottom-3 left-3 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-container-lowest/80 backdrop-blur-md">
+<span class="material-symbols-outlined text-primary text-[14px]">graphic_eq</span>
+<span class="font-label-sm text-label-sm text-primary uppercase tracking-widest">96kHz • 24-bit</span>
+</div>
+</div>
+<!-- Album Editorial Details -->
+<div class="w-full mt-space-lg flex flex-col items-start">
+<h2 class="font-headline-xl-mobile text-headline-xl-mobile text-on-surface tracking-tight">Cybernetic Drift</h2>
+<!-- Artist Entity Row -->
+<div class="flex items-center gap-space-sm mt-space-xs">
+<div class="w-7 h-7 rounded-full overflow-hidden bg-surface-variant flex-shrink-0">
+<img class="w-full h-full object-cover" data-alt="Editorial portrait headshot of Kaelen Vance, ambient purple studio lighting, high cheekbones, modern minimalist electronic music producer silhouette against deep nocturnal slate." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDse2CMDv2K3bDldVtif6L3fvykM33bu9fQQHBYYtejCvDoLYSifsv5hpdEY1BSQg9RvsDudlrewxIht0FFIbwXB4zkxlGGtR9-GHVHxlvveNg5-VOagz8TIamoaFP5nhocXYi9TMVWMSokm2N77Ltjj3Ngj1hy-sHdGoOhe88ewI0ixk_vbCaXBtOJySB4O7gGteTxT2aYyzgwWgbgwMGrFDhLV_ndo4tAFQ-DSjbY"/>
+</div>
+<a class="font-title-md text-title-md text-primary hover:text-primary-fixed transition-colors" href="#artist-profile">
+          Kaelen Vance
+        </a>
+<span class="text-outline text-body-sm">•</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">2024</span>
+</div>
+<!-- Release Technical Meta -->
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1.5">
+        Album • 12 Tracks, 48 mins • Lossless FLAC Master
+      </p>
+<!-- Acoustic Dimension Badges -->
+<div class="flex flex-wrap gap-1.5 mt-space-sm">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-high text-primary font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+          AI Mastered
+        </span>
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container text-on-surface font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[13px]">spatial_audio</span>
+          Spatial Audio
+        </span>
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container text-tertiary font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[13px]">waves</span>
+          Delta &amp; Alpha Calibrated
+        </span>
+</div>
+</div>
+</section>
+<!-- Transport & Functional Action Bar -->
+<section class="px-margin mt-space-lg flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<!-- Primary Play Button -->
+<button aria-label="Play Album" class="w-14 h-14 rounded-full bg-primary-container text-on-primary flex items-center justify-center shadow-lg active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[32px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+<!-- Shuffle Trigger -->
+<button aria-label="Shuffle" class="h-11 px-4 rounded-xl bg-surface-container-high text-on-surface flex items-center gap-2 active:scale-95 transition-transform hover:bg-surface-bright">
+<span class="material-symbols-outlined text-[20px]">shuffle</span>
+<span class="font-label-md text-label-md">Shuffle</span>
+</button>
+<!-- Stems Studio Button -->
+<button class="h-11 px-3.5 rounded-xl bg-surface-container-high text-secondary flex items-center gap-1.5 active:scale-95 transition-transform hover:bg-surface-bright">
+<span class="material-symbols-outlined text-[18px]">tune</span>
+<span class="font-label-md text-label-md">Stems</span>
+</button>
+</div>
+<!-- Secondary Utility Targets -->
+<div class="flex items-center gap-1">
+<button aria-label="Favorite Album" class="w-10 h-10 rounded-full flex items-center justify-center text-primary active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">favorite</span>
+</button>
+<button aria-label="Download Vault Status" class="w-10 h-10 rounded-full flex items-center justify-center text-tertiary active:scale-90 transition-transform" title="Downloaded 440 MB">
+<span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</button>
+</div>
+</section>
+<!-- Editorial Collapsible: Cadence AI Liner Notes -->
+<section class="px-margin mt-space-lg">
+<div class="rounded-xl bg-surface-container p-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[20px]">psychology</span>
+<span class="font-title-md text-title-md text-on-surface">Cadence AI Liner Notes</span>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary px-2 py-0.5 rounded-full bg-surface-container-lowest">
+          Verified MD5
+        </span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant mt-space-sm leading-relaxed">
+        Composed in modular isolation between Tokyo and Berlin, <em class="text-on-surface font-semibold not-italic">Cybernetic Drift</em> explores circadian nocturnal shifts through 432Hz harmonic retuning, analog Oberheim synthesizers, and real-time neural arpeggiators.
+      </p>
+<div class="flex items-center justify-between mt-space-sm pt-space-xs text-outline">
+<span class="font-label-sm text-label-sm">Prod: Kaelen Vance &amp; NeuroDyne Labs</span>
+<button class="font-label-sm text-label-sm text-primary flex items-center gap-0.5 hover:underline">
+          Full Algorithmic Spec
+          <span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Tracklist Section -->
+<section class="mt-space-lg flex flex-col">
+<div class="px-margin flex items-center justify-between mb-space-xs">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Tracks (12)</span>
+<span class="font-label-sm text-label-sm text-outline">Duration: 48:15</span>
+</div>
+<!-- Track 01 (Active Playback State) -->
+<div class="flex items-center justify-between h-16 px-margin bg-surface-container-low transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<!-- Live Visualizer Pulse -->
+<div class="w-6 flex items-center justify-center flex-shrink-0">
+<div class="flex items-end gap-0.5 h-3.5">
+<span class="w-1 bg-primary rounded-full animate-pulse h-3"></span>
+<span class="w-1 bg-primary rounded-full animate-pulse h-2 delay-100"></span>
+<span class="w-1 bg-primary rounded-full animate-pulse h-3.5 delay-200"></span>
+</div>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5 truncate">
+<span class="font-title-md text-title-md text-primary font-medium truncate">Midnight Resonance</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 bg-primary/20 text-primary rounded">96kHz</span>
+</div>
+<span class="font-body-sm text-body-sm text-primary/80 truncate">Kaelen Vance</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs flex-shrink-0 ml-2">
+<span class="font-body-sm text-body-sm text-primary mr-1">04:18</span>
+<button class="w-9 h-9 flex items-center justify-center text-primary active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">favorite</span>
+</button>
+<button class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Track 02 -->
+<div class="flex items-center justify-between h-16 px-margin hover:bg-surface-container/40 active:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="w-6 text-center font-label-md text-label-md text-outline flex-shrink-0">02</span>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5 truncate">
+<span class="font-title-md text-title-md text-on-surface truncate">Neon Rain Arpeggio</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 bg-secondary-container/40 text-secondary-fixed rounded">98% Match</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">feat. Sable Synth</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs flex-shrink-0 ml-2">
+<span class="font-body-sm text-body-sm text-outline mr-1">03:42</span>
+<button class="w-9 h-9 flex items-center justify-center text-outline-variant hover:text-primary active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[18px]">favorite</span>
+</button>
+<button class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Track 03 -->
+<div class="flex items-center justify-between h-16 px-margin hover:bg-surface-container/40 active:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="w-6 text-center font-label-md text-label-md text-outline flex-shrink-0">03</span>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5 truncate">
+<span class="font-title-md text-title-md text-on-surface truncate">Vector Horizon</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 bg-surface-container-highest text-on-surface-variant rounded">Lossless</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Kaelen Vance</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs flex-shrink-0 ml-2">
+<span class="font-body-sm text-body-sm text-outline mr-1">04:08</span>
+<button class="w-9 h-9 flex items-center justify-center text-outline-variant hover:text-primary active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[18px]">favorite</span>
+</button>
+<button class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Track 04 -->
+<div class="flex items-center justify-between h-16 px-margin hover:bg-surface-container/40 active:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="w-6 text-center font-label-md text-label-md text-outline flex-shrink-0">04</span>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5 truncate">
+<span class="font-title-md text-title-md text-on-surface truncate">Sub-Zero Dystopia</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 bg-primary/10 text-primary-fixed-dim rounded">Stems Ready</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Kaelen Vance</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs flex-shrink-0 ml-2">
+<span class="font-body-sm text-body-sm text-outline mr-1">04:18</span>
+<button class="w-9 h-9 flex items-center justify-center text-outline-variant hover:text-primary active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[18px]">favorite</span>
+</button>
+<button class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Track 05 -->
+<div class="flex items-center justify-between h-16 px-margin hover:bg-surface-container/40 active:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="w-6 text-center font-label-md text-label-md text-outline flex-shrink-0">05</span>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5 truncate">
+<span class="font-title-md text-title-md text-on-surface truncate">Tokyo Hologram Drift</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 bg-tertiary-container/30 text-tertiary rounded">Binaural 40Hz</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Kaelen Vance</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs flex-shrink-0 ml-2">
+<span class="font-body-sm text-body-sm text-outline mr-1">03:15</span>
+<button class="w-9 h-9 flex items-center justify-center text-outline-variant hover:text-primary active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[18px]">favorite</span>
+</button>
+<button class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Track 06 -->
+<div class="flex items-center justify-between h-16 px-margin hover:bg-surface-container/40 active:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="w-6 text-center font-label-md text-label-md text-outline flex-shrink-0">06</span>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5 truncate">
+<span class="font-title-md text-title-md text-on-surface truncate">Chrome Cathedral</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 bg-surface-container-highest text-on-surface-variant rounded">Lossless</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Kaelen Vance</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs flex-shrink-0 ml-2">
+<span class="font-body-sm text-body-sm text-outline mr-1">05:04</span>
+<button class="w-9 h-9 flex items-center justify-center text-outline-variant hover:text-primary active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[18px]">favorite</span>
+</button>
+<button class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Track 07 -->
+<div class="flex items-center justify-between h-16 px-margin hover:bg-surface-container/40 active:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="w-6 text-center font-label-md text-label-md text-outline flex-shrink-0">07</span>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5 truncate">
+<span class="font-title-md text-title-md text-on-surface truncate">Solaris Drift (Interlude)</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 bg-surface-container text-on-surface-variant rounded">Ambient</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Kaelen Vance</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs flex-shrink-0 ml-2">
+<span class="font-body-sm text-body-sm text-outline mr-1">01:45</span>
+<button class="w-9 h-9 flex items-center justify-center text-outline-variant hover:text-primary active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[18px]">favorite</span>
+</button>
+<button class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Track 08 -->
+<div class="flex items-center justify-between h-16 px-margin hover:bg-surface-container/40 active:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="w-6 text-center font-label-md text-label-md text-outline flex-shrink-0">08</span>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5 truncate">
+<span class="font-title-md text-title-md text-on-surface truncate">Ethereal Protocol</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 bg-surface-container-highest text-on-surface-variant rounded">Lossless</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Kaelen Vance</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs flex-shrink-0 ml-2">
+<span class="font-body-sm text-body-sm text-outline mr-1">04:12</span>
+<button class="w-9 h-9 flex items-center justify-center text-outline-variant hover:text-primary active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[18px]">favorite</span>
+</button>
+<button class="w-9 h-9 flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Stem Studio Synthesis Action & Footer Info -->
+<section class="px-margin mt-space-xl flex flex-col gap-space-sm">
+<button class="w-full py-3.5 px-4 rounded-xl bg-surface-container-high hover:bg-surface-bright flex items-center justify-center gap-2 active:scale-98 transition-all">
+<span class="material-symbols-outlined text-secondary text-[20px]">instant_mix</span>
+<span class="font-title-md text-title-md text-on-surface">Synthesize Remix from Album Stems</span>
+</button>
+<div class="flex flex-col items-center justify-center text-center mt-space-xs">
+<span class="font-label-sm text-label-sm text-outline">
+        Total Album Download: 440 MB (Lossless FLAC) • Bit-perfect archive
+      </span>
+<span class="font-label-sm text-label-sm text-outline/60 mt-0.5">
+        Cadence Engine v4.2 • Neural Spatial Calibration
+      </span>
+</div>
+</section>
+<!-- Persistent Docked Mini-Player -->
+<aside class="fixed bottom-3 left-4 right-4 z-40 rounded-xl bg-surface-container-high/95 backdrop-blur-md shadow-[0_-4px_24px_rgba(0,0,0,0.65)] overflow-hidden">
+<!-- Progress Indicator Bar -->
+<div class="w-full h-1 bg-surface-variant">
+<div class="h-full bg-primary" style="width: 48%;"></div>
+</div>
+<!-- Mini-Player Interior Content -->
+<div class="h-14 px-3 flex items-center justify-between">
+<div class="flex items-center gap-3 min-w-0 flex-1">
+<!-- Thumbnail -->
+<div class="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-surface-variant">
+<img class="w-full h-full object-cover" data-alt="Micro thumbnail of Cybernetic Drift album cover showing abstract glowing electric blue synth circuit lines and purple holographic shadows." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCakhYonHD3Wc8e4g_oHdO_df2snRiB3v-elrMRRkKWJy9VgmfATft8r6gnBJhc7yCh6qPgaMOdI60EOGSFArNZD_rLqDjIzR5hHqeYICQBQT4lHOuCD4iPu9o9LtfIjvx0LJmUYP-shZtKpmi3zslIVIy1M3QabbbGx_MgC9GcFnzIE9dXCI0mX2pMFUvim8wUfrOaN6dhUfF7uU4fe-EkOmV3bZc-q2NMYiE1kRE4"/>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-title-md text-title-md text-on-surface truncate leading-tight">Midnight Resonance</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Kaelen Vance</span>
+</div>
+</div>
+<!-- Playback Controls -->
+<div class="flex items-center gap-1 flex-shrink-0 ml-2">
+<button aria-label="Favorite Track" class="w-10 h-10 flex items-center justify-center text-primary active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">favorite</span>
+</button>
+<button aria-label="Pause Track" class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">pause</span>
+</button>
+<button aria-label="Next Track" class="w-10 h-10 flex items-center justify-center text-on-surface-variant hover:text-on-surface active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[20px]">skip_next</span>
+</button>
+</div>
+</div>
+</aside>
+</div></main></body></html>
