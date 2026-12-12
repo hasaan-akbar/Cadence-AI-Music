@@ -36,6 +36,7 @@ class SearchController {
     final instrumentalOnly = qp['instrumentalOnly'] == 'true';
     final moods = _splitCsv(qp['moods']);
     final timeline = qp['timeline'];
+    final page = int.tryParse(qp['page'] ?? '') ?? 1;
     final limit = int.tryParse(qp['limit'] ?? '') ?? 20;
     final save = qp['save'] == 'true';
 
@@ -54,6 +55,7 @@ class SearchController {
       moods: moods,
       timeline: timeline,
       userId: userId,
+      page: page,
       limit: limit,
       saveHistory: save,
     );
@@ -76,10 +78,12 @@ class SearchController {
     return ApiResponse.ok(payload);
   }
 
-  /// `GET /api/v1/search/recent` (Bearer JWT required)
+  /// `GET /api/v1/search/recent?limit=<int>` (Bearer JWT required)
   Future<Response> getRecentSearches(Request request) async {
     final userId = _requireUserId(request);
-    final items = await searchService.listRecentSearches(userId);
+    final limit =
+        int.tryParse(request.url.queryParameters['limit'] ?? '') ?? 25;
+    final items = await searchService.listRecentSearches(userId, limit: limit);
     return ApiResponse.ok(<String, Object?>{'recentSearches': items});
   }
 

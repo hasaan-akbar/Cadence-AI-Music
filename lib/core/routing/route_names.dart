@@ -8,6 +8,7 @@ abstract final class RouteNames {
   static const String forgotPassword = '/forgot-password';
   static const String home = '/home';
   static const String fullPlayer = '/player';
+  static const String nowPlaying = '/player/now-playing';
   static const String playingQueue = '/player/queue';
   static const String synchronizedLyrics = '/lyrics';
   static const String lyricsEditor = '/lyrics/editor';

@@ -82,6 +82,16 @@ class DatabaseIndexes {
       keys: <String, Object>{'ownerId': 1},
     ),
     const IndexDefinition(
+      collection: DatabaseCollections.playlists,
+      name: 'idx_playlists_owner_updated',
+      keys: <String, Object>{'ownerId': 1, 'updatedAt': -1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.playlists,
+      name: 'idx_playlists_visibility_updated',
+      keys: <String, Object>{'visibility': 1, 'updatedAt': -1},
+    ),
+    const IndexDefinition(
       collection: DatabaseCollections.tracks,
       name: 'idx_tracks_track_id_unique',
       keys: <String, Object>{'trackId': 1},
@@ -109,6 +119,28 @@ class DatabaseIndexes {
       keys: <String, Object>{'userId': 1, 'createdAt': -1},
     ),
     const IndexDefinition(
+      collection: DatabaseCollections.savedAlbums,
+      name: 'idx_saved_albums_user_album_unique',
+      keys: <String, Object>{'userId': 1, 'albumId': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.savedAlbums,
+      name: 'idx_saved_albums_user_created',
+      keys: <String, Object>{'userId': 1, 'createdAt': -1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.followedArtists,
+      name: 'idx_followed_artists_user_artist_unique',
+      keys: <String, Object>{'userId': 1, 'artistId': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.followedArtists,
+      name: 'idx_followed_artists_user_created',
+      keys: <String, Object>{'userId': 1, 'createdAt': -1},
+    ),
+    const IndexDefinition(
       collection: DatabaseCollections.listeningHistory,
       name: 'idx_listening_history_user_played_at',
       keys: <String, Object>{'userId': 1, 'playedAt': -1},
@@ -127,6 +159,26 @@ class DatabaseIndexes {
       collection: DatabaseCollections.tracks,
       name: 'idx_tracks_genres',
       keys: <String, Object>{'genres': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.tracks,
+      name: 'idx_tracks_ai_synthesized',
+      keys: <String, Object>{'isAiSynthesized': 1, 'trendingScore': -1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.tracks,
+      name: 'idx_tracks_bpm',
+      keys: <String, Object>{'bpm': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.tracks,
+      name: 'idx_tracks_album_id',
+      keys: <String, Object>{'albumId': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.tracks,
+      name: 'idx_tracks_artist_id_plays',
+      keys: <String, Object>{'artistId': 1, 'playCount': -1},
     ),
     const IndexDefinition(
       collection: DatabaseCollections.artists,
@@ -151,6 +203,11 @@ class DatabaseIndexes {
       keys: <String, Object>{'title': 1},
     ),
     const IndexDefinition(
+      collection: DatabaseCollections.albums,
+      name: 'idx_albums_artist_id_year',
+      keys: <String, Object>{'artistId': 1, 'releaseYear': -1},
+    ),
+    const IndexDefinition(
       collection: DatabaseCollections.playlists,
       name: 'idx_playlists_name',
       keys: <String, Object>{'name': 1},
@@ -168,9 +225,26 @@ class DatabaseIndexes {
     ),
     const IndexDefinition(
       collection: DatabaseCollections.mediaMetadata,
+      name: 'idx_media_metadata_media_id_unique',
+      keys: <String, Object>{'mediaId': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.mediaMetadata,
       name: 'idx_media_metadata_gridfs_file_id_unique',
       keys: <String, Object>{'gridFsFileId': 1},
       unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.lyrics,
+      name: 'idx_lyrics_lyrics_id_unique',
+      keys: <String, Object>{'lyricsId': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.lyrics,
+      name: 'idx_lyrics_track_owner_updated',
+      keys: <String, Object>{'trackId': 1, 'ownerId': 1, 'updatedAt': -1},
     ),
     // GridFS specification indexes (mongo_dart does not ensure these automatically).
     IndexDefinition(

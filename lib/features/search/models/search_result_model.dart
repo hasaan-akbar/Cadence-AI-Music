@@ -14,7 +14,14 @@ class SearchResultModel {
     this.audioUrl,
     this.durationSeconds = 0,
     this.genres = const <String>[],
+    this.tags = const <String>[],
+    this.moods = const <String>[],
+    this.bpm,
+    this.tuningHz,
+    this.releaseYear,
     this.isAiSynthesized = false,
+    this.isLossless = false,
+    this.isInstrumental = false,
     this.popularityScore = 0,
   });
 
@@ -29,8 +36,17 @@ class SearchResultModel {
   final String? audioUrl;
   final int durationSeconds;
   final List<String> genres;
+  final List<String> tags;
+  final List<String> moods;
+  final int? bpm;
+  final int? tuningHz;
+  final int? releaseYear;
   final bool isAiSynthesized;
+  final bool isLossless;
+  final bool isInstrumental;
   final int popularityScore;
+
+  bool get hasStemsTag => tags.any((t) => t.toLowerCase().contains('stem'));
 
   String get formattedDuration {
     if (durationSeconds <= 0) return '';
@@ -55,6 +71,8 @@ class SearchResultModel {
 
   factory SearchResultModel.fromMap(Map<String, dynamic> map) {
     final rawGenres = map['genres'];
+    final rawTags = map['tags'];
+    final rawMoods = map['moods'];
     return SearchResultModel(
       id: map['id'] as String? ?? '',
       title: map['title'] as String? ?? '',
@@ -69,7 +87,18 @@ class SearchResultModel {
       genres: rawGenres is List
           ? rawGenres.whereType<String>().toList(growable: false)
           : const <String>[],
+      tags: rawTags is List
+          ? rawTags.whereType<String>().toList(growable: false)
+          : const <String>[],
+      moods: rawMoods is List
+          ? rawMoods.whereType<String>().toList(growable: false)
+          : const <String>[],
+      bpm: (map['bpm'] as num?)?.toInt(),
+      tuningHz: (map['tuningHz'] as num?)?.toInt(),
+      releaseYear: (map['releaseYear'] as num?)?.toInt(),
       isAiSynthesized: map['isAiSynthesized'] as bool? ?? false,
+      isLossless: map['isLossless'] as bool? ?? false,
+      isInstrumental: map['isInstrumental'] as bool? ?? false,
       popularityScore: (map['popularityScore'] as num?)?.toInt() ?? 0,
     );
   }
@@ -87,7 +116,14 @@ class SearchResultModel {
       'audioUrl': audioUrl,
       'durationSeconds': durationSeconds,
       'genres': genres,
+      'tags': tags,
+      'moods': moods,
+      'bpm': bpm,
+      'tuningHz': tuningHz,
+      'releaseYear': releaseYear,
       'isAiSynthesized': isAiSynthesized,
+      'isLossless': isLossless,
+      'isInstrumental': isInstrumental,
       'popularityScore': popularityScore,
     };
   }
@@ -352,6 +388,91 @@ class RadarPromptItem {
   }
 }
 
+/// Category result totals returned by `GET /api/v1/search`.
+class SearchResultCounts {
+  const SearchResultCounts({
+    this.tracks = 0,
+    this.artists = 0,
+    this.albums = 0,
+    this.playlists = 0,
+    this.total = 0,
+  });
+
+  final int tracks;
+  final int artists;
+  final int albums;
+  final int playlists;
+  final int total;
+
+  factory SearchResultCounts.fromMap(
+    Map<String, dynamic>? map, {
+    required List<SearchResultModel> fallbackResults,
+  }) {
+    if (map == null) {
+      return SearchResultCounts(
+        tracks: fallbackResults.where((r) => r.type == 'track').length,
+        artists: fallbackResults.where((r) => r.type == 'artist').length,
+        albums: fallbackResults.where((r) => r.type == 'album').length,
+        playlists: fallbackResults.where((r) => r.type == 'playlist').length,
+        total: fallbackResults.length,
+      );
+    }
+    final tracks = (map['tracks'] as num?)?.toInt() ?? 0;
+    final artists = (map['artists'] as num?)?.toInt() ?? 0;
+    final albums = (map['albums'] as num?)?.toInt() ?? 0;
+    final playlists = (map['playlists'] as num?)?.toInt() ?? 0;
+    final total =
+        (map['total'] as num?)?.toInt() ??
+        (tracks + artists + albums + playlists);
+    return SearchResultCounts(
+      tracks: tracks,
+      artists: artists,
+      albums: albums,
+      playlists: playlists,
+      total: total,
+    );
+  }
+}
+
+/// Pagination metadata returned by `GET /api/v1/search`.
+class SearchPagination {
+  const SearchPagination({
+    this.page = 1,
+    this.limit = 20,
+    this.totalItems = 0,
+    this.totalPages = 0,
+    this.hasMore = false,
+  });
+
+  final int page;
+  final int limit;
+  final int totalItems;
+  final int totalPages;
+  final bool hasMore;
+
+  factory SearchPagination.fromMap(
+    Map<String, dynamic>? map, {
+    required int fallbackCount,
+  }) {
+    if (map == null) {
+      return SearchPagination(
+        page: 1,
+        limit: 20,
+        totalItems: fallbackCount,
+        totalPages: fallbackCount > 0 ? 1 : 0,
+        hasMore: false,
+      );
+    }
+    return SearchPagination(
+      page: (map['page'] as num?)?.toInt() ?? 1,
+      limit: (map['limit'] as num?)?.toInt() ?? 20,
+      totalItems: (map['totalItems'] as num?)?.toInt() ?? fallbackCount,
+      totalPages: (map['totalPages'] as num?)?.toInt() ?? 0,
+      hasMore: map['hasMore'] as bool? ?? false,
+    );
+  }
+}
+
 /// Structured response for `GET /api/v1/search`.
 class SearchQueryResponse {
   const SearchQueryResponse({
@@ -359,12 +480,18 @@ class SearchQueryResponse {
     required this.type,
     this.results = const <SearchResultModel>[],
     this.suggestions = const <String>[],
+    this.counts = const SearchResultCounts(),
+    this.pagination = const SearchPagination(),
+    this.savedRecentSearch,
   });
 
   final String query;
   final String type;
   final List<SearchResultModel> results;
   final List<String> suggestions;
+  final SearchResultCounts counts;
+  final SearchPagination pagination;
+  final RecentSearchItem? savedRecentSearch;
 
   factory SearchQueryResponse.fromResponse(Map<String, dynamic> response) {
     final data = response['data'] is Map<String, dynamic>
@@ -373,15 +500,28 @@ class SearchQueryResponse {
     final rawResults = data['results'] as Iterable? ?? const <dynamic>[];
     final rawSuggestions =
         data['suggestions'] as Iterable? ?? const <dynamic>[];
+    final parsedResults = rawResults
+        .whereType<Map<String, dynamic>>()
+        .map(SearchResultModel.fromMap)
+        .toList(growable: false);
+    final rawSavedRecent = data['savedRecentSearch'];
 
     return SearchQueryResponse(
       query: data['query'] as String? ?? '',
       type: data['type'] as String? ?? 'all',
-      results: rawResults
-          .whereType<Map<String, dynamic>>()
-          .map(SearchResultModel.fromMap)
-          .toList(growable: false),
+      results: parsedResults,
       suggestions: rawSuggestions.whereType<String>().toList(growable: false),
+      counts: SearchResultCounts.fromMap(
+        data['counts'] as Map<String, dynamic>?,
+        fallbackResults: parsedResults,
+      ),
+      pagination: SearchPagination.fromMap(
+        data['pagination'] as Map<String, dynamic>?,
+        fallbackCount: parsedResults.length,
+      ),
+      savedRecentSearch: rawSavedRecent is Map<String, dynamic>
+          ? RecentSearchItem.fromMap(rawSavedRecent)
+          : null,
     );
   }
 }

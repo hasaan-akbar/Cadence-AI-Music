@@ -13,6 +13,8 @@ class SearchRepository {
     required String query,
     String type = 'all',
     SearchFilterOptions filters = const SearchFilterOptions(),
+    int page = 1,
+    int limit = 20,
     String? accessToken,
     bool saveHistory = false,
   }) async {
@@ -36,6 +38,8 @@ class SearchRepository {
       instrumentalOnly: filters.instrumentalOnly,
       moods: filters.moods.toList(growable: false),
       timeline: filters.timeline,
+      page: page,
+      limit: limit,
       accessToken: accessToken,
       saveHistory: saveHistory,
     );
@@ -58,6 +62,24 @@ class SearchRepository {
   Future<SearchExplorePayload> getExplore({String? accessToken}) async {
     final raw = await _service.fetchExplore(accessToken: accessToken);
     return SearchExplorePayload.fromResponse(raw);
+  }
+
+  Future<List<RecentSearchItem>> getRecentSearches({
+    required String accessToken,
+    int limit = 25,
+  }) async {
+    final raw = await _service.fetchRecentSearches(
+      accessToken: accessToken,
+      limit: limit,
+    );
+    final data = raw['data'] is Map<String, dynamic>
+        ? raw['data'] as Map<String, dynamic>
+        : raw;
+    final rawList = data['recentSearches'] as Iterable? ?? const <dynamic>[];
+    return rawList
+        .whereType<Map<String, dynamic>>()
+        .map(RecentSearchItem.fromMap)
+        .toList(growable: false);
   }
 
   Future<RecentSearchItem?> saveRecentSearch({

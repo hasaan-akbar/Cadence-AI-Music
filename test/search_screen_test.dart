@@ -125,6 +125,8 @@ class _StubSearchService extends SearchService {
     bool instrumentalOnly = false,
     List<String> moods = const <String>[],
     String timeline = 'anytime',
+    int page = 1,
+    int limit = 20,
     String? accessToken,
     bool saveHistory = false,
   }) async {

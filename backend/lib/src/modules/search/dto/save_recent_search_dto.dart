@@ -15,7 +15,7 @@ class SaveRecentSearchDto {
         code: 'invalid_search_query',
       );
     }
-    final query = rawQuery.trim();
+    final query = rawQuery.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (query.length > 120) {
       throw const BadRequestException(
         'Search query must be at most 120 characters.',

@@ -164,7 +164,8 @@ class _InMemorySearchStore
     required String query,
     required String category,
   }) async {
-    final normalized = query.trim().toLowerCase();
+    final cleaned = query.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final normalized = cleaned.toLowerCase();
     final idx = recentSearches.indexWhere(
       (r) => r.userId == userId && r.query.toLowerCase() == normalized,
     );
@@ -172,7 +173,7 @@ class _InMemorySearchStore
     final record = RecentSearchRecord(
       searchId: idx >= 0 ? recentSearches[idx].searchId : searchId,
       userId: userId,
-      query: query.trim(),
+      query: cleaned,
       category: category,
       createdAt: now,
     );
@@ -213,6 +214,7 @@ void main() {
   const testSecret = 'test-signing-secret-for-search-module-tests';
   late _InMemorySearchStore store;
   late String userAToken;
+  late String userBToken;
   late Handler handler;
 
   setUp(() {
@@ -247,9 +249,22 @@ void main() {
       role: 'listener',
       accountStatus: 'active',
     );
+    store.users['usr_b'] = const AuthUserRecord(
+      userId: 'usr_b',
+      email: 'b@cadence.ai',
+      displayName: 'User B',
+      role: 'listener',
+      accountStatus: 'active',
+    );
     store.sessions['ses_a'] = AuthSessionRecord(
       sessionId: 'ses_a',
       userId: 'usr_a',
+      revoked: false,
+      expiresAt: DateTime.now().toUtc().add(const Duration(hours: 1)),
+    );
+    store.sessions['ses_b'] = AuthSessionRecord(
+      sessionId: 'ses_b',
+      userId: 'usr_b',
       revoked: false,
       expiresAt: DateTime.now().toUtc().add(const Duration(hours: 1)),
     );
@@ -353,6 +368,12 @@ void main() {
     userAToken = jwtService.issueAccessToken(
       userId: 'usr_a',
       sessionId: 'ses_a',
+      role: 'listener',
+      expiresIn: const Duration(minutes: 15),
+    );
+    userBToken = jwtService.issueAccessToken(
+      userId: 'usr_b',
+      sessionId: 'ses_b',
       role: 'listener',
       expiresIn: const Duration(minutes: 15),
     );
@@ -543,6 +564,262 @@ void main() {
         ),
       );
       expect(badBpm.statusCode, 400);
+    });
+
+    test('paginates search results cleanly with page and limit', () async {
+      final page1Res = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost:8080/api/v1/search?q=Synthwave&page=1&limit=2',
+          ),
+          headers: <String, String>{'authorization': 'Bearer $userAToken'},
+        ),
+      );
+      expect(page1Res.statusCode, 200);
+      final p1Data =
+          (jsonDecode(await page1Res.readAsString())
+                  as Map<String, Object?>)['data']
+              as Map<String, Object?>;
+      final p1Results = (p1Data['results'] as List<Object?>)
+          .cast<Map<String, Object?>>();
+      final p1Pagination = p1Data['pagination'] as Map<String, Object?>;
+      expect(p1Results, hasLength(2));
+      expect(p1Pagination['page'], 1);
+      expect(p1Pagination['limit'], 2);
+      expect(p1Pagination['totalItems'], 5);
+      expect(p1Pagination['totalPages'], 3);
+      expect(p1Pagination['hasMore'], isTrue);
+
+      final page3Res = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost:8080/api/v1/search?q=Synthwave&page=3&limit=2',
+          ),
+          headers: <String, String>{'authorization': 'Bearer $userAToken'},
+        ),
+      );
+      expect(page3Res.statusCode, 200);
+      final p3Data =
+          (jsonDecode(await page3Res.readAsString())
+                  as Map<String, Object?>)['data']
+              as Map<String, Object?>;
+      final p3Results = (p3Data['results'] as List<Object?>)
+          .cast<Map<String, Object?>>();
+      final p3Pagination = p3Data['pagination'] as Map<String, Object?>;
+      expect(p3Results, hasLength(1));
+      expect(p3Pagination['hasMore'], isFalse);
+      expect(
+        p1Results.map((r) => r['id']),
+        isNot(contains(p3Results.first['id'])),
+      );
+    });
+
+    test('enforces strict user ownership isolation and whitespace/case deduplication on recent searches', () async {
+      final headersA = <String, String>{
+        'authorization': 'Bearer $userAToken',
+        'content-type': 'application/json',
+      };
+      final headersB = <String, String>{
+        'authorization': 'Bearer $userBToken',
+        'content-type': 'application/json',
+      };
+
+      // User A saves via search query (`save=true`) and receives canonical savedRecentSearch ID.
+      final searchSaveRes = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost:8080/api/v1/search?q=Kaelen%20%20%20Vance&save=true',
+          ),
+          headers: headersA,
+        ),
+      );
+      expect(searchSaveRes.statusCode, 200);
+      final searchData =
+          (jsonDecode(await searchSaveRes.readAsString())
+                  as Map<String, Object?>)['data']
+              as Map<String, Object?>;
+      final savedRecord =
+          searchData['savedRecentSearch'] as Map<String, Object?>;
+      final userASearchId = savedRecord['id'] as String;
+      expect(savedRecord['query'], 'Kaelen Vance');
+
+      // Duplicate with different case & spacing upserts without creating duplicate entry.
+      await handler(
+        Request(
+          'POST',
+          Uri.parse('http://localhost:8080/api/v1/search/recent'),
+          headers: headersA,
+          body: jsonEncode(<String, Object?>{'query': '  kaelen   vance  '}),
+        ),
+      );
+      expect(
+        store.recentSearches.where((r) => r.userId == 'usr_a'),
+        hasLength(1),
+      );
+
+      // User B saves their own entry.
+      await handler(
+        Request(
+          'POST',
+          Uri.parse('http://localhost:8080/api/v1/search/recent'),
+          headers: headersB,
+          body: jsonEncode(<String, Object?>{'query': 'Lo-Fi Study'}),
+        ),
+      );
+
+      // User B GET /recent sees ONLY User B's history.
+      final listB = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost:8080/api/v1/search/recent'),
+          headers: headersB,
+        ),
+      );
+      expect(listB.statusCode, 200);
+      final itemsB =
+          ((jsonDecode(await listB.readAsString())
+                      as Map<String, Object?>)['data']
+                  as Map<String, Object?>)['recentSearches']
+              as List<Object?>;
+      expect(itemsB, hasLength(1));
+      expect((itemsB.first as Map<String, Object?>)['query'], 'Lo-Fi Study');
+
+      // User B cannot delete User A's search entry -> 404.
+      final crossDelete = await handler(
+        Request(
+          'DELETE',
+          Uri.parse(
+            'http://localhost:8080/api/v1/search/recent/$userASearchId',
+          ),
+          headers: headersB,
+        ),
+      );
+      expect(crossDelete.statusCode, 404);
+      expect(
+        store.recentSearches.any((r) => r.searchId == userASearchId),
+        isTrue,
+      );
+
+      // User B Clear All clears ONLY User B's history, leaving User A intact.
+      final clearB = await handler(
+        Request(
+          'DELETE',
+          Uri.parse('http://localhost:8080/api/v1/search/recent'),
+          headers: headersB,
+        ),
+      );
+      expect(clearB.statusCode, 200);
+      expect(store.recentSearches.where((r) => r.userId == 'usr_b'), isEmpty);
+      expect(
+        store.recentSearches.where((r) => r.userId == 'usr_a'),
+        hasLength(1),
+      );
+    });
+
+    test('enforces strict user ownership isolation and whitespace/case deduplication on recent searches', () async {
+      final headersA = <String, String>{
+        'authorization': 'Bearer $userAToken',
+        'content-type': 'application/json',
+      };
+      final headersB = <String, String>{
+        'authorization': 'Bearer $userBToken',
+        'content-type': 'application/json',
+      };
+
+      // User A saves via search query (`save=true`) and receives canonical savedRecentSearch ID.
+      final searchSaveRes = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost:8080/api/v1/search?q=Kaelen%20%20%20Vance&save=true',
+          ),
+          headers: headersA,
+        ),
+      );
+      expect(searchSaveRes.statusCode, 200);
+      final searchData =
+          (jsonDecode(await searchSaveRes.readAsString())
+                  as Map<String, Object?>)['data']
+              as Map<String, Object?>;
+      final savedRecord =
+          searchData['savedRecentSearch'] as Map<String, Object?>;
+      final userASearchId = savedRecord['id'] as String;
+      expect(savedRecord['query'], 'Kaelen Vance');
+
+      // Duplicate with different case & spacing upserts without creating duplicate entry.
+      await handler(
+        Request(
+          'POST',
+          Uri.parse('http://localhost:8080/api/v1/search/recent'),
+          headers: headersA,
+          body: jsonEncode(<String, Object?>{'query': '  kaelen   vance  '}),
+        ),
+      );
+      expect(
+        store.recentSearches.where((r) => r.userId == 'usr_a'),
+        hasLength(1),
+      );
+
+      // User B saves their own entry.
+      await handler(
+        Request(
+          'POST',
+          Uri.parse('http://localhost:8080/api/v1/search/recent'),
+          headers: headersB,
+          body: jsonEncode(<String, Object?>{'query': 'Lo-Fi Study'}),
+        ),
+      );
+
+      // User B GET /recent sees ONLY User B's history.
+      final listB = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost:8080/api/v1/search/recent'),
+          headers: headersB,
+        ),
+      );
+      expect(listB.statusCode, 200);
+      final itemsB =
+          ((jsonDecode(await listB.readAsString())
+                      as Map<String, Object?>)['data']
+                  as Map<String, Object?>)['recentSearches']
+              as List<Object?>;
+      expect(itemsB, hasLength(1));
+      expect((itemsB.first as Map<String, Object?>)['query'], 'Lo-Fi Study');
+
+      // User B cannot delete User A's search entry -> 404.
+      final crossDelete = await handler(
+        Request(
+          'DELETE',
+          Uri.parse(
+            'http://localhost:8080/api/v1/search/recent/$userASearchId',
+          ),
+          headers: headersB,
+        ),
+      );
+      expect(crossDelete.statusCode, 404);
+      expect(
+        store.recentSearches.any((r) => r.searchId == userASearchId),
+        isTrue,
+      );
+
+      // User B Clear All clears ONLY User B's history, leaving User A intact.
+      final clearB = await handler(
+        Request(
+          'DELETE',
+          Uri.parse('http://localhost:8080/api/v1/search/recent'),
+          headers: headersB,
+        ),
+      );
+      expect(clearB.statusCode, 200);
+      expect(store.recentSearches.where((r) => r.userId == 'usr_b'), isEmpty);
+      expect(
+        store.recentSearches.where((r) => r.userId == 'usr_a'),
+        hasLength(1),
+      );
     });
 
     test('supports recent searches lifecycle (explore, save/dedupe, delete one, clear all) and enforces auth', () async {

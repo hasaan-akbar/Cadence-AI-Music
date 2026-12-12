@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/routing/route_names.dart';
 import '../../features/ai_assistant/screens/ai_assistant_screen.dart';
 import '../../features/home/screens/home_screen.dart';
 import '../../features/library/screens/library_screen.dart';
@@ -45,8 +44,9 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    final playback = context.select((PlayerProvider p) => p.state);
-    final track = playback.currentTrack;
+    final hasActiveTrack = context.select(
+      (PlayerProvider p) => p.state.currentTrack != null,
+    );
 
     return PopScope(
       canPop: _currentIndex == 0,
@@ -64,21 +64,7 @@ class _MainShellState extends State<MainShell> {
         bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            if (track != null)
-              MiniPlayer(
-                title: track.title,
-                artistName: track.artistName,
-                onTap: () =>
-                    Navigator.of(context).pushNamed(RouteNames.fullPlayer),
-                onPlayPause: () {
-                  final player = context.read<PlayerProvider>();
-                  if (playback.status.isActive) {
-                    player.pause();
-                  } else {
-                    player.playTrack(track);
-                  }
-                },
-              ),
+            if (hasActiveTrack) const MiniPlayer(),
             AppBottomNavigation(
               currentIndex: _currentIndex,
               onTap: _onTabSelected,

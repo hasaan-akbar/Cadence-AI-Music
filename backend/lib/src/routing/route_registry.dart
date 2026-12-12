@@ -13,7 +13,12 @@ class RouteRegistry {
     this.homeRouter,
     this.discoveryRouter,
     this.searchRouter,
+    this.libraryRouter,
+    this.playlistsRouter,
+    this.albumsRouter,
+    this.artistsRouter,
     this.mediaRouter,
+    this.lyricsRouter,
   });
 
   final HealthRoutes healthRoutes;
@@ -22,7 +27,12 @@ class RouteRegistry {
   final Router? homeRouter;
   final Router? discoveryRouter;
   final Router? searchRouter;
+  final Router? libraryRouter;
+  final Router? playlistsRouter;
+  final Router? albumsRouter;
+  final Router? artistsRouter;
   final Router? mediaRouter;
+  final Router? lyricsRouter;
 
   Router buildRouter() {
     final root = Router();
@@ -45,8 +55,23 @@ class RouteRegistry {
     if (searchRouter != null) {
       root.mount('$prefix/search', searchRouter!.call);
     }
+    if (libraryRouter != null) {
+      root.mount('$prefix/library', libraryRouter!.call);
+    }
+    if (playlistsRouter != null) {
+      root.mount('$prefix/playlists', playlistsRouter!.call);
+    }
+    if (albumsRouter != null) {
+      root.mount('$prefix/albums', albumsRouter!.call);
+    }
+    if (artistsRouter != null) {
+      root.mount('$prefix/artists', artistsRouter!.call);
+    }
     if (mediaRouter != null) {
       root.mount('$prefix/media', mediaRouter!.call);
+    }
+    if (lyricsRouter != null) {
+      root.mount('$prefix/lyrics', lyricsRouter!.call);
     }
 
     root.all('/<ignored|.*>', (_) {

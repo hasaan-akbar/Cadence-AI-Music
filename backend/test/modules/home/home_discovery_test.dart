@@ -437,5 +437,97 @@ void main() {
       );
       expect(badTokenRes.statusCode, 401);
     });
+
+    test('GET /api/v1/discovery/recommendations returns flowSummary, dailyArchetypes, similarArtists, and supports mood filtering', () async {
+      final res = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost:8080/api/v1/discovery/recommendations'),
+          headers: <String, String>{'authorization': 'Bearer $validToken'},
+        ),
+      );
+      expect(res.statusCode, 200);
+      final data =
+          (jsonDecode(await res.readAsString()) as Map<String, Object?>)['data']
+              as Map<String, Object?>;
+
+      final flow = data['flowSummary'] as Map<String, Object?>;
+      expect(flow['trackCount'], greaterThan(0));
+      expect(flow['totalDurationSeconds'], greaterThan(0));
+
+      final artists = data['similarArtists'] as List<Object?>;
+      expect(artists, isNotEmpty);
+      final archetypes = data['dailyArchetypes'] as List<Object?>;
+      expect(archetypes, isNotEmpty);
+
+      // Mood filter narrows results and updates reason cleanly.
+      final moodRes = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost:8080/api/v1/discovery/recommendations?mood=Tape%20Lo-Fi',
+          ),
+          headers: <String, String>{'authorization': 'Bearer $validToken'},
+        ),
+      );
+      expect(moodRes.statusCode, 200);
+      final moodData =
+          (jsonDecode(await moodRes.readAsString())
+                  as Map<String, Object?>)['data']
+              as Map<String, Object?>;
+      expect(moodData['activeMood'], 'Tape Lo-Fi');
+      final moodRecs = (moodData['recommendations'] as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(moodRecs, hasLength(1));
+      expect(moodRecs.first['reason'], 'Matches Tape Lo-Fi mood');
+    });
+
+    test(
+      'GET /api/v1/discovery/recommendations returns flowSummary, dailyArchetypes, similarArtists, and supports mood filtering',
+      () async {
+        final res = await handler(
+          Request(
+            'GET',
+            Uri.parse('http://localhost:8080/api/v1/discovery/recommendations'),
+            headers: <String, String>{'authorization': 'Bearer $validToken'},
+          ),
+        );
+        expect(res.statusCode, 200);
+        final data =
+            (jsonDecode(await res.readAsString())
+                    as Map<String, Object?>)['data']
+                as Map<String, Object?>;
+
+        final flow = data['flowSummary'] as Map<String, Object?>;
+        expect(flow['trackCount'], greaterThan(0));
+        expect(flow['totalDurationSeconds'], greaterThan(0));
+
+        final artists = data['similarArtists'] as List<Object?>;
+        expect(artists, isNotEmpty);
+        final archetypes = data['dailyArchetypes'] as List<Object?>;
+        expect(archetypes, isNotEmpty);
+
+        // Mood filter narrows results and updates reason cleanly.
+        final moodRes = await handler(
+          Request(
+            'GET',
+            Uri.parse(
+              'http://localhost:8080/api/v1/discovery/recommendations?mood=Tape%20Lo-Fi',
+            ),
+            headers: <String, String>{'authorization': 'Bearer $validToken'},
+          ),
+        );
+        expect(moodRes.statusCode, 200);
+        final moodData =
+            (jsonDecode(await moodRes.readAsString())
+                    as Map<String, Object?>)['data']
+                as Map<String, Object?>;
+        expect(moodData['activeMood'], 'Tape Lo-Fi');
+        final moodRecs = (moodData['recommendations'] as List<Object?>)
+            .cast<Map<String, Object?>>();
+        expect(moodRecs, hasLength(1));
+        expect(moodRecs.first['reason'], 'Matches Tape Lo-Fi mood');
+      },
+    );
   });
 }

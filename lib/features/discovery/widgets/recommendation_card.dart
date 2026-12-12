@@ -4,19 +4,26 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../models/recommendation_model.dart';
 
-/// Card presenting a personalized recommendation with match explanation and
-/// quick-play control (SRS FR-DISC-01, FR-DISC-02).
+/// Card presenting a personalized recommendation with match explanation,
+/// quick-play, queue, like persistence, and artist/album navigation actions
+/// (SRS FR-DISC-01, FR-DISC-02).
 class RecommendationCard extends StatelessWidget {
   const RecommendationCard({
     super.key,
     required this.recommendation,
     this.onTap,
     this.onQueueTap,
+    this.onLikeTap,
+    this.onArtistTap,
+    this.onAlbumTap,
   });
 
   final RecommendationModel recommendation;
   final VoidCallback? onTap;
   final VoidCallback? onQueueTap;
+  final VoidCallback? onLikeTap;
+  final VoidCallback? onArtistTap;
+  final VoidCallback? onAlbumTap;
 
   @override
   Widget build(BuildContext context) {
@@ -105,6 +112,8 @@ class RecommendationCard extends StatelessWidget {
                         if (recommendation.artistName.isNotEmpty)
                           recommendation.artistName,
                         ?genreLabel,
+                        if (recommendation.bpm != null)
+                          '${recommendation.bpm} BPM',
                         if (recommendation.durationSeconds > 0)
                           recommendation.formattedDuration,
                       ].join(' • '),
@@ -114,9 +123,64 @@ class RecommendationCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    if (onArtistTap != null || onAlbumTap != null) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          if (onArtistTap != null &&
+                              recommendation.artistId.isNotEmpty)
+                            InkWell(
+                              onTap: onArtistTap,
+                              borderRadius: BorderRadius.circular(4),
+                              child: Text(
+                                'Artist',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: const Color(0xFFD0BCFF),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          if (onAlbumTap != null &&
+                              recommendation.albumId != null &&
+                              recommendation.albumId!.isNotEmpty)
+                            InkWell(
+                              onTap: onAlbumTap,
+                              borderRadius: BorderRadius.circular(4),
+                              child: Text(
+                                recommendation.albumTitle != null &&
+                                        recommendation.albumTitle!.isNotEmpty
+                                    ? 'Album: ${recommendation.albumTitle}'
+                                    : 'View Album',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: const Color(0xFFADC6FF),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
+              if (onLikeTap != null)
+                IconButton(
+                  tooltip: recommendation.isLiked
+                      ? 'Unlike track'
+                      : 'Like track',
+                  onPressed: onLikeTap,
+                  icon: Icon(
+                    recommendation.isLiked
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    size: 20,
+                    color: recommendation.isLiked
+                        ? const Color(0xFFD0BCFF)
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               if (onQueueTap != null)
                 IconButton(
                   tooltip: 'Add to queue',

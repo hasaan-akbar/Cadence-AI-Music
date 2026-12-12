@@ -127,27 +127,54 @@ class HomeDiscoveryService {
   }
 
   /// Returns personalized discovery recommendations with match explanations
-  /// (SRS FR-DISC-01, FR-DISC-02) backed by `tracks`, `users`, `liked_tracks`,
-  /// and `listening_history`.
+  /// and structured Stitch discovery sections (`flowSummary`,
+  /// `dailyArchetypes`, `similarArtists`, `recommendedAlbums`) backed by
+  /// `tracks`, `users`, `liked_tracks`, and `listening_history`
+  /// (SRS FR-DISC-01, FR-DISC-02, BR-014, US-12).
   Future<Map<String, Object?>> getDiscoveryRecommendations({
     String? userId,
     String? category,
+    String? mood,
     int limit = 20,
   }) async {
     final activeCategory = _normalizeCategory(category);
-    final tracks = await _fetchTracksForCategory(activeCategory);
+    final normalizedMood = mood?.trim();
+    final hasMood =
+        normalizedMood != null &&
+        normalizedMood.isNotEmpty &&
+        normalizedMood.toLowerCase() != 'all';
+
+    var tracks = await _fetchTracksForCategory(activeCategory);
+    if (hasMood) {
+      final needle = normalizedMood.toLowerCase();
+      tracks = tracks
+          .where(
+            (t) =>
+                t.categories.any((c) => c.toLowerCase().contains(needle)) ||
+                t.genres.any((g) => g.toLowerCase().contains(needle)) ||
+                t.tags.any((tag) => tag.toLowerCase().contains(needle)),
+          )
+          .toList(growable: false);
+    }
+
     final favoriteGenres = userId != null
         ? await _repository.fetchUserFavoriteGenres(userId)
         : const <String>[];
     final likedIds = userId != null
         ? await _repository.fetchLikedTrackIds(userId)
         : const <String>{};
-    final recentIds = userId != null
-        ? (await _repository.fetchRecentlyPlayedTracks(
-            userId,
-            limit: 10,
-          )).map((t) => t.trackId).toSet()
-        : const <String>{};
+    final recentTracks = userId != null
+        ? await _repository.fetchRecentlyPlayedTracks(userId, limit: 10)
+        : const <CatalogTrackRecord>[];
+    final recentIds = recentTracks.map((t) => t.trackId).toSet();
+    final recentArtistIds = recentTracks
+        .map((t) => t.artistId)
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    final likedArtistIds = tracks
+        .where((t) => likedIds.contains(t.trackId) && t.artistId.isNotEmpty)
+        .map((t) => t.artistId)
+        .toSet();
 
     final normalizedPrefs = favoriteGenres.map((g) => g.toLowerCase()).toSet();
     final scored =
@@ -162,29 +189,37 @@ class HomeDiscoveryService {
         }
       }
       final isRecent = recentIds.contains(track.trackId);
+      final isLikedArtist = likedArtistIds.contains(track.artistId);
+      final isRecentArtist = recentArtistIds.contains(track.artistId);
       final baseNormalized = (track.trendingScore.clamp(0, 1000)) / 1000.0;
-      final score =
-          (matchedGenre != null
-                  ? 0.72 + baseNormalized * 0.25
-                  : (isRecent
-                        ? 0.62 + baseNormalized * 0.20
-                        : 0.45 + baseNormalized * 0.35))
-              .clamp(0.0, 0.99);
 
-      final reason = matchedGenre != null
-          ? 'Because you like $matchedGenre'
-          : (isRecent
-                ? 'Inspired by your recent plays'
-                : (track.genres.isNotEmpty
-                      ? 'Explore ${track.genres.first}'
-                      : 'Trending on Cadence AI'));
+      final double score;
+      final String reason;
+      if (hasMood) {
+        score = (0.74 + baseNormalized * 0.24).clamp(0.0, 0.99);
+        reason = 'Matches $normalizedMood mood';
+      } else if (matchedGenre != null) {
+        score = (0.74 + baseNormalized * 0.24).clamp(0.0, 0.99);
+        reason = 'Because you like $matchedGenre';
+      } else if (isLikedArtist) {
+        score = (0.68 + baseNormalized * 0.22).clamp(0.0, 0.99);
+        reason = 'Similar to tracks you liked';
+      } else if (isRecent || isRecentArtist) {
+        score = (0.62 + baseNormalized * 0.22).clamp(0.0, 0.99);
+        reason = 'Inspired by your recent plays';
+      } else {
+        score = (0.45 + baseNormalized * 0.35).clamp(0.0, 0.99);
+        reason = track.genres.isNotEmpty
+            ? 'Explore ${track.genres.first}'
+            : 'Trending on Cadence AI';
+      }
 
       scored.add((track: track, score: score, reason: reason));
     }
     scored.sort((a, b) => b.score.compareTo(a.score));
 
-    final recommendations = scored
-        .take(limit.clamp(1, 50))
+    final topEntries = scored.take(limit.clamp(1, 50)).toList(growable: false);
+    final recommendations = topEntries
         .map(
           (entry) => <String, Object?>{
             'id': 'rec_${entry.track.trackId}',
@@ -199,6 +234,9 @@ class HomeDiscoveryService {
             'durationSeconds': entry.track.durationSeconds,
             'genres': entry.track.genres,
             'categories': entry.track.categories,
+            'tags': entry.track.tags,
+            'bpm': ?entry.track.bpm,
+            'isAiSynthesized': entry.track.isAiSynthesized,
             'playCount': entry.track.playCount,
             'isLiked': likedIds.contains(entry.track.trackId),
             'reason': entry.reason,
@@ -207,10 +245,114 @@ class HomeDiscoveryService {
         )
         .toList(growable: false);
 
+    // Build honest flow summary from actual ranked tracks (SRS §8.2).
+    final totalDurationSeconds = topEntries.fold<int>(
+      0,
+      (sum, e) =>
+          sum + (e.track.durationSeconds > 0 ? e.track.durationSeconds : 0),
+    );
+    final bpmValues = topEntries
+        .map((e) => e.track.bpm)
+        .whereType<int>()
+        .where((b) => b > 0)
+        .toList(growable: false);
+    final averageBpm = bpmValues.isEmpty
+        ? null
+        : (bpmValues.reduce((a, b) => a + b) / bpmValues.length).round();
+
+    final flowTitle = activeCategory == 'All'
+        ? (favoriteGenres.isNotEmpty
+              ? '${favoriteGenres.first} Flow Session'
+              : 'Personalized Flow Session')
+        : '$activeCategory Flow';
+    final moodLabel = hasMood
+        ? normalizedMood
+        : (favoriteGenres.isNotEmpty
+              ? favoriteGenres.take(2).join(' & ')
+              : activeCategory);
+
+    // Derive daily archetypes from available categories/genres in catalog.
+    final archetypeCounts = <String, ({int count, int? bpm, String genre})>{};
+    for (final entry in topEntries) {
+      final bucket = entry.track.categories.isNotEmpty
+          ? entry.track.categories.first
+          : (entry.track.genres.isNotEmpty
+                ? entry.track.genres.first
+                : 'Curated');
+      final prev = archetypeCounts[bucket];
+      archetypeCounts[bucket] = (
+        count: (prev?.count ?? 0) + 1,
+        bpm: prev?.bpm ?? entry.track.bpm,
+        genre:
+            prev?.genre ??
+            (entry.track.genres.isNotEmpty ? entry.track.genres.first : bucket),
+      );
+    }
+    final dailyArchetypes = archetypeCounts.entries
+        .take(4)
+        .map(
+          (e) => <String, Object?>{
+            'title': e.key,
+            'subtitle': e.value.genre,
+            'category': e.key,
+            'badge': e.value.bpm != null ? '${e.value.bpm} BPM' : e.value.genre,
+            'trackCount': e.value.count,
+          },
+        )
+        .toList(growable: false);
+
+    // Derive unique similar artists from ranked recommendations.
+    final seenArtistIds = <String>{};
+    final similarArtists = <Map<String, Object?>>[];
+    for (final entry in topEntries) {
+      final artistId = entry.track.artistId;
+      if (artistId.isEmpty || !seenArtistIds.add(artistId)) continue;
+      similarArtists.add(<String, Object?>{
+        'artistId': artistId,
+        'name': entry.track.artistName,
+        'genre': entry.track.genres.isNotEmpty
+            ? entry.track.genres.first
+            : 'Artist',
+        'reason': entry.reason,
+        'artworkUrl': entry.track.artworkUrl,
+      });
+      if (similarArtists.length >= 6) break;
+    }
+
+    // Derive unique recommended albums from ranked tracks that have albumId.
+    final seenAlbumIds = <String>{};
+    final recommendedAlbums = <Map<String, Object?>>[];
+    for (final entry in topEntries) {
+      final albumId = entry.track.albumId;
+      if (albumId == null || albumId.isEmpty || !seenAlbumIds.add(albumId)) {
+        continue;
+      }
+      recommendedAlbums.add(<String, Object?>{
+        'albumId': albumId,
+        'title': entry.track.albumTitle ?? entry.track.title,
+        'artistName': entry.track.artistName,
+        'artworkUrl': entry.track.artworkUrl,
+      });
+      if (recommendedAlbums.length >= 6) break;
+    }
+
     return <String, Object?>{
       'activeCategory': activeCategory,
+      'activeMood': hasMood ? normalizedMood : null,
       'categories': defaultCategories,
       'favoriteGenres': favoriteGenres,
+      'flowSummary': <String, Object?>{
+        'title': flowTitle,
+        'moodLabel': moodLabel,
+        'averageBpm': ?averageBpm,
+        'totalDurationSeconds': totalDurationSeconds,
+        'trackCount': recommendations.length,
+        'hasListeningHistory': recentTracks.isNotEmpty,
+        'likedCount': likedIds.length,
+      },
+      'dailyArchetypes': dailyArchetypes,
+      'similarArtists': similarArtists,
+      'recommendedAlbums': recommendedAlbums,
       'recommendations': recommendations,
     };
   }

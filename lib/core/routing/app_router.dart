@@ -31,6 +31,7 @@ import '../../features/lyrics/screens/lyrics_details_screen.dart';
 import '../../features/lyrics/screens/lyrics_editor_screen.dart';
 import '../../features/lyrics/screens/synchronized_lyrics_screen.dart';
 import '../../features/music_player/screens/full_player_screen.dart';
+import '../../features/music_player/screens/now_playing_screen.dart';
 import '../../features/music_player/screens/playing_queue_screen.dart';
 import '../../features/notifications/screens/notifications_screen.dart';
 import '../../features/onboarding/screens/onboarding_screen.dart';
@@ -75,6 +76,8 @@ abstract final class AppRouter {
         return _page(const MainShell(), settings);
       case RouteNames.fullPlayer:
         return _page(const FullPlayerScreen(), settings);
+      case RouteNames.nowPlaying:
+        return _page(const NowPlayingScreen(), settings);
       case RouteNames.playingQueue:
         return _page(const PlayingQueueScreen(), settings);
       case RouteNames.synchronizedLyrics:

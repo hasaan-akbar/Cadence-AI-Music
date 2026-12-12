@@ -66,11 +66,13 @@ class HomeController {
     }
 
     final category = request.url.queryParameters['category'];
+    final mood = request.url.queryParameters['mood'];
     final rawLimit = request.url.queryParameters['limit'];
     final limit = int.tryParse(rawLimit ?? '') ?? 20;
     final payload = await discoveryService.getDiscoveryRecommendations(
       userId: userId,
       category: category,
+      mood: mood,
       limit: limit,
     );
     return ApiResponse.ok(payload);

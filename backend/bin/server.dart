@@ -78,10 +78,30 @@ Future<void> main() async {
 
   final homeDiscoveryRepository = MongoHomeDiscoveryRepository(mongoConnection);
   final homeDiscoveryService = HomeDiscoveryService(homeDiscoveryRepository);
+  final homeController = HomeController(
+    discoveryService: homeDiscoveryService,
+    sessionService: authSessionService,
+  );
   final homeRoutes = HomeRoutes(
     sessionService: authSessionService,
-    controller: HomeController(
-      discoveryService: homeDiscoveryService,
+    controller: homeController,
+  );
+
+  final discoveryRadarRepository = MongoDiscoveryRadarRepository(
+    mongoConnection,
+  );
+  final discoveryRadarService = DiscoveryRadarService(discoveryRadarRepository);
+  final soundArchetypesService = SoundArchetypesService(
+    discoveryRadarRepository,
+  );
+  final discoveryRoutes = DiscoveryRoutes(
+    homeController: homeController,
+    radarController: DiscoveryRadarController(
+      radarService: discoveryRadarService,
+      sessionService: authSessionService,
+    ),
+    archetypesController: SoundArchetypesController(
+      archetypesService: soundArchetypesService,
       sessionService: authSessionService,
     ),
   );
@@ -99,13 +119,82 @@ Future<void> main() async {
     ),
   );
 
+  final libraryRepository = MongoLibraryRepository(mongoConnection);
+  final libraryService = LibraryService(libraryRepository);
+  final libraryRoutes = LibraryRoutes(
+    sessionService: authSessionService,
+    controller: LibraryController(libraryService),
+  );
+
+  final gridFsConfig = GridFsConfig.fromAppConfig(config);
+  final gridFsService = GridFsService(
+    connection: mongoConnection,
+    config: gridFsConfig,
+  );
+  final mediaRepository = MongoGridFsMediaRepository(
+    connection: mongoConnection,
+    gridFsService: gridFsService,
+  );
+  final mediaService = MediaService(mediaRepository, config: gridFsConfig);
+  final mediaRoutes = MediaRoutes(
+    sessionService: authSessionService,
+    controller: MediaController(service: mediaService),
+  );
+
+  final playlistsRepository = MongoPlaylistsRepository(mongoConnection);
+  final playlistsService = PlaylistsService(
+    playlistsRepository,
+    mediaRepository: mediaRepository,
+  );
+  final playlistsRoutes = PlaylistsRoutes(
+    sessionService: authSessionService,
+    controller: PlaylistsController(
+      service: playlistsService,
+      sessionService: authSessionService,
+    ),
+  );
+
+  final albumDetailsRepository = MongoAlbumDetailsRepository(mongoConnection);
+  final albumDetailsService = AlbumDetailsService(albumDetailsRepository);
+  final albumDetailsRoutes = AlbumDetailsRoutes(
+    controller: AlbumDetailsController(
+      service: albumDetailsService,
+      sessionService: authSessionService,
+    ),
+  );
+
+  final artistProfileRepository = MongoArtistProfileRepository(mongoConnection);
+  final artistProfileService = ArtistProfileService(artistProfileRepository);
+  final artistProfileRoutes = ArtistProfileRoutes(
+    controller: ArtistProfileController(
+      service: artistProfileService,
+      sessionService: authSessionService,
+    ),
+  );
+
+  final lyricsRepository = MongoLyricsRepository(mongoConnection);
+  final lyricsService = LyricsService(lyricsRepository);
+  final lyricsRoutes = LyricsRoutes(
+    sessionService: authSessionService,
+    controller: LyricsController(
+      service: lyricsService,
+      sessionService: authSessionService,
+    ),
+  );
+
   final routeRegistry = RouteRegistry(
     healthRoutes: HealthRoutes(healthController),
     authRouter: authRoutes.router,
     usersRouter: userRoutes.router,
     homeRouter: homeRoutes.router,
-    discoveryRouter: homeRoutes.discoveryRouter,
+    discoveryRouter: discoveryRoutes.router,
     searchRouter: searchRoutes.router,
+    libraryRouter: libraryRoutes.router,
+    playlistsRouter: playlistsRoutes.router,
+    albumsRouter: albumDetailsRoutes.router,
+    artistsRouter: artistProfileRoutes.router,
+    mediaRouter: mediaRoutes.router,
+    lyricsRouter: lyricsRoutes.router,
   );
   final apiRouter = ApiRouter(config: config, routeRegistry: routeRegistry);
 

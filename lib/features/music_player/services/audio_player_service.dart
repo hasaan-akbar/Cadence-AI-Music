@@ -1,18 +1,251 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
+import 'package:just_audio/just_audio.dart' as ja;
+
+import '../../../core/constants/api_constants.dart';
+import '../../../shared/enums/playback_status.dart';
+import '../../../shared/enums/repeat_mode.dart';
 import '../models/track_model.dart';
 
-/// Low-level service responsible for audio engine playback commands.
+/// Low-level service wrapping `just_audio` for real platform audio decoding,
+/// transport controls, seeking, looping, volume, and live playback streams
+/// (SRS FR-PLAY-01..08). Never simulates progress with timers.
 class AudioPlayerService {
-  const AudioPlayerService();
+  AudioPlayerService({ja.AudioPlayer Function()? playerFactory})
+    : _playerFactory = playerFactory ?? ja.AudioPlayer.new,
+      _hasCustomFactory = playerFactory != null;
 
-  Future<void> loadTrack(TrackModel track) async {}
+  final ja.AudioPlayer Function() _playerFactory;
+  final bool _hasCustomFactory;
+  ja.AudioPlayer? _engine;
+  bool _engineUnavailable = false;
+  bool _isDisposed = false;
 
-  Future<void> play() async {}
+  static bool get _isNativeJustAudioPlatform {
+    if (kIsWeb) return true;
+    if (Platform.environment.containsKey('FLUTTER_TEST')) return false;
+    return Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+  }
 
-  Future<void> pause() async {}
+  final StreamController<Duration> _positionController =
+      StreamController<Duration>.broadcast();
+  final StreamController<Duration> _bufferedPositionController =
+      StreamController<Duration>.broadcast();
+  final StreamController<Duration> _durationController =
+      StreamController<Duration>.broadcast();
+  final StreamController<PlaybackStatus> _statusController =
+      StreamController<PlaybackStatus>.broadcast();
+  final StreamController<void> _completedController =
+      StreamController<void>.broadcast();
 
-  Future<void> seek(Duration position) async {}
+  StreamSubscription<Duration>? _positionSub;
+  StreamSubscription<Duration>? _bufferedSub;
+  StreamSubscription<Duration?>? _durationSub;
+  StreamSubscription<ja.PlayerState>? _playerStateSub;
 
-  Future<void> setVolume(double volume) async {}
+  /// Real playback position stream emitted by the audio engine.
+  Stream<Duration> get positionStream => _positionController.stream;
 
-  Future<void> stop() async {}
+  /// Real buffered position stream emitted by the audio engine.
+  Stream<Duration> get bufferedPositionStream =>
+      _bufferedPositionController.stream;
+
+  /// Real track duration stream emitted when metadata is decoded.
+  Stream<Duration> get durationStream => _durationController.stream;
+
+  /// Real playback lifecycle status stream derived from `just_audio`.
+  Stream<PlaybackStatus> get statusStream => _statusController.stream;
+
+  /// Emits when the active track finishes playback naturally.
+  Stream<void> get completedStream => _completedController.stream;
+
+  /// Whether the native audio engine plugin is available on this platform.
+  bool get isEngineAvailable => !_engineUnavailable;
+
+  /// Resolves relative backend media paths (e.g. `/api/v1/media/<id>/stream`)
+  /// into full HTTP URIs for `just_audio`.
+  static Uri? resolveAudioUri(String rawUrl) {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.startsWith('/')) {
+      return Uri.tryParse('${ApiConstants.baseUrl}$trimmed');
+    }
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed == null || !parsed.hasScheme) return null;
+    return parsed;
+  }
+
+  ja.AudioPlayer? _ensureEngine() {
+    if (_isDisposed || _engineUnavailable) return null;
+    if (_engine != null) return _engine;
+    if (!_hasCustomFactory && !_isNativeJustAudioPlatform) {
+      _engineUnavailable = true;
+      return null;
+    }
+    try {
+      final engine = _playerFactory();
+      _engine = engine;
+      _positionSub = engine.positionStream.listen((pos) {
+        if (!_positionController.isClosed) _positionController.add(pos);
+      });
+      _bufferedSub = engine.bufferedPositionStream.listen((buf) {
+        if (!_bufferedPositionController.isClosed) {
+          _bufferedPositionController.add(buf);
+        }
+      });
+      _durationSub = engine.durationStream.listen((dur) {
+        if (dur != null && !_durationController.isClosed) {
+          _durationController.add(dur);
+        }
+      });
+      _playerStateSub = engine.playerStateStream.listen((state) {
+        final mapped = _mapPlayerState(state);
+        if (!_statusController.isClosed) {
+          _statusController.add(mapped);
+        }
+        if (state.processingState == ja.ProcessingState.completed &&
+            !_completedController.isClosed) {
+          _completedController.add(null);
+        }
+      });
+      return engine;
+    } on MissingPluginException {
+      _engineUnavailable = true;
+      return null;
+    }
+  }
+
+  Future<Duration?> loadTrack(
+    TrackModel track, {
+    Map<String, String>? headers,
+  }) async {
+    final uri = resolveAudioUri(track.audioUrl);
+    if (uri == null) {
+      throw const FormatException('Track does not have a playable audio URL.');
+    }
+
+    final engine = _ensureEngine();
+    if (engine == null) return track.duration;
+
+    try {
+      final source = ja.AudioSource.uri(uri, headers: headers);
+      final duration = await engine.setAudioSource(source);
+      if (duration != null && !_durationController.isClosed) {
+        _durationController.add(duration);
+      }
+      return duration ?? track.duration;
+    } on MissingPluginException {
+      _engineUnavailable = true;
+      return track.duration;
+    }
+  }
+
+  Future<void> play() async {
+    final engine = _ensureEngine();
+    if (engine == null) return;
+    try {
+      // `just_audio`'s play() resolves when playback completes/pauses, so we
+      // kick off playback and observe real status via playerStateStream.
+      unawaited(engine.play());
+    } on MissingPluginException {
+      _engineUnavailable = true;
+    }
+  }
+
+  Future<void> pause() async {
+    final engine = _engine;
+    if (engine == null || _engineUnavailable) return;
+    try {
+      await engine.pause();
+    } on MissingPluginException {
+      _engineUnavailable = true;
+    }
+  }
+
+  Future<void> seek(Duration position) async {
+    final clamped = position.isNegative ? Duration.zero : position;
+    final engine = _engine;
+    if (engine == null || _engineUnavailable) {
+      if (!_positionController.isClosed) {
+        _positionController.add(clamped);
+      }
+      return;
+    }
+    try {
+      await engine.seek(clamped);
+    } on MissingPluginException {
+      _engineUnavailable = true;
+    }
+  }
+
+  Future<void> setVolume(double volume) async {
+    final clamped = volume.clamp(0.0, 1.0);
+    final engine = _engine;
+    if (engine == null || _engineUnavailable) return;
+    try {
+      await engine.setVolume(clamped);
+    } on MissingPluginException {
+      _engineUnavailable = true;
+    }
+  }
+
+  Future<void> setLoopMode(PlayerRepeatMode mode) async {
+    final engine = _engine;
+    if (engine == null || _engineUnavailable) return;
+    try {
+      final loopMode = mode == PlayerRepeatMode.one
+          ? ja.LoopMode.one
+          : ja.LoopMode.off;
+      await engine.setLoopMode(loopMode);
+    } on MissingPluginException {
+      _engineUnavailable = true;
+    }
+  }
+
+  Future<void> stop() async {
+    final engine = _engine;
+    if (engine == null || _engineUnavailable) return;
+    try {
+      await engine.stop();
+    } on MissingPluginException {
+      _engineUnavailable = true;
+    }
+  }
+
+  Future<void> dispose() async {
+    _isDisposed = true;
+    await _positionSub?.cancel();
+    await _bufferedSub?.cancel();
+    await _durationSub?.cancel();
+    await _playerStateSub?.cancel();
+    try {
+      await _engine?.dispose();
+    } on MissingPluginException {
+      // Ignore during headless test teardown.
+    }
+    _engine = null;
+    await _positionController.close();
+    await _bufferedPositionController.close();
+    await _durationController.close();
+    await _statusController.close();
+    await _completedController.close();
+  }
+
+  PlaybackStatus _mapPlayerState(ja.PlayerState state) {
+    switch (state.processingState) {
+      case ja.ProcessingState.idle:
+        return PlaybackStatus.idle;
+      case ja.ProcessingState.loading:
+        return PlaybackStatus.loading;
+      case ja.ProcessingState.buffering:
+        return PlaybackStatus.buffering;
+      case ja.ProcessingState.completed:
+        return PlaybackStatus.completed;
+      case ja.ProcessingState.ready:
+        return state.playing ? PlaybackStatus.playing : PlaybackStatus.paused;
+    }
+  }
 }

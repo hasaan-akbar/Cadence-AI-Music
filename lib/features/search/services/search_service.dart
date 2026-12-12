@@ -22,6 +22,8 @@ class SearchService {
     bool instrumentalOnly = false,
     List<String> moods = const <String>[],
     String timeline = 'anytime',
+    int page = 1,
+    int limit = 20,
     String? accessToken,
     bool saveHistory = false,
   }) {
@@ -40,6 +42,8 @@ class SearchService {
       if (instrumentalOnly) 'instrumentalOnly': 'true',
       if (moods.isNotEmpty) 'moods': moods.join(','),
       if (timeline.isNotEmpty && timeline != 'anytime') 'timeline': timeline,
+      if (page > 1) 'page': '$page',
+      if (limit != 20) 'limit': '$limit',
       if (saveHistory) 'save': 'true',
     };
     final headers = (accessToken != null && accessToken.isNotEmpty)
@@ -70,6 +74,18 @@ class SearchService {
         ? ApiClient.bearerHeaders(accessToken)
         : null;
     return _apiClient.get(ApiEndpoints.searchExplore, headers: headers);
+  }
+
+  /// Fetches the authenticated user's recent search history (`GET /api/v1/search/recent`).
+  Future<Map<String, dynamic>> fetchRecentSearches({
+    required String accessToken,
+    int limit = 25,
+  }) {
+    return _apiClient.get(
+      ApiEndpoints.searchRecent,
+      queryParameters: <String, String>{if (limit != 25) 'limit': '$limit'},
+      headers: ApiClient.bearerHeaders(accessToken),
+    );
   }
 
   /// Persists a recent search entry (`POST /api/v1/search/recent`).

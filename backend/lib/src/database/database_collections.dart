@@ -13,6 +13,8 @@ abstract final class DatabaseCollections {
   static const String artists = 'artists';
   static const String playlists = 'playlists';
   static const String likedTracks = 'liked_tracks';
+  static const String savedAlbums = 'saved_albums';
+  static const String followedArtists = 'followed_artists';
   static const String listeningHistory = 'listening_history';
   static const String recentSearches = 'recent_searches';
   static const String lyrics = 'lyrics';

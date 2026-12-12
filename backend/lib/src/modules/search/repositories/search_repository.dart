@@ -441,7 +441,8 @@ class MongoSearchRepository implements SearchRepositoryContract {
     required String category,
   }) async {
     final now = DateTime.now().toUtc();
-    final normalized = query.trim().toLowerCase();
+    final cleaned = query.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final normalized = cleaned.toLowerCase();
     final collection = _connection.collection(
       DatabaseCollections.recentSearches,
     );
@@ -454,14 +455,14 @@ class MongoSearchRepository implements SearchRepositoryContract {
       await collection.updateOne(
         where.eq('userId', userId).eq('normalizedQuery', normalized),
         modify
-            .set('query', query.trim())
+            .set('query', cleaned)
             .set('category', category)
             .set('createdAt', now),
       );
       return RecentSearchRecord(
         searchId: existingId,
         userId: userId,
-        query: query.trim(),
+        query: cleaned,
         category: category,
         createdAt: now,
       );
@@ -470,7 +471,7 @@ class MongoSearchRepository implements SearchRepositoryContract {
     await collection.insertOne(<String, Object?>{
       'searchId': searchId,
       'userId': userId,
-      'query': query.trim(),
+      'query': cleaned,
       'normalizedQuery': normalized,
       'category': category,
       'createdAt': now,
@@ -478,7 +479,7 @@ class MongoSearchRepository implements SearchRepositoryContract {
     return RecentSearchRecord(
       searchId: searchId,
       userId: userId,
-      query: query.trim(),
+      query: cleaned,
       category: category,
       createdAt: now,
     );

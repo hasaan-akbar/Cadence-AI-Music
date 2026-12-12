@@ -3,6 +3,7 @@ enum MusicLanguage {
   english('en', 'English'),
   urdu('ur', 'Urdu'),
   hindi('hi', 'Hindi'),
+  punjabi('pa', 'Punjabi'),
   arabic('ar', 'Arabic'),
   spanish('es', 'Spanish'),
   korean('ko', 'Korean'),

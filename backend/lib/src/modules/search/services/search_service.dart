@@ -108,7 +108,8 @@ class SearchService {
       ];
 
   /// Executes multi-collection catalog search across tracks, artists, albums,
-  /// and authorized playlists with documented SRS & Filter Flow criteria.
+  /// and authorized playlists with documented SRS & Filter Flow criteria and
+  /// offset pagination (`page`, `limit`).
   Future<Map<String, Object?>> search({
     required String rawQuery,
     String? type,
@@ -124,6 +125,7 @@ class SearchService {
     List<String> moods = const <String>[],
     String? timeline,
     String? userId,
+    int page = 1,
     int limit = 20,
     bool saveHistory = false,
   }) async {
@@ -141,6 +143,8 @@ class SearchService {
       );
     }
 
+    final safePage = page < 1 ? 1 : page;
+    final safeLimit = limit.clamp(1, 40);
     final normalizedGenre = genre?.trim();
     final hasGenreFilter =
         normalizedGenre != null &&
@@ -207,11 +211,20 @@ class SearchService {
           'artists': 0,
           'albums': 0,
           'playlists': 0,
+          'total': 0,
+        },
+        'pagination': <String, Object>{
+          'page': safePage,
+          'limit': safeLimit,
+          'totalItems': 0,
+          'totalPages': 0,
+          'hasMore': false,
         },
       };
     }
 
-    final safeLimit = limit.clamp(1, 40);
+    final offset = (safePage - 1) * safeLimit;
+    final fetchWindow = (offset + safeLimit + 1).clamp(safeLimit, 200);
     final activeGenre = hasGenreFilter ? normalizedGenre : null;
     final hasTrackOnlyCalibration =
         minBpm != null ||
@@ -225,7 +238,7 @@ class SearchService {
         ? await repository.searchTracks(
             query,
             criteria: criteria,
-            limit: safeLimit,
+            limit: fetchWindow,
           )
         : const <SearchItemModel>[];
 
@@ -239,7 +252,7 @@ class SearchService {
             query,
             genre: activeGenre,
             moods: normalizedMoods,
-            limit: safeLimit,
+            limit: fetchWindow,
           )
         : const <SearchItemModel>[];
 
@@ -253,7 +266,7 @@ class SearchService {
             timeline: normalizedTimeline == 'anytime'
                 ? null
                 : normalizedTimeline,
-            limit: safeLimit,
+            limit: fetchWindow,
           )
         : const <SearchItemModel>[];
 
@@ -268,7 +281,7 @@ class SearchService {
         ? await repository.searchPlaylists(
             query,
             userId: userId,
-            limit: safeLimit,
+            limit: fetchWindow,
           )
         : const <SearchItemModel>[];
 
@@ -291,6 +304,13 @@ class SearchService {
       );
     }
 
+    final totalItems = combined.length;
+    final totalPages = totalItems == 0 ? 0 : (totalItems / safeLimit).ceil();
+    final pageSlice = offset >= totalItems
+        ? const <SearchItemModel>[]
+        : combined.sublist(offset, (offset + safeLimit).clamp(0, totalItems));
+    final hasMore = offset + pageSlice.length < totalItems;
+
     // Build deduplicated suggestions from matched titles and prompt tags.
     final suggestions = <String>[];
     final seenSuggestions = <String>{if (query.isNotEmpty) query.toLowerCase()};
@@ -311,14 +331,19 @@ class SearchService {
     }
 
     // Only write recent search history when explicitly submitted (`save=true`),
-    // never for temporary filter adjustments.
+    // never for temporary filter adjustments or pagination fetches.
+    Map<String, Object?>? savedRecentSearch;
     if (saveHistory &&
+        safePage == 1 &&
         query.isNotEmpty &&
         userId != null &&
         userId.isNotEmpty) {
-      await saveRecentSearch(
+      savedRecentSearch = await saveRecentSearch(
         userId: userId,
-        dto: SaveRecentSearchDto(query: query, category: normalizedType),
+        dto: SaveRecentSearchDto(
+          query: query.replaceAll(RegExp(r'\s+'), ' '),
+          category: normalizedType,
+        ),
       );
     }
 
@@ -336,13 +361,22 @@ class SearchService {
       'instrumentalOnly': instrumentalOnly,
       'moods': normalizedMoods,
       'timeline': normalizedTimeline,
-      'results': combined.map((r) => r.toJson()).toList(growable: false),
+      'results': pageSlice.map((r) => r.toJson()).toList(growable: false),
       'suggestions': suggestions,
+      'savedRecentSearch': ?savedRecentSearch,
       'counts': <String, int>{
         'tracks': tracks.length,
         'artists': artists.length,
         'albums': albums.length,
         'playlists': playlists.length,
+        'total': totalItems,
+      },
+      'pagination': <String, Object>{
+        'page': safePage,
+        'limit': safeLimit,
+        'totalItems': totalItems,
+        'totalPages': totalPages,
+        'hasMore': hasMore,
       },
     };
   }
@@ -363,8 +397,15 @@ class SearchService {
     };
   }
 
-  Future<List<Map<String, Object?>>> listRecentSearches(String userId) async {
-    final recents = await repository.fetchRecentSearches(userId, limit: 15);
+  Future<List<Map<String, Object?>>> listRecentSearches(
+    String userId, {
+    int limit = 25,
+  }) async {
+    final safeLimit = limit.clamp(1, 50);
+    final recents = await repository.fetchRecentSearches(
+      userId,
+      limit: safeLimit,
+    );
     return recents.map((r) => r.toJson()).toList(growable: false);
   }
 

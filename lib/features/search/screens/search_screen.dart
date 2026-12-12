@@ -472,6 +472,32 @@ class _ActiveSearchBody extends StatelessWidget {
         else
           Column(
             children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      search.pagination.totalItems > 0
+                          ? '${search.pagination.totalItems} results'
+                          : '${search.results.length} results',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => Navigator.of(context).pushNamed(
+                      RouteNames.searchResults,
+                      arguments: <String, Object?>{'provider': search},
+                    ),
+                    icon: const Icon(Icons.open_in_full_rounded, size: 15),
+                    label: const Text('Full Results'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppDimensions.xs),
               for (var i = 0; i < search.results.length; i++) ...[
                 if (i > 0) const SizedBox(height: AppDimensions.sm),
                 SearchResultTile(
@@ -553,6 +579,10 @@ class _ExploreModeBody extends StatelessWidget {
           onItemTap: (item) => onPromptTap(item.query),
           onRemove: search.removeRecentSearch,
           onClearAll: search.clearAllRecentSearches,
+          onOpenHistory: () => Navigator.of(context).pushNamed(
+            RouteNames.recentSearches,
+            arguments: <String, Object?>{'provider': search},
+          ),
         ),
         const SizedBox(height: AppDimensions.lg),
         // 3. AI Sound Radar (stacked interactive prompt rows per search_explore_2)
@@ -678,12 +708,14 @@ class _RecentSearchesSection extends StatelessWidget {
     required this.onItemTap,
     required this.onRemove,
     required this.onClearAll,
+    required this.onOpenHistory,
   });
 
   final List<RecentSearchItem> items;
   final ValueChanged<RecentSearchItem> onItemTap;
   final ValueChanged<RecentSearchItem> onRemove;
   final VoidCallback onClearAll;
+  final VoidCallback onOpenHistory;
 
   static IconData _iconForCategory(String category) {
     switch (category.toLowerCase()) {
@@ -719,46 +751,53 @@ class _RecentSearchesSection extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.history_rounded,
-                    size: 18,
-                    color: Color(0xFF958EA0),
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      'Recent Searches',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
+              child: InkWell(
+                onTap: onOpenHistory,
+                borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.history_rounded,
+                        size: 18,
+                        color: Color(0xFF958EA0),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF1F1F28)
-                          : AppColors.cardLight,
-                      borderRadius: BorderRadius.circular(
-                        AppDimensions.radiusFull,
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Recent Searches',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
-                    ),
-                    child: Text(
-                      '${items.length}',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: const Color(0xFF958EA0),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF1F1F28)
+                              : AppColors.cardLight,
+                          borderRadius: BorderRadius.circular(
+                            AppDimensions.radiusFull,
+                          ),
+                        ),
+                        child: Text(
+                          '${items.length}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: const Color(0xFF958EA0),
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
             if (items.isNotEmpty)

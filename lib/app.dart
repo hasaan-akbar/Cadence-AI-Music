@@ -14,6 +14,7 @@ import 'features/music_player/providers/queue_provider.dart';
 import 'features/notifications/providers/notification_provider.dart';
 import 'features/playlists/providers/playlist_provider.dart';
 import 'features/profile/providers/profile_provider.dart';
+import 'features/search/providers/search_provider.dart';
 import 'features/settings/providers/settings_provider.dart';
 import 'features/subscription/providers/subscription_provider.dart';
 
@@ -34,14 +35,33 @@ class CadenceApp extends StatelessWidget {
         ChangeNotifierProvider<AudioSettingsProvider>(
           create: (_) => AudioSettingsProvider(),
         ),
-        ChangeNotifierProvider<PlayerProvider>(create: (_) => PlayerProvider()),
         ChangeNotifierProvider<QueueProvider>(create: (_) => QueueProvider()),
-        ChangeNotifierProvider<LyricsProvider>(create: (_) => LyricsProvider()),
+        ChangeNotifierProvider<LyricsProvider>(
+          create: (context) => LyricsProvider(
+            readAccessToken: context.read<AuthProvider>().getAccessToken,
+          ),
+        ),
+        ChangeNotifierProvider<PlayerProvider>(
+          create: (context) => PlayerProvider(
+            queueProvider: context.read<QueueProvider>(),
+            lyricsProvider: context.read<LyricsProvider>(),
+            readAccessToken: context.read<AuthProvider>().getAccessToken,
+          ),
+        ),
         ChangeNotifierProvider<LibraryProvider>(
-          create: (_) => LibraryProvider(),
+          create: (context) => LibraryProvider(
+            readAccessToken: context.read<AuthProvider>().getAccessToken,
+          ),
         ),
         ChangeNotifierProvider<PlaylistProvider>(
-          create: (_) => PlaylistProvider(),
+          create: (context) => PlaylistProvider(
+            readAccessToken: context.read<AuthProvider>().getAccessToken,
+          ),
+        ),
+        ChangeNotifierProvider<SearchProvider>(
+          create: (context) => SearchProvider(
+            readAccessToken: context.read<AuthProvider>().getAccessToken,
+          ),
         ),
         ChangeNotifierProvider<NotificationProvider>(
           create: (_) => NotificationProvider(),

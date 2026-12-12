@@ -1,18 +1,119 @@
+import 'dart:async';
+
+import '../../../shared/enums/playback_status.dart';
+import '../../../shared/enums/repeat_mode.dart';
+import '../models/track_model.dart';
 import 'audio_player_service.dart';
 import 'audio_session_service.dart';
 
-/// Coordinates audio session lifecycle with player transport operations.
+/// Coordinates platform audio session focus/interruptions with the real
+/// [AudioPlayerService] engine lifecycle (SRS FR-PLAY-01..08).
 class PlaybackService {
   PlaybackService({
     AudioPlayerService? audioPlayerService,
     AudioSessionService? audioSessionService,
-  }) : _audioPlayerService = audioPlayerService ?? const AudioPlayerService(),
-       _audioSessionService =
-           audioSessionService ?? const AudioSessionService();
+  }) : _audioPlayerService = audioPlayerService ?? AudioPlayerService(),
+       _audioSessionService = audioSessionService ?? AudioSessionService() {
+    _bindSessionEvents();
+  }
 
   final AudioPlayerService _audioPlayerService;
   final AudioSessionService _audioSessionService;
 
+  StreamSubscription<void>? _noisySub;
+  StreamSubscription<AudioFocusInterruption>? _interruptionSub;
+  double _lastVolume = 1.0;
+  bool _wasDucked = false;
+  bool _pausedByInterruption = false;
+
   AudioPlayerService get player => _audioPlayerService;
   AudioSessionService get session => _audioSessionService;
+
+  Stream<Duration> get positionStream => _audioPlayerService.positionStream;
+  Stream<Duration> get bufferedPositionStream =>
+      _audioPlayerService.bufferedPositionStream;
+  Stream<Duration> get durationStream => _audioPlayerService.durationStream;
+  Stream<PlaybackStatus> get statusStream => _audioPlayerService.statusStream;
+  Stream<void> get completedStream => _audioPlayerService.completedStream;
+
+  Future<Duration?> loadAndPlay(
+    TrackModel track, {
+    Map<String, String>? headers,
+    required double volume,
+    required PlayerRepeatMode repeatMode,
+  }) async {
+    _lastVolume = volume.clamp(0.0, 1.0);
+    _wasDucked = false;
+    _pausedByInterruption = false;
+    await _audioSessionService.configureAudioSession();
+    final duration = await _audioPlayerService.loadTrack(
+      track,
+      headers: headers,
+    );
+    await _audioPlayerService.setVolume(_lastVolume);
+    await _audioPlayerService.setLoopMode(repeatMode);
+    await _audioPlayerService.play();
+    return duration;
+  }
+
+  Future<void> resume() async {
+    _pausedByInterruption = false;
+    await _audioSessionService.configureAudioSession();
+    await _audioPlayerService.play();
+  }
+
+  Future<void> pause() async {
+    _pausedByInterruption = false;
+    await _audioPlayerService.pause();
+  }
+
+  Future<void> seek(Duration position) => _audioPlayerService.seek(position);
+
+  Future<void> setVolume(double volume) async {
+    _lastVolume = volume.clamp(0.0, 1.0);
+    _wasDucked = false;
+    await _audioPlayerService.setVolume(_lastVolume);
+  }
+
+  Future<void> setLoopMode(PlayerRepeatMode mode) =>
+      _audioPlayerService.setLoopMode(mode);
+
+  Future<void> stop() async {
+    await _audioPlayerService.stop();
+    await _audioSessionService.deactivateAudioSession();
+  }
+
+  void _bindSessionEvents() {
+    _noisySub = _audioSessionService.becomingNoisyStream.listen((_) {
+      unawaited(_audioPlayerService.pause());
+    });
+    _interruptionSub = _audioSessionService.interruptionStream.listen((event) {
+      switch (event) {
+        case AudioFocusInterruption.pause:
+          _pausedByInterruption = true;
+          unawaited(_audioPlayerService.pause());
+        case AudioFocusInterruption.duck:
+          _wasDucked = true;
+          unawaited(
+            _audioPlayerService.setVolume((_lastVolume * 0.25).clamp(0.0, 1.0)),
+          );
+        case AudioFocusInterruption.resume:
+          if (_wasDucked) {
+            _wasDucked = false;
+            unawaited(_audioPlayerService.setVolume(_lastVolume));
+          }
+          if (_pausedByInterruption) {
+            _pausedByInterruption = false;
+            unawaited(_audioPlayerService.play());
+          }
+      }
+    });
+  }
+
+  Future<void> dispose() async {
+    await _noisySub?.cancel();
+    await _interruptionSub?.cancel();
+    await _audioPlayerService.dispose();
+    await _audioSessionService.dispose();
+  }
 }
