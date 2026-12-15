@@ -710,178 +710,166 @@ void main() {
   });
 
   group('GET/PATCH/Tracks /api/v1/playlists/<id> — Playlist Details', () {
-    test(
-      'GET enforces visibility: public open to guests, private 401 guest / 403 non-owner / 200 owner with ordered tracks & likes',
-      () async {
-        final guestPublic = await send(
-          'GET',
-          '/api/v1/playlists/pl_curated_editorial',
-        );
-        expect(guestPublic.statusCode, 200);
-        final pubData =
-            (jsonDecode(await guestPublic.readAsString())
-                    as Map<String, dynamic>)['data']
-                as Map<String, dynamic>;
-        expect(pubData['canEdit'], isFalse);
-        final pubTracks = (pubData['tracks'] as List)
-            .cast<Map<String, dynamic>>();
-        expect(pubTracks.map((t) => t['id']).toList(), <String>[
-          'trk_7',
-          'trk_8',
-        ]);
-        expect(pubData['totalDurationSeconds'], 610);
+    test('GET enforces visibility: public open to guests, private 401 guest / 403 non-owner / 200 owner with ordered tracks & likes', () async {
+      final guestPublic = await send(
+        'GET',
+        '/api/v1/playlists/pl_curated_editorial',
+      );
+      expect(guestPublic.statusCode, 200);
+      final pubData =
+          (jsonDecode(await guestPublic.readAsString())
+                  as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
+      expect(pubData['canEdit'], isFalse);
+      final pubTracks = (pubData['tracks'] as List)
+          .cast<Map<String, dynamic>>();
+      expect(pubTracks.map((t) => t['id']).toList(), <String>[
+        'trk_7',
+        'trk_8',
+      ]);
+      expect(pubData['totalDurationSeconds'], 610);
 
-        final guestPrivate = await send(
-          'GET',
-          '/api/v1/playlists/pl_a_private',
-        );
-        expect(guestPrivate.statusCode, 401);
+      final guestPrivate = await send('GET', '/api/v1/playlists/pl_a_private');
+      expect(guestPrivate.statusCode, 401);
 
-        final otherUserPrivate = await send(
-          'GET',
-          '/api/v1/playlists/pl_a_private',
-          bearerToken: userBToken,
-        );
-        expect(otherUserPrivate.statusCode, 403);
+      final otherUserPrivate = await send(
+        'GET',
+        '/api/v1/playlists/pl_a_private',
+        bearerToken: userBToken,
+      );
+      expect(otherUserPrivate.statusCode, 403);
 
-        final ownerPrivate = await send(
-          'GET',
-          '/api/v1/playlists/pl_a_private',
-          bearerToken: userAToken,
-        );
-        expect(ownerPrivate.statusCode, 200);
-        final ownData =
-            (jsonDecode(await ownerPrivate.readAsString())
-                    as Map<String, dynamic>)['data']
-                as Map<String, dynamic>;
-        expect(ownData['canEdit'], isTrue);
-        final ownTracks = (ownData['tracks'] as List)
-            .cast<Map<String, dynamic>>();
-        expect(ownTracks.map((t) => t['id']).toList(), <String>[
-          'trk_1',
-          'trk_2',
-          'trk_3',
-        ]);
-        expect(ownTracks[0]['isLiked'], isFalse);
-        expect(ownTracks[1]['isLiked'], isTrue);
+      final ownerPrivate = await send(
+        'GET',
+        '/api/v1/playlists/pl_a_private',
+        bearerToken: userAToken,
+      );
+      expect(ownerPrivate.statusCode, 200);
+      final ownData =
+          (jsonDecode(await ownerPrivate.readAsString())
+                  as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
+      expect(ownData['canEdit'], isTrue);
+      final ownTracks = (ownData['tracks'] as List)
+          .cast<Map<String, dynamic>>();
+      expect(ownTracks.map((t) => t['id']).toList(), <String>[
+        'trk_1',
+        'trk_2',
+        'trk_3',
+      ]);
+      expect(ownTracks[0]['isLiked'], isFalse);
+      expect(ownTracks[1]['isLiked'], isTrue);
 
-        final missing = await send('GET', '/api/v1/playlists/pl_unknown');
-        expect(missing.statusCode, 404);
-      },
-    );
+      final missing = await send('GET', '/api/v1/playlists/pl_unknown');
+      expect(missing.statusCode, 404);
+    });
 
-    test(
-      'PATCH edits metadata & reorders tracks for owner only (403 non-owner, 400 empty)',
-      () async {
-        final nonOwner = await send(
-          'PATCH',
-          '/api/v1/playlists/pl_a_private',
-          bearerToken: userBToken,
-          body: <String, Object?>{'name': 'Hijacked'},
-        );
-        expect(nonOwner.statusCode, 403);
+    test('PATCH edits metadata & reorders tracks for owner only (403 non-owner, 400 empty)', () async {
+      final nonOwner = await send(
+        'PATCH',
+        '/api/v1/playlists/pl_a_private',
+        bearerToken: userBToken,
+        body: <String, Object?>{'name': 'Hijacked'},
+      );
+      expect(nonOwner.statusCode, 403);
 
-        final emptyPatch = await send(
-          'PATCH',
-          '/api/v1/playlists/pl_a_private',
-          bearerToken: userAToken,
-          body: <String, Object?>{},
-        );
-        expect(emptyPatch.statusCode, 400);
+      final emptyPatch = await send(
+        'PATCH',
+        '/api/v1/playlists/pl_a_private',
+        bearerToken: userAToken,
+        body: <String, Object?>{},
+      );
+      expect(emptyPatch.statusCode, 400);
 
-        final updated = await send(
-          'PATCH',
-          '/api/v1/playlists/pl_a_private',
-          bearerToken: userAToken,
-          body: <String, Object?>{
-            'name': 'Alice Studio Sessions',
-            'description': 'Refined order for deep work.',
-            'visibility': 'public',
-            'trackIds': <String>['trk_3', 'trk_1', 'trk_2'],
-          },
-        );
-        expect(updated.statusCode, 200);
-        final data =
-            (jsonDecode(await updated.readAsString())
-                    as Map<String, dynamic>)['data']
-                as Map<String, dynamic>;
-        final playlist = data['playlist'] as Map<String, dynamic>;
-        expect(playlist['title'], 'Alice Studio Sessions');
-        expect(playlist['visibility'], 'public');
-        final tracks = (data['tracks'] as List).cast<Map<String, dynamic>>();
-        expect(tracks.map((t) => t['id']).toList(), <String>[
-          'trk_3',
-          'trk_1',
-          'trk_2',
-        ]);
-      },
-    );
+      final updated = await send(
+        'PATCH',
+        '/api/v1/playlists/pl_a_private',
+        bearerToken: userAToken,
+        body: <String, Object?>{
+          'name': 'Alice Studio Sessions',
+          'description': 'Refined order for deep work.',
+          'visibility': 'public',
+          'trackIds': <String>['trk_3', 'trk_1', 'trk_2'],
+        },
+      );
+      expect(updated.statusCode, 200);
+      final data =
+          (jsonDecode(await updated.readAsString())
+                  as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
+      final playlist = data['playlist'] as Map<String, dynamic>;
+      expect(playlist['title'], 'Alice Studio Sessions');
+      expect(playlist['visibility'], 'public');
+      final tracks = (data['tracks'] as List).cast<Map<String, dynamic>>();
+      expect(tracks.map((t) => t['id']).toList(), <String>[
+        'trk_3',
+        'trk_1',
+        'trk_2',
+      ]);
+    });
 
-    test(
-      'POST & DELETE tracks enforce ownership, validate catalog tracks, and recalculate duration',
-      () async {
-        final nonOwnerAdd = await send(
-          'POST',
-          '/api/v1/playlists/pl_a_private/tracks',
-          bearerToken: userBToken,
-          body: <String, Object?>{'trackId': 'trk_7'},
-        );
-        expect(nonOwnerAdd.statusCode, 403);
+    test('POST & DELETE tracks enforce ownership, validate catalog tracks, and recalculate duration', () async {
+      final nonOwnerAdd = await send(
+        'POST',
+        '/api/v1/playlists/pl_a_private/tracks',
+        bearerToken: userBToken,
+        body: <String, Object?>{'trackId': 'trk_7'},
+      );
+      expect(nonOwnerAdd.statusCode, 403);
 
-        final missingTrack = await send(
-          'POST',
-          '/api/v1/playlists/pl_a_private/tracks',
-          bearerToken: userAToken,
-          body: <String, Object?>{'trackId': 'trk_does_not_exist'},
-        );
-        expect(missingTrack.statusCode, 404);
+      final missingTrack = await send(
+        'POST',
+        '/api/v1/playlists/pl_a_private/tracks',
+        bearerToken: userAToken,
+        body: <String, Object?>{'trackId': 'trk_does_not_exist'},
+      );
+      expect(missingTrack.statusCode, 404);
 
-        final added = await send(
-          'POST',
-          '/api/v1/playlists/pl_a_private/tracks',
-          bearerToken: userAToken,
-          body: <String, Object?>{'trackId': 'trk_7'},
-        );
-        expect(added.statusCode, 200);
-        final addedData =
-            (jsonDecode(await added.readAsString())
-                    as Map<String, dynamic>)['data']
-                as Map<String, dynamic>;
-        expect(
-          (addedData['tracks'] as List)
-              .cast<Map<String, dynamic>>()
-              .map((t) => t['id'])
-              .toList(),
-          <String>['trk_1', 'trk_2', 'trk_3', 'trk_7'],
-        );
-        expect(addedData['totalDurationSeconds'], 240 + 260 + 280 + 300);
+      final added = await send(
+        'POST',
+        '/api/v1/playlists/pl_a_private/tracks',
+        bearerToken: userAToken,
+        body: <String, Object?>{'trackId': 'trk_7'},
+      );
+      expect(added.statusCode, 200);
+      final addedData =
+          (jsonDecode(await added.readAsString())
+                  as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
+      expect(
+        (addedData['tracks'] as List)
+            .cast<Map<String, dynamic>>()
+            .map((t) => t['id'])
+            .toList(),
+        <String>['trk_1', 'trk_2', 'trk_3', 'trk_7'],
+      );
+      expect(addedData['totalDurationSeconds'], 240 + 260 + 280 + 300);
 
-        final nonOwnerRemove = await send(
-          'DELETE',
-          '/api/v1/playlists/pl_a_private/tracks/trk_2',
-          bearerToken: userBToken,
-        );
-        expect(nonOwnerRemove.statusCode, 403);
+      final nonOwnerRemove = await send(
+        'DELETE',
+        '/api/v1/playlists/pl_a_private/tracks/trk_2',
+        bearerToken: userBToken,
+      );
+      expect(nonOwnerRemove.statusCode, 403);
 
-        final removed = await send(
-          'DELETE',
-          '/api/v1/playlists/pl_a_private/tracks/trk_2',
-          bearerToken: userAToken,
-        );
-        expect(removed.statusCode, 200);
-        final removedData =
-            (jsonDecode(await removed.readAsString())
-                    as Map<String, dynamic>)['data']
-                as Map<String, dynamic>;
-        expect(
-          (removedData['tracks'] as List)
-              .cast<Map<String, dynamic>>()
-              .map((t) => t['id'])
-              .toList(),
-          <String>['trk_1', 'trk_3', 'trk_7'],
-        );
-        expect(removedData['totalDurationSeconds'], 240 + 280 + 300);
-      },
-    );
+      final removed = await send(
+        'DELETE',
+        '/api/v1/playlists/pl_a_private/tracks/trk_2',
+        bearerToken: userAToken,
+      );
+      expect(removed.statusCode, 200);
+      final removedData =
+          (jsonDecode(await removed.readAsString())
+                  as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
+      expect(
+        (removedData['tracks'] as List)
+            .cast<Map<String, dynamic>>()
+            .map((t) => t['id'])
+            .toList(),
+        <String>['trk_1', 'trk_3', 'trk_7'],
+      );
+      expect(removedData['totalDurationSeconds'], 240 + 280 + 300);
+    });
   });
 }

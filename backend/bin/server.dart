@@ -65,19 +65,87 @@ Future<void> main() async {
     ),
   );
 
+  final gridFsConfig = GridFsConfig.fromAppConfig(config);
+  final gridFsService = GridFsService(
+    connection: mongoConnection,
+    config: gridFsConfig,
+  );
+  final mediaRepository = MongoGridFsMediaRepository(
+    connection: mongoConnection,
+    gridFsService: gridFsService,
+  );
+  final mediaService = MediaService(mediaRepository, config: gridFsConfig);
+  final mediaRoutes = MediaRoutes(
+    sessionService: authSessionService,
+    controller: MediaController(service: mediaService),
+  );
+
+  final subscriptionsRepository = MongoSubscriptionsRepository(mongoConnection);
+  final subscriptionsService = SubscriptionsService(
+    subscriptionsRepository,
+    paymentProviderName: env.getOptional('PAYMENT_PROVIDER'),
+    paymentWebhookSecret: env.getOptional('PAYMENT_WEBHOOK_SECRET'),
+  );
+  final subscriptionsRoutes = SubscriptionsRoutes(
+    sessionService: authSessionService,
+    controller: SubscriptionsController(
+      service: subscriptionsService,
+      sessionService: authSessionService,
+    ),
+  );
+
+  final sponsoredAudioRepository = MongoSponsoredAudioRepository(
+    mongoConnection,
+  );
+  final sponsoredAudioService = SponsoredAudioService(
+    repository: sponsoredAudioRepository,
+    subscriptionsService: subscriptionsService,
+    adProviderName: env.getOptional('AD_PROVIDER'),
+  );
+  final sponsoredAudioRoutes = SponsoredAudioRoutes(
+    sessionService: authSessionService,
+    controller: SponsoredAudioController(
+      service: sponsoredAudioService,
+      sessionService: authSessionService,
+    ),
+  );
+
+  final socialSyncRepository = MongoSocialSyncRepository(mongoConnection);
+  final socialSyncService = SocialSyncService(socialSyncRepository);
+  final socialSyncRoutes = SocialSyncRoutes(
+    sessionService: authSessionService,
+    controller: SocialSyncController(socialSyncService),
+  );
+
   final userPreferencesRepository = MongoUserPreferencesRepository(
     mongoConnection,
   );
   final userPreferencesService = UserPreferencesService(
     userPreferencesRepository,
+    entitlementService: subscriptionsService,
+  );
+  final userProfileRepository = MongoUserProfileRepository(mongoConnection);
+  final userProfileService = UserProfileService(
+    userProfileRepository,
+    mediaRepository: mediaRepository,
+  );
+  final userSecurityRepository = MongoUserSecurityRepository(mongoConnection);
+  final userSecurityService = UserSecurityService(
+    repository: userSecurityRepository,
+    passwordHashService: passwordHashService,
   );
   final userRoutes = UserRoutes(
     authSessionService: authSessionService,
     preferencesController: UserPreferencesController(userPreferencesService),
+    profileController: UserProfileController(userProfileService),
+    securityController: UserSecurityController(userSecurityService),
   );
 
   final homeDiscoveryRepository = MongoHomeDiscoveryRepository(mongoConnection);
-  final homeDiscoveryService = HomeDiscoveryService(homeDiscoveryRepository);
+  final homeDiscoveryService = HomeDiscoveryService(
+    homeDiscoveryRepository,
+    preferencesRepository: userPreferencesRepository,
+  );
   final homeController = HomeController(
     discoveryService: homeDiscoveryService,
     sessionService: authSessionService,
@@ -110,6 +178,7 @@ Future<void> main() async {
   final searchService = SearchService(
     repository: searchRepository,
     tokenService: jwtTokenService,
+    preferencesRepository: userPreferencesRepository,
   );
   final searchRoutes = SearchRoutes(
     sessionService: authSessionService,
@@ -126,19 +195,16 @@ Future<void> main() async {
     controller: LibraryController(libraryService),
   );
 
-  final gridFsConfig = GridFsConfig.fromAppConfig(config);
-  final gridFsService = GridFsService(
-    connection: mongoConnection,
-    config: gridFsConfig,
+  final assistantRepository = MongoAssistantRepository(mongoConnection);
+  final assistantGateway = ConfiguredAssistantAiGateway(config: config.ai);
+  final assistantService = AssistantService(
+    repository: assistantRepository,
+    gateway: assistantGateway,
+    config: config.ai,
   );
-  final mediaRepository = MongoGridFsMediaRepository(
-    connection: mongoConnection,
-    gridFsService: gridFsService,
-  );
-  final mediaService = MediaService(mediaRepository, config: gridFsConfig);
-  final mediaRoutes = MediaRoutes(
+  final assistantRoutes = AssistantRoutes(
     sessionService: authSessionService,
-    controller: MediaController(service: mediaService),
+    controller: AssistantController(service: assistantService),
   );
 
   final playlistsRepository = MongoPlaylistsRepository(mongoConnection);
@@ -146,11 +212,20 @@ Future<void> main() async {
     playlistsRepository,
     mediaRepository: mediaRepository,
   );
+  final aiProposalRepository = MongoAiPlaylistProposalRepository(
+    mongoConnection,
+  );
+  final aiProposalService = AiPlaylistProposalService(
+    repository: aiProposalRepository,
+    gateway: assistantGateway,
+    config: config.ai,
+  );
   final playlistsRoutes = PlaylistsRoutes(
     sessionService: authSessionService,
     controller: PlaylistsController(
       service: playlistsService,
       sessionService: authSessionService,
+      proposalService: aiProposalService,
     ),
   );
 
@@ -182,6 +257,54 @@ Future<void> main() async {
     ),
   );
 
+  final radioRepository = MongoRadioRepository(mongoConnection);
+  final radioService = RadioService(radioRepository);
+  final radioRoutes = RadioRoutes(
+    sessionService: authSessionService,
+    controller: RadioController(
+      service: radioService,
+      sessionService: authSessionService,
+    ),
+  );
+
+  final studioRepository = MongoStudioRepository(mongoConnection);
+  final studioGateway = ConfiguredStudioAiGateway(config: config.ai);
+  final studioService = StudioService(
+    repository: studioRepository,
+    gateway: studioGateway,
+    mediaRepository: mediaRepository,
+    entitlementService: subscriptionsService,
+    config: config.ai,
+  );
+  final studioRoutes = StudioRoutes(
+    sessionService: authSessionService,
+    controller: StudioController(
+      service: studioService,
+      sessionService: authSessionService,
+    ),
+  );
+
+  final downloadsRepository = MongoDownloadsRepository(mongoConnection);
+  final downloadsService = DownloadsService(downloadsRepository);
+  final downloadsRoutes = DownloadsRoutes(
+    sessionService: authSessionService,
+    controller: DownloadsController(downloadsService),
+  );
+
+  final insightsRepository = MongoInsightsRepository(mongoConnection);
+  final insightsService = InsightsService(insightsRepository);
+  final insightsRoutes = InsightsRoutes(
+    sessionService: authSessionService,
+    controller: InsightsController(insightsService),
+  );
+
+  final notificationsRepository = MongoNotificationsRepository(mongoConnection);
+  final notificationsService = NotificationsService(notificationsRepository);
+  final notificationsRoutes = NotificationsRoutes(
+    sessionService: authSessionService,
+    controller: NotificationsController(notificationsService),
+  );
+
   final routeRegistry = RouteRegistry(
     healthRoutes: HealthRoutes(healthController),
     authRouter: authRoutes.router,
@@ -195,6 +318,15 @@ Future<void> main() async {
     artistsRouter: artistProfileRoutes.router,
     mediaRouter: mediaRoutes.router,
     lyricsRouter: lyricsRoutes.router,
+    assistantRouter: assistantRoutes.router,
+    radioRouter: radioRoutes.router,
+    studioRouter: studioRoutes.router,
+    downloadsRouter: downloadsRoutes.router,
+    insightsRouter: insightsRoutes.router,
+    notificationsRouter: notificationsRoutes.router,
+    subscriptionsRouter: subscriptionsRoutes.router,
+    sponsoredAudioRouter: sponsoredAudioRoutes.router,
+    socialSyncRouter: socialSyncRoutes.router,
   );
   final apiRouter = ApiRouter(config: config, routeRegistry: routeRegistry);
 

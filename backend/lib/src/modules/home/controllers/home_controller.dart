@@ -83,9 +83,12 @@ class HomeController {
     final userId = _requireUserId(request);
     final decoded = await _decodeJsonObject(request);
     final dto = RecordPlayDto.fromJson(decoded);
-    await discoveryService.recordPlay(userId: userId, dto: dto);
+    final recorded = await discoveryService.recordPlay(
+      userId: userId,
+      dto: dto,
+    );
     return ApiResponse.created(<String, Object?>{
-      'recorded': true,
+      'recorded': recorded,
       'trackId': dto.trackId,
     });
   }

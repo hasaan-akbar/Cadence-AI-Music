@@ -33,6 +33,12 @@ class ForbiddenException extends ApiException {
   const ForbiddenException([
     String message = 'You do not have permission to perform this action.',
   ]) : super(statusCode: 403, code: 'forbidden', message: message);
+
+  const ForbiddenException.withCode(
+    String message, {
+    required super.code,
+    super.details,
+  }) : super(statusCode: 403, message: message);
 }
 
 class NotFoundException extends ApiException {
@@ -44,6 +50,19 @@ class NotFoundException extends ApiException {
 class ConflictException extends ApiException {
   const ConflictException(String message, {super.code = 'conflict'})
     : super(statusCode: 409, message: message);
+}
+
+class TooManyRequestsException extends ApiException {
+  const TooManyRequestsException([
+    String message = 'Too many requests. Please wait a moment and try again.',
+  ]) : super(statusCode: 429, code: 'rate_limited', message: message);
+}
+
+class ServiceUnavailableException extends ApiException {
+  const ServiceUnavailableException([
+    String message = 'The AI assistant service is temporarily unavailable.',
+    String code = 'service_unavailable',
+  ]) : super(statusCode: 503, code: code, message: message);
 }
 
 class NotImplementedException extends ApiException {

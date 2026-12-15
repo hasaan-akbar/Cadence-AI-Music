@@ -54,10 +54,13 @@ class MediaUploadDto {
 
     final rawPurpose =
         (json['purpose']?.toString().trim().toLowerCase() ?? 'playlist_cover');
-    if (rawPurpose == 'playlist_cover' &&
-        !allowedImageMimeTypes.contains(mimeType)) {
-      throw const BadRequestException(
-        'Playlist cover artwork must be image/jpeg, image/png, or image/webp.',
+    final isImagePurpose =
+        rawPurpose == 'playlist_cover' || rawPurpose == 'profile_avatar';
+    if (isImagePurpose && !allowedImageMimeTypes.contains(mimeType)) {
+      throw BadRequestException(
+        rawPurpose == 'profile_avatar'
+            ? 'Profile avatar image must be image/jpeg, image/png, or image/webp.'
+            : 'Playlist cover artwork must be image/jpeg, image/png, or image/webp.',
       );
     }
 
@@ -73,9 +76,7 @@ class MediaUploadDto {
       throw const BadRequestException('dataBase64 must be valid base64 data.');
     }
 
-    final maxAllowed = rawPurpose == 'playlist_cover'
-        ? maxCoverBytes
-        : config.maxUploadBytes;
+    final maxAllowed = isImagePurpose ? maxCoverBytes : config.maxUploadBytes;
     if (bytes.isEmpty || bytes.length > maxAllowed) {
       throw BadRequestException(
         'Media size must be between 1 byte and ${maxAllowed ~/ (1024 * 1024)} MB.',

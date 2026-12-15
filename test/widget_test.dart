@@ -264,7 +264,7 @@ void main() {
 
       await tester.tap(_navItem('AI Hub'));
       await tester.pumpAndSettle();
-      expect(_appBarTitle('Cadence AI Assistant'), findsOneWidget);
+      expect(find.text('AI Assistant'), findsOneWidget);
 
       await tester.tap(_navItem('Profile'));
       await tester.pumpAndSettle();

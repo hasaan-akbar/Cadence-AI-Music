@@ -18,9 +18,14 @@ abstract final class DatabaseCollections {
   static const String listeningHistory = 'listening_history';
   static const String recentSearches = 'recent_searches';
   static const String lyrics = 'lyrics';
+  static const String assistantMessages = 'assistant_messages';
+  static const String aiTasks = 'ai_tasks';
   static const String radioStations = 'radio_stations';
   static const String notifications = 'notifications';
   static const String subscriptions = 'subscriptions';
+  static const String paymentTransactions = 'payment_transactions';
+  static const String syncSessions = 'sync_sessions';
   static const String listeningInsights = 'listening_insights';
   static const String mediaMetadata = 'media_metadata';
+  static const String downloads = 'downloads';
 }

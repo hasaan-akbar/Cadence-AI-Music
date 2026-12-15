@@ -7,6 +7,7 @@ class LyricsLineModel {
     this.romanText,
     this.translation,
     this.confidence,
+    this.timingStale = false,
   });
 
   final int startTimeMs;
@@ -15,6 +16,10 @@ class LyricsLineModel {
   final String? romanText;
   final String? translation;
   final double? confidence;
+
+  /// True when the line's text was edited without recalculating or manually
+  /// re-stamping its synchronization timestamp (SRS §6.3).
+  final bool timingStale;
 
   bool get hasTimestamp => startTimeMs > 0 || endTimeMs > 0;
   bool get hasRoman => romanText != null && romanText!.trim().isNotEmpty;
@@ -27,6 +32,27 @@ class LyricsLineModel {
   Duration get startDuration => Duration(milliseconds: startTimeMs);
   Duration get endDuration => Duration(milliseconds: endTimeMs);
 
+  LyricsLineModel copyWith({
+    int? startTimeMs,
+    int? endTimeMs,
+    String? text,
+    String? romanText,
+    bool clearRomanText = false,
+    String? translation,
+    double? confidence,
+    bool? timingStale,
+  }) {
+    return LyricsLineModel(
+      startTimeMs: startTimeMs ?? this.startTimeMs,
+      endTimeMs: endTimeMs ?? this.endTimeMs,
+      text: text ?? this.text,
+      romanText: clearRomanText ? null : (romanText ?? this.romanText),
+      translation: translation ?? this.translation,
+      confidence: confidence ?? this.confidence,
+      timingStale: timingStale ?? this.timingStale,
+    );
+  }
+
   factory LyricsLineModel.fromMap(Map<String, dynamic> map) {
     final rawConf = map['confidence'];
     return LyricsLineModel(
@@ -36,6 +62,7 @@ class LyricsLineModel {
       romanText: map['romanText'] as String?,
       translation: map['translation'] as String?,
       confidence: rawConf is num ? rawConf.toDouble().clamp(0.0, 1.0) : null,
+      timingStale: map['timingStale'] as bool? ?? false,
     );
   }
 
@@ -47,6 +74,7 @@ class LyricsLineModel {
       if (romanText != null) 'romanText': romanText,
       if (translation != null) 'translation': translation,
       if (confidence != null) 'confidence': confidence,
+      if (timingStale) 'timingStale': true,
     };
   }
 }

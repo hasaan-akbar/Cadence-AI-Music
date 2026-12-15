@@ -5,19 +5,27 @@ class NetworkException extends AppException {
   const NetworkException(
     super.message, {
     super.code,
-    this.statusCode,
+    super.statusCode,
     super.cause,
+    super.requestId,
+    super.retryable,
+    super.recoveryGuidance,
   });
-
-  final int? statusCode;
 }
 
 class TimeoutNetworkException extends NetworkException {
   const TimeoutNetworkException([super.message = 'The request timed out.'])
-    : super(code: 'network_timeout');
+    : super(code: 'network_timeout', retryable: true);
 }
 
 class UnauthorizedNetworkException extends NetworkException {
-  const UnauthorizedNetworkException([super.message = 'Unauthorized request.'])
-    : super(code: 'unauthorized', statusCode: 401);
+  const UnauthorizedNetworkException([
+    super.message = 'Unauthorized request.',
+    String? requestId,
+  ]) : super(
+         code: 'unauthorized',
+         statusCode: 401,
+         requestId: requestId,
+         retryable: false,
+       );
 }

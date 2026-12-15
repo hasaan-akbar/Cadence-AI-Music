@@ -28,6 +28,26 @@ abstract interface class LyricsRepository {
     required String trackId,
     required String userId,
   });
+
+  /// Finds a single lyrics document by [lyricsId].
+  Future<LyricsRecord?> findByLyricsId(String lyricsId);
+
+  /// Replaces an owner-scoped personal lyrics version document in MongoDB.
+  Future<LyricsRecord?> updatePersonalVersion(LyricsRecord record);
+
+  /// Updates the display name of an owner-scoped personal lyrics version.
+  Future<LyricsRecord?> renamePersonalVersion({
+    required String lyricsId,
+    required String ownerId,
+    required String versionName,
+    required DateTime updatedAt,
+  });
+
+  /// Deletes an owner-scoped personal lyrics version; returns `true` if deleted.
+  Future<bool> deletePersonalVersion({
+    required String lyricsId,
+    required String ownerId,
+  });
 }
 
 /// MongoDB implementation enforcing strict owner scoping for personal versions.
@@ -93,5 +113,68 @@ class MongoLyricsRepository implements LyricsRepository {
         )
         .toList();
     return docs.map(LyricsRecord.fromDocument).toList(growable: false);
+  }
+
+  @override
+  Future<LyricsRecord?> findByLyricsId(String lyricsId) async {
+    final collection = _connection.collection(DatabaseCollections.lyrics);
+    final doc = await collection.findOne(where.eq('lyricsId', lyricsId));
+    if (doc == null) return null;
+    return LyricsRecord.fromDocument(doc);
+  }
+
+  @override
+  Future<LyricsRecord?> updatePersonalVersion(LyricsRecord record) async {
+    final ownerId = record.ownerId;
+    if (ownerId == null || ownerId.isEmpty) return null;
+    final collection = _connection.collection(DatabaseCollections.lyrics);
+    final existing = await collection.findOne(
+      where.eq('lyricsId', record.lyricsId).eq('ownerId', ownerId),
+    );
+    if (existing == null) return null;
+    final doc = record.toDocument();
+    await collection.replaceOne(
+      where.eq('lyricsId', record.lyricsId).eq('ownerId', ownerId),
+      doc,
+    );
+    return record;
+  }
+
+  @override
+  Future<LyricsRecord?> renamePersonalVersion({
+    required String lyricsId,
+    required String ownerId,
+    required String versionName,
+    required DateTime updatedAt,
+  }) async {
+    final collection = _connection.collection(DatabaseCollections.lyrics);
+    final existing = await collection.findOne(
+      where.eq('lyricsId', lyricsId).eq('ownerId', ownerId),
+    );
+    if (existing == null) return null;
+    final updatedDoc = Map<String, dynamic>.from(existing)
+      ..['versionName'] = versionName
+      ..['updatedAt'] = updatedAt.toUtc().toIso8601String();
+    await collection.replaceOne(
+      where.eq('lyricsId', lyricsId).eq('ownerId', ownerId),
+      updatedDoc,
+    );
+    return LyricsRecord.fromDocument(updatedDoc);
+  }
+
+  @override
+  Future<bool> deletePersonalVersion({
+    required String lyricsId,
+    required String ownerId,
+  }) async {
+    final collection = _connection.collection(DatabaseCollections.lyrics);
+    final existing = await collection.findOne(
+      where.eq('lyricsId', lyricsId).eq('ownerId', ownerId),
+    );
+    if (existing == null) return false;
+    await collection.deleteOne(
+      where.eq('lyricsId', lyricsId).eq('ownerId', ownerId),
+    );
+    return true;
   }
 }

@@ -18,6 +18,45 @@ class LyricsRoutes {
       verifyToken: sessionService.verifyBearerToken,
     );
 
+    router.put('/tracks/<trackId>/versions/<lyricsId>', (
+      Request request,
+      String trackId,
+      String lyricsId,
+    ) {
+      final guarded = const Pipeline()
+          .addMiddleware(authGuard)
+          .addHandler(
+            (req) => controller.updatePersonalVersion(req, trackId, lyricsId),
+          );
+      return guarded(request);
+    });
+
+    router.patch('/tracks/<trackId>/versions/<lyricsId>', (
+      Request request,
+      String trackId,
+      String lyricsId,
+    ) {
+      final guarded = const Pipeline()
+          .addMiddleware(authGuard)
+          .addHandler(
+            (req) => controller.renamePersonalVersion(req, trackId, lyricsId),
+          );
+      return guarded(request);
+    });
+
+    router.delete('/tracks/<trackId>/versions/<lyricsId>', (
+      Request request,
+      String trackId,
+      String lyricsId,
+    ) {
+      final guarded = const Pipeline()
+          .addMiddleware(authGuard)
+          .addHandler(
+            (req) => controller.deletePersonalVersion(req, trackId, lyricsId),
+          );
+      return guarded(request);
+    });
+
     router.get('/tracks/<trackId>/versions', (Request request, String trackId) {
       final guarded = const Pipeline()
           .addMiddleware(authGuard)

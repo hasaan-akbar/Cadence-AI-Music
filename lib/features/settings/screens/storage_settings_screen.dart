@@ -5,6 +5,7 @@ import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/app_dialog.dart';
 import '../../audio_settings/models/audio_settings_model.dart';
 import '../../audio_settings/providers/audio_settings_provider.dart';
 import '../../authentication/providers/auth_provider.dart';
@@ -139,45 +140,17 @@ class _StorageSettingsScreenState extends State<StorageSettingsScreen> {
     required String confirmLabel,
     required Key confirmButtonKey,
     bool isDestructive = true,
-  }) async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: _surfaceContainer,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
-            side: const BorderSide(color: _borderSubtle),
-          ),
-          title: Text(
-            title,
-            style: AppTextStyles.titleLarge.copyWith(color: _textPrimary),
-          ),
-          content: Text(
-            content,
-            style: AppTextStyles.bodyMedium.copyWith(color: _textSecondary),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              key: confirmButtonKey,
-              style: FilledButton.styleFrom(
-                backgroundColor: isDestructive
-                    ? const Color(0xFFB91C1C)
-                    : _primaryViolet,
-                foregroundColor: isDestructive ? Colors.white : _onPrimary,
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(confirmLabel),
-            ),
-          ],
-        );
-      },
+    List<AppDialogImpactItem> impactItems = const <AppDialogImpactItem>[],
+  }) {
+    return AppDialog.showConfirmation(
+      context,
+      title: title,
+      message: content,
+      confirmLabel: confirmLabel,
+      confirmButtonKey: confirmButtonKey,
+      isDestructive: isDestructive,
+      impactItems: impactItems,
     );
-    return result == true;
   }
 
   Future<void> _confirmResetDefaults(
@@ -209,28 +182,66 @@ class _StorageSettingsScreenState extends State<StorageSettingsScreen> {
       _showSnack('No downloaded AI stems to clear.');
       return;
     }
+    final stemCount = downloads.verifiedStemCount;
+    final stemBytesLabel = Formatters.formatBytes(downloads.stemStorageBytes);
     final confirmed = await _showConfirmationDialog(
       title: 'Clear Downloaded AI Stems?',
       content:
-          'Permanently delete ${downloads.verifiedStemCount} AI multitrack '
-          '${downloads.verifiedStemCount == 1 ? 'stem' : 'stems'} '
-          '(${Formatters.formatBytes(downloads.stemStorageBytes)}) from local device storage? '
+          'Permanently delete $stemCount AI multitrack '
+          '${stemCount == 1 ? 'stem' : 'stems'} '
+          '($stemBytesLabel) from local device storage? '
           'Your downloaded music tracks will remain intact.',
       confirmLabel: 'Clear Stems',
       confirmButtonKey: const Key('storage_confirm_clear_stems_button'),
+      impactItems: <AppDialogImpactItem>[
+        AppDialogImpactItem(
+          icon: Icons.delete_sweep_rounded,
+          title:
+              '$stemCount Downloaded AI ${stemCount == 1 ? 'Stem' : 'Stems'}',
+          subtitle: 'Removed permanently from local app storage',
+          metric: '-$stemBytesLabel',
+          tone: AppDialogImpactTone.destructive,
+        ),
+        AppDialogImpactItem(
+          icon: Icons.verified_user_rounded,
+          title: 'Downloaded Music Tracks Safe',
+          subtitle:
+              '${downloads.verifiedAudioCount} verified audio '
+              '${downloads.verifiedAudioCount == 1 ? 'track' : 'tracks'} will remain intact',
+          metric: 'Intact',
+          tone: AppDialogImpactTone.safe,
+        ),
+      ],
     );
     if (!confirmed || !mounted) return;
     await downloads.clearStemsOnly();
   }
 
   Future<void> _confirmPurgeCache(DownloadProvider downloads) async {
+    final cacheLabel = Formatters.formatBytes(downloads.totalCacheBytes);
     final confirmed = await _showConfirmationDialog(
       title: 'Purge Temporary & App Cache?',
       content:
-          'Clear ${Formatters.formatBytes(downloads.totalCacheBytes)} of temporary/orphaned '
+          'Clear $cacheLabel of temporary/orphaned '
           'transfer files and in-memory artwork cache? Verified offline downloads will not be affected.',
       confirmLabel: 'Purge Cache',
       confirmButtonKey: const Key('storage_confirm_purge_cache_button'),
+      impactItems: <AppDialogImpactItem>[
+        AppDialogImpactItem(
+          icon: Icons.cleaning_services_rounded,
+          title: 'Temporary & Artwork Cache',
+          subtitle: 'Orphaned transfer files and in-memory artwork',
+          metric: '-$cacheLabel',
+          tone: AppDialogImpactTone.destructive,
+        ),
+        const AppDialogImpactItem(
+          icon: Icons.verified_user_rounded,
+          title: 'Verified Offline Vault Safe',
+          subtitle: 'Downloaded tracks and stems stay on device',
+          metric: 'Intact',
+          tone: AppDialogImpactTone.safe,
+        ),
+      ],
     );
     if (!confirmed || !mounted) return;
     PaintingBinding.instance.imageCache.clear();
@@ -250,15 +261,34 @@ class _StorageSettingsScreenState extends State<StorageSettingsScreen> {
       _showSnack('No downloaded content stored on this device.');
       return;
     }
+    final fileCount = downloads.completedCount;
+    final bytesLabel = Formatters.formatBytes(downloads.totalVaultDiskBytes);
     final confirmed = await _showConfirmationDialog(
       title: 'Clear All Downloaded Content?',
       content:
-          'This will permanently delete all ${downloads.completedCount} verified offline '
-          '${downloads.completedCount == 1 ? 'file' : 'files'} '
-          '(${Formatters.formatBytes(downloads.totalVaultDiskBytes)}) from local device storage. '
+          'This will permanently delete all $fileCount verified offline '
+          '${fileCount == 1 ? 'file' : 'files'} '
+          '($bytesLabel) from local device storage. '
           'You will need an internet connection to re-download them.',
       confirmLabel: 'Clear All',
       confirmButtonKey: const Key('storage_confirm_clear_all_button'),
+      impactItems: <AppDialogImpactItem>[
+        AppDialogImpactItem(
+          icon: Icons.delete_forever_rounded,
+          title:
+              '$fileCount Verified Offline ${fileCount == 1 ? 'File' : 'Files'}',
+          subtitle: 'Tracks and stems deleted from this device',
+          metric: '-$bytesLabel',
+          tone: AppDialogImpactTone.destructive,
+        ),
+        const AppDialogImpactItem(
+          icon: Icons.cloud_done_outlined,
+          title: 'Account Library Safe',
+          subtitle: 'Playlists and liked tracks remain synced in MongoDB',
+          metric: 'Synced',
+          tone: AppDialogImpactTone.safe,
+        ),
+      ],
     );
     if (!confirmed || !mounted) return;
     await downloads.clearAllDownloads();

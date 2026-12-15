@@ -53,6 +53,59 @@ class LyricsController {
     return ApiResponse.ok(payload);
   }
 
+  /// `PUT /api/v1/lyrics/tracks/<trackId>/versions/<lyricsId>`
+  /// (strictly authenticated & owner-only; canonical lyrics are immutable).
+  Future<Response> updatePersonalVersion(
+    Request request,
+    String trackId,
+    String lyricsId,
+  ) async {
+    final userId = _requireUserId(request);
+    final body = await _readJsonObject(request);
+    final payload = await service.updatePersonalVersion(
+      trackId: trackId,
+      lyricsId: lyricsId,
+      userId: userId,
+      body: body,
+    );
+    return ApiResponse.ok(payload);
+  }
+
+  /// `PATCH /api/v1/lyrics/tracks/<trackId>/versions/<lyricsId>`
+  /// (strictly authenticated & owner-only).
+  Future<Response> renamePersonalVersion(
+    Request request,
+    String trackId,
+    String lyricsId,
+  ) async {
+    final userId = _requireUserId(request);
+    final body = await _readJsonObject(request);
+    final versionName = body['versionName'] as String? ?? '';
+    final payload = await service.renamePersonalVersion(
+      trackId: trackId,
+      lyricsId: lyricsId,
+      userId: userId,
+      versionName: versionName,
+    );
+    return ApiResponse.ok(payload);
+  }
+
+  /// `DELETE /api/v1/lyrics/tracks/<trackId>/versions/<lyricsId>`
+  /// (strictly authenticated & owner-only).
+  Future<Response> deletePersonalVersion(
+    Request request,
+    String trackId,
+    String lyricsId,
+  ) async {
+    final userId = _requireUserId(request);
+    final payload = await service.deletePersonalVersion(
+      trackId: trackId,
+      lyricsId: lyricsId,
+      userId: userId,
+    );
+    return ApiResponse.ok(payload);
+  }
+
   Future<String?> _resolveOptionalUserId(Request request) async {
     final authHeader = request.headers['authorization'];
     if (authHeader == null || authHeader.trim().isEmpty) {

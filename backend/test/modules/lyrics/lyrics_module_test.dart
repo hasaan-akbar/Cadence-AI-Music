@@ -50,6 +50,67 @@ class _InMemoryLyricsStore implements LyricsRepository, SessionRepository {
   }
 
   @override
+  Future<LyricsRecord?> findByLyricsId(String lyricsId) async {
+    for (final r in records) {
+      if (r.lyricsId == lyricsId) return r;
+    }
+    return null;
+  }
+
+  @override
+  Future<LyricsRecord?> updatePersonalVersion(LyricsRecord record) async {
+    final idx = records.indexWhere(
+      (r) => r.lyricsId == record.lyricsId && r.ownerId == record.ownerId,
+    );
+    if (idx == -1) return null;
+    records[idx] = record;
+    return record;
+  }
+
+  @override
+  Future<LyricsRecord?> renamePersonalVersion({
+    required String lyricsId,
+    required String ownerId,
+    required String versionName,
+    required DateTime updatedAt,
+  }) async {
+    final idx = records.indexWhere(
+      (r) => r.lyricsId == lyricsId && r.ownerId == ownerId,
+    );
+    if (idx == -1) return null;
+    final old = records[idx];
+    final updated = LyricsRecord(
+      lyricsId: old.lyricsId,
+      trackId: old.trackId,
+      ownerId: old.ownerId,
+      versionName: versionName,
+      language: old.language,
+      outputMode: old.outputMode,
+      isSynchronized: old.isSynchronized,
+      isAiGenerated: old.isAiGenerated,
+      sourceLabel: old.sourceLabel,
+      translationLanguage: old.translationLanguage,
+      narrativeSummary: old.narrativeSummary,
+      lines: old.lines,
+      versionNumber: old.versionNumber,
+      createdAt: old.createdAt,
+      updatedAt: updatedAt,
+    );
+    records[idx] = updated;
+    return updated;
+  }
+
+  @override
+  Future<bool> deletePersonalVersion({
+    required String lyricsId,
+    required String ownerId,
+  }) async {
+    final before = records.length;
+    records.removeWhere((r) => r.lyricsId == lyricsId && r.ownerId == ownerId);
+    return records.length < before;
+  }
+
+  @override
   Future<AuthSessionRecord?> findSessionById(String sessionId) async =>
       sessions[sessionId];
 
@@ -318,6 +379,540 @@ void main() {
     expect(
       ((dataB['lines'] as List).first as Map<String, dynamic>)['text'],
       'Raat ke saaye mein',
+    );
+  });
+
+  test('GET/PATCH/DELETE /api/v1/lyrics/tracks/<id>/versions enforce strict ownership and protect canonical lyrics', () async {
+    final createRes = await handler(
+      Request(
+        'POST',
+        Uri.parse('http://localhost/api/v1/lyrics/tracks/trk_1/versions'),
+        headers: <String, String>{
+          'authorization': 'Bearer $userAToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'versionName': 'Initial Roman Pass',
+          'language': 'ur',
+          'outputMode': 'roman',
+          'isSynchronized': true,
+          'lines': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'startTimeMs': 0,
+              'endTimeMs': 8000,
+              'text': 'Raat ke saaye mein (clean)',
+            },
+          ],
+        }),
+      ),
+    );
+    expect(createRes.statusCode, 201);
+    final createdId =
+        ((jsonDecode(await createRes.readAsString())
+                    as Map<String, dynamic>)['data']
+                as Map<String, dynamic>)['lyricsId']
+            as String;
+
+    final listA = await handler(
+      Request(
+        'GET',
+        Uri.parse('http://localhost/api/v1/lyrics/tracks/trk_1/versions'),
+        headers: <String, String>{'authorization': 'Bearer $userAToken'},
+      ),
+    );
+    expect(listA.statusCode, 200);
+    final versionsA =
+        ((jsonDecode(await listA.readAsString())
+                    as Map<String, dynamic>)['data']
+                as Map<String, dynamic>)['versions']
+            as List;
+    expect(versionsA, hasLength(1));
+    expect(
+      (versionsA.first as Map<String, dynamic>)['versionName'],
+      'Initial Roman Pass',
+    );
+
+    final forbiddenRename = await handler(
+      Request(
+        'PATCH',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/$createdId',
+        ),
+        headers: <String, String>{
+          'authorization': 'Bearer $userBToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{'versionName': 'Hijacked'}),
+      ),
+    );
+    expect(forbiddenRename.statusCode, 403);
+
+    final forbiddenCanonDelete = await handler(
+      Request(
+        'DELETE',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/lyr_canon_1',
+        ),
+        headers: <String, String>{'authorization': 'Bearer $userAToken'},
+      ),
+    );
+    expect(forbiddenCanonDelete.statusCode, 403);
+
+    final renameRes = await handler(
+      Request(
+        'PATCH',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/$createdId',
+        ),
+        headers: <String, String>{
+          'authorization': 'Bearer $userAToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'versionName': 'Acoustic Concert Singalong',
+        }),
+      ),
+    );
+    expect(renameRes.statusCode, 200);
+    final renamed =
+        (jsonDecode(await renameRes.readAsString())
+                as Map<String, dynamic>)['data']
+            as Map<String, dynamic>;
+    expect(renamed['versionName'], 'Acoustic Concert Singalong');
+
+    final delRes = await handler(
+      Request(
+        'DELETE',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/$createdId',
+        ),
+        headers: <String, String>{'authorization': 'Bearer $userAToken'},
+      ),
+    );
+    expect(delRes.statusCode, 200);
+
+    final afterDelete = await handler(
+      Request(
+        'GET',
+        Uri.parse('http://localhost/api/v1/lyrics/tracks/trk_1'),
+        headers: <String, String>{'authorization': 'Bearer $userAToken'},
+      ),
+    );
+    expect(afterDelete.statusCode, 200);
+    final afterData =
+        (jsonDecode(await afterDelete.readAsString())
+                as Map<String, dynamic>)['data']
+            as Map<String, dynamic>;
+    expect(afterData['hasPersonalVersion'], isFalse);
+    expect(afterData['lyricsId'], 'lyr_canon_1');
+  });
+
+  test('GET/PATCH/DELETE /api/v1/lyrics/tracks/<id>/versions enforce strict ownership and protect canonical lyrics', () async {
+    final createRes = await handler(
+      Request(
+        'POST',
+        Uri.parse('http://localhost/api/v1/lyrics/tracks/trk_1/versions'),
+        headers: <String, String>{
+          'authorization': 'Bearer $userAToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'versionName': 'Initial Roman Pass',
+          'language': 'ur',
+          'outputMode': 'roman',
+          'isSynchronized': true,
+          'lines': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'startTimeMs': 0,
+              'endTimeMs': 8000,
+              'text': 'Raat ke saaye mein (clean)',
+            },
+          ],
+        }),
+      ),
+    );
+    expect(createRes.statusCode, 201);
+    final createdId =
+        ((jsonDecode(await createRes.readAsString())
+                    as Map<String, dynamic>)['data']
+                as Map<String, dynamic>)['lyricsId']
+            as String;
+
+    final listA = await handler(
+      Request(
+        'GET',
+        Uri.parse('http://localhost/api/v1/lyrics/tracks/trk_1/versions'),
+        headers: <String, String>{'authorization': 'Bearer $userAToken'},
+      ),
+    );
+    expect(listA.statusCode, 200);
+    final versionsA =
+        ((jsonDecode(await listA.readAsString())
+                    as Map<String, dynamic>)['data']
+                as Map<String, dynamic>)['versions']
+            as List;
+    expect(versionsA, hasLength(1));
+    expect(
+      (versionsA.first as Map<String, dynamic>)['versionName'],
+      'Initial Roman Pass',
+    );
+
+    final forbiddenRename = await handler(
+      Request(
+        'PATCH',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/$createdId',
+        ),
+        headers: <String, String>{
+          'authorization': 'Bearer $userBToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{'versionName': 'Hijacked'}),
+      ),
+    );
+    expect(forbiddenRename.statusCode, 403);
+
+    final forbiddenCanonDelete = await handler(
+      Request(
+        'DELETE',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/lyr_canon_1',
+        ),
+        headers: <String, String>{'authorization': 'Bearer $userAToken'},
+      ),
+    );
+    expect(forbiddenCanonDelete.statusCode, 403);
+
+    final renameRes = await handler(
+      Request(
+        'PATCH',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/$createdId',
+        ),
+        headers: <String, String>{
+          'authorization': 'Bearer $userAToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'versionName': 'Acoustic Concert Singalong',
+        }),
+      ),
+    );
+    expect(renameRes.statusCode, 200);
+    final renamed =
+        (jsonDecode(await renameRes.readAsString())
+                as Map<String, dynamic>)['data']
+            as Map<String, dynamic>;
+    expect(renamed['versionName'], 'Acoustic Concert Singalong');
+
+    final delRes = await handler(
+      Request(
+        'DELETE',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/$createdId',
+        ),
+        headers: <String, String>{'authorization': 'Bearer $userAToken'},
+      ),
+    );
+    expect(delRes.statusCode, 200);
+
+    final afterDelete = await handler(
+      Request(
+        'GET',
+        Uri.parse('http://localhost/api/v1/lyrics/tracks/trk_1'),
+        headers: <String, String>{'authorization': 'Bearer $userAToken'},
+      ),
+    );
+    expect(afterDelete.statusCode, 200);
+    final afterData =
+        (jsonDecode(await afterDelete.readAsString())
+                as Map<String, dynamic>)['data']
+            as Map<String, dynamic>;
+    expect(afterData['hasPersonalVersion'], isFalse);
+    expect(afterData['lyricsId'], 'lyr_canon_1');
+  });
+
+  test('PUT /api/v1/lyrics/tracks/<id>/versions/<lyricsId> updates owner personal edits, validates timestamps, and rejects canonical/non-owner edits (403)', () async {
+    // Create User A personal version first.
+    final createdRes = await handler(
+      Request(
+        'POST',
+        Uri.parse('http://localhost/api/v1/lyrics/tracks/trk_1/versions'),
+        headers: <String, String>{
+          'authorization': 'Bearer $userAToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'versionName': 'Draft One',
+          'parentVersionId': 'lyr_canon_1',
+          'language': 'ur',
+          'outputMode': 'roman',
+          'isSynchronized': true,
+          'lines': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'startTimeMs': 0,
+              'endTimeMs': 10000,
+              'text': 'Line one',
+            },
+          ],
+        }),
+      ),
+    );
+    expect(createdRes.statusCode, 201);
+    final lyricsId =
+        ((jsonDecode(await createdRes.readAsString())
+                    as Map<String, dynamic>)['data']
+                as Map<String, dynamic>)['lyricsId']
+            as String;
+
+    // Reject canonical lyrics modification with 403 Forbidden.
+    final canonPut = await handler(
+      Request(
+        'PUT',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/lyr_canon_1',
+        ),
+        headers: <String, String>{
+          'authorization': 'Bearer $userAToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'lines': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'startTimeMs': 0,
+              'endTimeMs': 5000,
+              'text': 'Hack',
+            },
+          ],
+        }),
+      ),
+    );
+    expect(canonPut.statusCode, 403);
+
+    // Reject cross-user modification with 403 Forbidden.
+    final otherUserPut = await handler(
+      Request(
+        'PUT',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/$lyricsId',
+        ),
+        headers: <String, String>{
+          'authorization': 'Bearer $userBToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'lines': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'startTimeMs': 0,
+              'endTimeMs': 5000,
+              'text': 'Bob',
+            },
+          ],
+        }),
+      ),
+    );
+    expect(otherUserPut.statusCode, 403);
+
+    // Reject invalid endTimeMs < startTimeMs with 400 Bad Request.
+    final badTimestampPut = await handler(
+      Request(
+        'PUT',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/$lyricsId',
+        ),
+        headers: <String, String>{
+          'authorization': 'Bearer $userAToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'lines': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'startTimeMs': 12000,
+              'endTimeMs': 5000,
+              'text': 'Invalid range',
+            },
+          ],
+        }),
+      ),
+    );
+    expect(badTimestampPut.statusCode, 400);
+
+    // Owner successfully updates personal version with stale timing status.
+    final okPut = await handler(
+      Request(
+        'PUT',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/$lyricsId',
+        ),
+        headers: <String, String>{
+          'authorization': 'Bearer $userAToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'versionName': 'Draft Refined',
+          'isSynchronized': true,
+          'lines': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'startTimeMs': 1000,
+              'endTimeMs': 9000,
+              'text': 'Refined lyric line',
+              'timingStale': true,
+            },
+          ],
+        }),
+      ),
+    );
+    expect(okPut.statusCode, 200);
+    final updated =
+        (jsonDecode(await okPut.readAsString()) as Map<String, dynamic>)['data']
+            as Map<String, dynamic>;
+    expect(updated['versionName'], 'Draft Refined');
+    expect(updated['timingStatus'], 'stale');
+    expect(
+      ((updated['lines'] as List).first as Map<String, dynamic>)['text'],
+      'Refined lyric line',
+    );
+  });
+
+  test('PUT /api/v1/lyrics/tracks/<id>/versions/<lyricsId> updates owner personal edits, validates timestamps, and rejects canonical/non-owner edits (403)', () async {
+    // Create User A personal version first.
+    final createdRes = await handler(
+      Request(
+        'POST',
+        Uri.parse('http://localhost/api/v1/lyrics/tracks/trk_1/versions'),
+        headers: <String, String>{
+          'authorization': 'Bearer $userAToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'versionName': 'Draft One',
+          'parentVersionId': 'lyr_canon_1',
+          'language': 'ur',
+          'outputMode': 'roman',
+          'isSynchronized': true,
+          'lines': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'startTimeMs': 0,
+              'endTimeMs': 10000,
+              'text': 'Line one',
+            },
+          ],
+        }),
+      ),
+    );
+    expect(createdRes.statusCode, 201);
+    final lyricsId =
+        ((jsonDecode(await createdRes.readAsString())
+                    as Map<String, dynamic>)['data']
+                as Map<String, dynamic>)['lyricsId']
+            as String;
+
+    // Reject canonical lyrics modification with 403 Forbidden.
+    final canonPut = await handler(
+      Request(
+        'PUT',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/lyr_canon_1',
+        ),
+        headers: <String, String>{
+          'authorization': 'Bearer $userAToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'lines': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'startTimeMs': 0,
+              'endTimeMs': 5000,
+              'text': 'Hack',
+            },
+          ],
+        }),
+      ),
+    );
+    expect(canonPut.statusCode, 403);
+
+    // Reject cross-user modification with 403 Forbidden.
+    final otherUserPut = await handler(
+      Request(
+        'PUT',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/$lyricsId',
+        ),
+        headers: <String, String>{
+          'authorization': 'Bearer $userBToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'lines': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'startTimeMs': 0,
+              'endTimeMs': 5000,
+              'text': 'Bob',
+            },
+          ],
+        }),
+      ),
+    );
+    expect(otherUserPut.statusCode, 403);
+
+    // Reject invalid endTimeMs < startTimeMs with 400 Bad Request.
+    final badTimestampPut = await handler(
+      Request(
+        'PUT',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/$lyricsId',
+        ),
+        headers: <String, String>{
+          'authorization': 'Bearer $userAToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'lines': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'startTimeMs': 12000,
+              'endTimeMs': 5000,
+              'text': 'Invalid range',
+            },
+          ],
+        }),
+      ),
+    );
+    expect(badTimestampPut.statusCode, 400);
+
+    // Owner successfully updates personal version with stale timing status.
+    final okPut = await handler(
+      Request(
+        'PUT',
+        Uri.parse(
+          'http://localhost/api/v1/lyrics/tracks/trk_1/versions/$lyricsId',
+        ),
+        headers: <String, String>{
+          'authorization': 'Bearer $userAToken',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode(<String, dynamic>{
+          'versionName': 'Draft Refined',
+          'isSynchronized': true,
+          'lines': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'startTimeMs': 1000,
+              'endTimeMs': 9000,
+              'text': 'Refined lyric line',
+              'timingStale': true,
+            },
+          ],
+        }),
+      ),
+    );
+    expect(okPut.statusCode, 200);
+    final updated =
+        (jsonDecode(await okPut.readAsString()) as Map<String, dynamic>)['data']
+            as Map<String, dynamic>;
+    expect(updated['versionName'], 'Draft Refined');
+    expect(updated['timingStatus'], 'stale');
+    expect(
+      ((updated['lines'] as List).first as Map<String, dynamic>)['text'],
+      'Refined lyric line',
     );
   });
 }

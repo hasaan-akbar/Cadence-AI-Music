@@ -6,7 +6,9 @@ import '../../../middleware/authentication_middleware.dart';
 import '../../../shared/exceptions/api_exception.dart';
 import '../../../shared/responses/api_response.dart';
 import '../../auth/services/auth_session_service.dart';
+import '../dto/ai_playlist_proposal_dto.dart';
 import '../dto/playlists_query_dto.dart';
+import '../services/ai_playlist_proposal_service.dart';
 import '../services/playlists_service.dart';
 
 /// HTTP controller for Cadence AI Playlists Hub endpoints (`/api/v1/playlists`).
@@ -14,10 +16,12 @@ class PlaylistsController {
   const PlaylistsController({
     required this.service,
     required this.sessionService,
+    this.proposalService,
   });
 
   final PlaylistsService service;
   final AuthSessionService sessionService;
+  final AiPlaylistProposalService? proposalService;
 
   /// `GET /api/v1/playlists?filter=<all|owned|ai|curated>&sort=<recent|alphabetical|most_tracks>&q=<optional>&limit=<optional>`
   ///
@@ -42,6 +46,24 @@ class PlaylistsController {
     final payload = await service.getPlaylistDetails(
       playlistId: playlistId,
       userId: userId,
+    );
+    return ApiResponse.ok(payload);
+  }
+
+  /// `POST /api/v1/playlists/ai-proposals` (strictly authenticated; SRS §11.2, FR-PL-04).
+  Future<Response> generateAiProposal(Request request) async {
+    final activeProposalService = proposalService;
+    if (activeProposalService == null) {
+      throw const ServiceUnavailableException(
+        'AI playlist proposal service is not configured.',
+      );
+    }
+    final userId = _requireUserId(request);
+    final body = await _readJsonObject(request);
+    final dto = AiPlaylistProposalDto.fromJson(body);
+    final payload = await activeProposalService.generateProposal(
+      userId: userId,
+      dto: dto,
     );
     return ApiResponse.ok(payload);
   }

@@ -118,6 +118,25 @@ class PlaylistsService {
       }
     }
 
+    var totalDurationSeconds = 0;
+    if (dto.trackIds.isNotEmpty) {
+      final resolvedTracks = await _repository.findTracksByIds(dto.trackIds);
+      totalDurationSeconds = resolvedTracks.fold<int>(
+        0,
+        (sum, track) =>
+            sum + (track.durationSeconds > 0 ? track.durationSeconds : 0),
+      );
+      if (resolvedArtworkUrl == null) {
+        for (final track in resolvedTracks) {
+          final art = track.artworkUrl?.trim();
+          if (art != null && art.isNotEmpty) {
+            resolvedArtworkUrl = art;
+            break;
+          }
+        }
+      }
+    }
+
     final now = DateTime.now().toUtc();
     final record = PlaylistRecord(
       playlistId: _generatePlaylistId(),
@@ -128,7 +147,7 @@ class PlaylistsService {
       artworkMediaId: artworkMediaId,
       visibility: dto.visibility,
       trackIds: dto.trackIds,
-      totalDurationSeconds: 0,
+      totalDurationSeconds: totalDurationSeconds,
       isAiGenerated: dto.isAiGenerated,
       createdAt: now,
       updatedAt: now,

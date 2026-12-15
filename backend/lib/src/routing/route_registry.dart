@@ -19,6 +19,15 @@ class RouteRegistry {
     this.artistsRouter,
     this.mediaRouter,
     this.lyricsRouter,
+    this.assistantRouter,
+    this.radioRouter,
+    this.studioRouter,
+    this.downloadsRouter,
+    this.insightsRouter,
+    this.notificationsRouter,
+    this.subscriptionsRouter,
+    this.sponsoredAudioRouter,
+    this.socialSyncRouter,
   });
 
   final HealthRoutes healthRoutes;
@@ -33,6 +42,15 @@ class RouteRegistry {
   final Router? artistsRouter;
   final Router? mediaRouter;
   final Router? lyricsRouter;
+  final Router? assistantRouter;
+  final Router? radioRouter;
+  final Router? studioRouter;
+  final Router? downloadsRouter;
+  final Router? insightsRouter;
+  final Router? notificationsRouter;
+  final Router? subscriptionsRouter;
+  final Router? sponsoredAudioRouter;
+  final Router? socialSyncRouter;
 
   Router buildRouter() {
     final root = Router();
@@ -72,6 +90,33 @@ class RouteRegistry {
     }
     if (lyricsRouter != null) {
       root.mount('$prefix/lyrics', lyricsRouter!.call);
+    }
+    if (assistantRouter != null) {
+      root.mount('$prefix/assistant', assistantRouter!.call);
+    }
+    if (radioRouter != null) {
+      root.mount('$prefix/radio', radioRouter!.call);
+    }
+    if (studioRouter != null) {
+      root.mount('$prefix/studio', studioRouter!.call);
+    }
+    if (downloadsRouter != null) {
+      root.mount('$prefix/downloads', downloadsRouter!.call);
+    }
+    if (insightsRouter != null) {
+      root.mount('$prefix/insights', insightsRouter!.call);
+    }
+    if (notificationsRouter != null) {
+      root.mount('$prefix/notifications', notificationsRouter!.call);
+    }
+    if (subscriptionsRouter != null) {
+      root.mount('$prefix/subscriptions', subscriptionsRouter!.call);
+    }
+    if (sponsoredAudioRouter != null) {
+      root.mount('$prefix/sponsored-audio', sponsoredAudioRouter!.call);
+    }
+    if (socialSyncRouter != null) {
+      root.mount('$prefix/social-sync', socialSyncRouter!.call);
     }
 
     root.all('/<ignored|.*>', (_) {

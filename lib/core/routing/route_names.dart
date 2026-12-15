@@ -25,6 +25,7 @@ abstract final class RouteNames {
   static const String createPlaylist = '/playlists/create';
   static const String aiAssistant = '/ai-assistant';
   static const String aiPlaylistGenerator = '/ai-playlist';
+  static const String moodAcousticSelection = '/ai-playlist/mood-acoustic';
   static const String playlistGenerationResult = '/ai-playlist/result';
   static const String aiRadio = '/ai-radio';
   static const String radioStation = '/ai-radio/station';
@@ -46,10 +47,13 @@ abstract final class RouteNames {
   static const String notifications = '/notifications';
   static const String membership = '/subscription';
   static const String checkout = '/subscription/checkout';
+  static const String sponsoredAudio = '/sponsored-audio';
+  static const String socialSonicSync = '/social-sync';
   static const String profile = '/profile';
   static const String editProfile = '/profile/edit';
   static const String settings = '/settings';
   static const String privacySettings = '/settings/privacy';
   static const String securitySettings = '/settings/security';
   static const String storageSettings = '/settings/storage';
+  static const String permissionsGovernance = '/settings/permissions';
 }

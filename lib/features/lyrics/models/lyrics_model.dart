@@ -31,6 +31,9 @@ class LyricsModel {
   const LyricsModel({
     required this.trackId,
     this.lyricsId = '',
+    this.versionName,
+    this.parentVersionId,
+    this.timingStatus,
     this.language = MusicLanguage.english,
     this.outputMode = LyricsOutputMode.source,
     this.availableModes = const <LyricsOutputMode>[LyricsOutputMode.source],
@@ -47,6 +50,9 @@ class LyricsModel {
 
   final String lyricsId;
   final String trackId;
+  final String? versionName;
+  final String? parentVersionId;
+  final String? timingStatus;
   final MusicLanguage language;
   final LyricsOutputMode outputMode;
   final List<LyricsOutputMode> availableModes;
@@ -94,6 +100,9 @@ class LyricsModel {
     return LyricsModel(
       lyricsId: map['lyricsId'] as String? ?? '',
       trackId: map['trackId'] as String? ?? '',
+      versionName: map['versionName'] as String?,
+      parentVersionId: map['parentVersionId'] as String?,
+      timingStatus: map['timingStatus'] as String?,
       language: MusicLanguage.fromCode(map['language'] as String?),
       outputMode: LyricsOutputMode.fromApi(map['outputMode'] as String?),
       availableModes: parsedModes.isEmpty
@@ -119,6 +128,9 @@ class LyricsModel {
     return <String, dynamic>{
       'lyricsId': lyricsId,
       'trackId': trackId,
+      if (versionName != null) 'versionName': versionName,
+      if (parentVersionId != null) 'parentVersionId': parentVersionId,
+      if (timingStatus != null) 'timingStatus': timingStatus,
       'language': language.code,
       'outputMode': outputMode.apiValue,
       'availableModes': availableModes

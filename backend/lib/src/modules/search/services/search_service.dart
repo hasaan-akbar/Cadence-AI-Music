@@ -1,5 +1,6 @@
 import '../../../shared/exceptions/api_exception.dart';
 import '../../auth/services/jwt_token_service.dart';
+import '../../users/repositories/user_preferences_repository.dart';
 import '../dto/save_recent_search_dto.dart';
 import '../models/search_models.dart';
 import '../repositories/search_repository.dart';
@@ -7,10 +8,15 @@ import '../repositories/search_repository.dart';
 /// Orchestrates unified catalogue search, autocomplete suggestions, Explore
 /// archetypes/prompt discovery, and user-owned recent search history.
 class SearchService {
-  const SearchService({required this.repository, required this.tokenService});
+  const SearchService({
+    required this.repository,
+    required this.tokenService,
+    this.preferencesRepository,
+  });
 
   final SearchRepositoryContract repository;
   final JwtTokenService tokenService;
+  final UserPreferencesRepository? preferencesRepository;
 
   static const List<String> promptGenerators = <String>[
     'Cyberpunk 808s',
@@ -331,20 +337,32 @@ class SearchService {
     }
 
     // Only write recent search history when explicitly submitted (`save=true`),
-    // never for temporary filter adjustments or pagination fetches.
+    // never during Private Session or when history saving is disabled (SRS §12.2).
     Map<String, Object?>? savedRecentSearch;
     if (saveHistory &&
         safePage == 1 &&
         query.isNotEmpty &&
         userId != null &&
         userId.isNotEmpty) {
-      savedRecentSearch = await saveRecentSearch(
-        userId: userId,
-        dto: SaveRecentSearchDto(
-          query: query.replaceAll(RegExp(r'\s+'), ' '),
-          category: normalizedType,
-        ),
-      );
+      var allowHistoryWrite = true;
+      if (preferencesRepository != null) {
+        final prefs = await preferencesRepository!.findPreferencesByUserId(
+          userId,
+        );
+        if (prefs != null &&
+            (prefs.privateSession || !prefs.saveListeningHistory)) {
+          allowHistoryWrite = false;
+        }
+      }
+      if (allowHistoryWrite) {
+        savedRecentSearch = await saveRecentSearch(
+          userId: userId,
+          dto: SaveRecentSearchDto(
+            query: query.replaceAll(RegExp(r'\s+'), ' '),
+            category: normalizedType,
+          ),
+        );
+      }
     }
 
     return <String, Object?>{

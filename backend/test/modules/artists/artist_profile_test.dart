@@ -648,151 +648,146 @@ void main() {
       );
     });
 
-    test(
-      'returns categorized discography counts, chronological eras, filtering, sorting, and pagination',
-      () async {
-        final res = await handler(
-          Request(
-            'GET',
-            Uri.parse(
-              'http://localhost:8080/api/v1/artists/art_1/discography?page=1&limit=2',
-            ),
+    test('returns categorized discography counts, chronological eras, filtering, sorting, and pagination', () async {
+      final res = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost:8080/api/v1/artists/art_1/discography?page=1&limit=2',
           ),
-        );
-        expect(res.statusCode, 200);
-        final data =
-            (jsonDecode(await res.readAsString())
-                    as Map<String, Object?>)['data']
-                as Map<String, Object?>;
+        ),
+      );
+      expect(res.statusCode, 200);
+      final data =
+          (jsonDecode(await res.readAsString()) as Map<String, Object?>)['data']
+              as Map<String, Object?>;
 
-        final counts = data['counts'] as Map<String, Object?>;
-        expect(counts['all'], 4);
-        expect(counts['albums'], 1);
-        expect(counts['singlesEps'], 2);
-        expect(counts['compilations'], 1);
+      final counts = data['counts'] as Map<String, Object?>;
+      expect(counts['all'], 4);
+      expect(counts['albums'], 1);
+      expect(counts['singlesEps'], 2);
+      expect(counts['compilations'], 1);
 
-        final pagination = data['pagination'] as Map<String, Object?>;
-        expect(pagination['page'], 1);
-        expect(pagination['totalItems'], 4);
-        expect(pagination['totalPages'], 2);
-        expect(pagination['hasMore'], isTrue);
+      final pagination = data['pagination'] as Map<String, Object?>;
+      expect(pagination['page'], 1);
+      expect(pagination['totalItems'], 4);
+      expect(pagination['totalPages'], 2);
+      expect(pagination['hasMore'], isTrue);
 
-        final page1 = (data['releases'] as List<Object?>)
-            .cast<Map<String, Object?>>();
-        expect(page1, hasLength(2));
-        expect(page1.first['id'], 'alb_1');
-        expect(page1.first['isSaved'], isFalse);
+      final page1 = (data['releases'] as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(page1, hasLength(2));
+      expect(page1.first['id'], 'alb_1');
+      expect(page1.first['isSaved'], isFalse);
 
-        // Page 2 returns remaining 2 releases with hasMore: false.
-        final res2 = await handler(
-          Request(
-            'GET',
-            Uri.parse(
-              'http://localhost:8080/api/v1/artists/art_1/discography?page=2&limit=2',
-            ),
+      // Page 2 returns remaining 2 releases with hasMore: false.
+      final res2 = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost:8080/api/v1/artists/art_1/discography?page=2&limit=2',
           ),
-        );
-        final data2 =
-            (jsonDecode(await res2.readAsString())
-                    as Map<String, Object?>)['data']
-                as Map<String, Object?>;
-        expect((data2['pagination'] as Map<String, Object?>)['hasMore'], isFalse);
-        expect((data2['releases'] as List<Object?>), hasLength(2));
+        ),
+      );
+      final data2 =
+          (jsonDecode(await res2.readAsString())
+                  as Map<String, Object?>)['data']
+              as Map<String, Object?>;
+      expect((data2['pagination'] as Map<String, Object?>)['hasMore'], isFalse);
+      expect((data2['releases'] as List<Object?>), hasLength(2));
 
-        // Filter by albums only.
-        final albumsOnly = await handler(
-          Request(
-            'GET',
-            Uri.parse(
-              'http://localhost:8080/api/v1/artists/art_1/discography?type=albums',
-            ),
+      // Filter by albums only.
+      final albumsOnly = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost:8080/api/v1/artists/art_1/discography?type=albums',
           ),
-        );
-        final albumsList =
-            ((jsonDecode(await albumsOnly.readAsString())
-                        as Map<String, Object?>)['data']
-                    as Map<String, Object?>)['releases']
-                as List<Object?>;
-        expect(albumsList, hasLength(1));
-        expect((albumsList.single as Map<String, Object?>)['id'], 'alb_1');
+        ),
+      );
+      final albumsList =
+          ((jsonDecode(await albumsOnly.readAsString())
+                      as Map<String, Object?>)['data']
+                  as Map<String, Object?>)['releases']
+              as List<Object?>;
+      expect(albumsList, hasLength(1));
+      expect((albumsList.single as Map<String, Object?>)['id'], 'alb_1');
 
-        // Sort by most_tracks -> alb_4 (8 tracks) comes first.
-        final mostTracks = await handler(
-          Request(
-            'GET',
-            Uri.parse(
-              'http://localhost:8080/api/v1/artists/art_1/discography?sort=most_tracks',
-            ),
+      // Sort by most_tracks -> alb_4 (8 tracks) comes first.
+      final mostTracks = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost:8080/api/v1/artists/art_1/discography?sort=most_tracks',
           ),
-        );
-        final mostList =
-            ((jsonDecode(await mostTracks.readAsString())
-                        as Map<String, Object?>)['data']
-                    as Map<String, Object?>)['releases']
-                as List<Object?>;
-        expect((mostList.first as Map<String, Object?>)['id'], 'alb_4');
-      },
-    );
+        ),
+      );
+      final mostList =
+          ((jsonDecode(await mostTracks.readAsString())
+                      as Map<String, Object?>)['data']
+                  as Map<String, Object?>)['releases']
+              as List<Object?>;
+      expect((mostList.first as Map<String, Object?>)['id'], 'alb_4');
+    });
 
-    test(
-      'projects per-user isSaved state, rejects invalid JWT with 401, and returns 404 for unknown artist',
-      () async {
-        final resA = await handler(
-          Request(
-            'GET',
-            Uri.parse('http://localhost:8080/api/v1/artists/art_1/discography'),
-            headers: <String, String>{'authorization': 'Bearer $userAToken'},
-          ),
-        );
-        expect(resA.statusCode, 200);
-        final releasesA =
-            (((jsonDecode(await resA.readAsString())
-                        as Map<String, Object?>)['data']
-                    as Map<String, Object?>)['releases']
-                as List<Object?>).cast<Map<String, Object?>>();
-        expect(
-          releasesA.firstWhere((r) => r['id'] == 'alb_1')['isSaved'],
-          isTrue,
-        );
+    test('projects per-user isSaved state, rejects invalid JWT with 401, and returns 404 for unknown artist', () async {
+      final resA = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost:8080/api/v1/artists/art_1/discography'),
+          headers: <String, String>{'authorization': 'Bearer $userAToken'},
+        ),
+      );
+      expect(resA.statusCode, 200);
+      final releasesA =
+          (((jsonDecode(await resA.readAsString())
+                          as Map<String, Object?>)['data']
+                      as Map<String, Object?>)['releases']
+                  as List<Object?>)
+              .cast<Map<String, Object?>>();
+      expect(
+        releasesA.firstWhere((r) => r['id'] == 'alb_1')['isSaved'],
+        isTrue,
+      );
 
-        final resB = await handler(
-          Request(
-            'GET',
-            Uri.parse('http://localhost:8080/api/v1/artists/art_1/discography'),
-            headers: <String, String>{'authorization': 'Bearer $userBToken'},
-          ),
-        );
-        final releasesB =
-            (((jsonDecode(await resB.readAsString())
-                        as Map<String, Object?>)['data']
-                    as Map<String, Object?>)['releases']
-                as List<Object?>).cast<Map<String, Object?>>();
-        expect(
-          releasesB.firstWhere((r) => r['id'] == 'alb_1')['isSaved'],
-          isFalse,
-        );
+      final resB = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost:8080/api/v1/artists/art_1/discography'),
+          headers: <String, String>{'authorization': 'Bearer $userBToken'},
+        ),
+      );
+      final releasesB =
+          (((jsonDecode(await resB.readAsString())
+                          as Map<String, Object?>)['data']
+                      as Map<String, Object?>)['releases']
+                  as List<Object?>)
+              .cast<Map<String, Object?>>();
+      expect(
+        releasesB.firstWhere((r) => r['id'] == 'alb_1')['isSaved'],
+        isFalse,
+      );
 
-        final invalidJwt = await handler(
-          Request(
-            'GET',
-            Uri.parse('http://localhost:8080/api/v1/artists/art_1/discography'),
-            headers: const <String, String>{
-              'authorization': 'Bearer malformed.jwt',
-            },
-          ),
-        );
-        expect(invalidJwt.statusCode, 401);
+      final invalidJwt = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost:8080/api/v1/artists/art_1/discography'),
+          headers: const <String, String>{
+            'authorization': 'Bearer malformed.jwt',
+          },
+        ),
+      );
+      expect(invalidJwt.statusCode, 401);
 
-        final missingArtist = await handler(
-          Request(
-            'GET',
-            Uri.parse(
-              'http://localhost:8080/api/v1/artists/art_unknown/discography',
-            ),
+      final missingArtist = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost:8080/api/v1/artists/art_unknown/discography',
           ),
-        );
-        expect(missingArtist.statusCode, 404);
-      },
-    );
+        ),
+      );
+      expect(missingArtist.statusCode, 404);
+    });
   });
 }

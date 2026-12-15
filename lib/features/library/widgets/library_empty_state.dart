@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_dimensions.dart';
 import '../../../core/widgets/app_empty_state.dart';
 
 /// Empty or sign-in-required state shown when the user's library has no saved
@@ -14,48 +13,51 @@ class LibraryEmptyState extends StatelessWidget {
         'here.',
     this.icon = Icons.library_music_outlined,
     this.primaryLabel,
+    this.primaryIcon,
     this.onPrimaryAction,
     this.secondaryLabel,
+    this.secondaryIcon,
     this.onSecondaryAction,
+    this.statusLabel,
+    this.statusDetail,
+    this.tipMessage,
+    this.tipActionLabel,
+    this.onTipAction,
   });
 
   final String title;
   final String subtitle;
   final IconData icon;
   final String? primaryLabel;
+  final IconData? primaryIcon;
   final VoidCallback? onPrimaryAction;
   final String? secondaryLabel;
+  final IconData? secondaryIcon;
   final VoidCallback? onSecondaryAction;
+  final String? statusLabel;
+  final String? statusDetail;
+  final String? tipMessage;
+  final String? tipActionLabel;
+  final VoidCallback? onTipAction;
 
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(
+      framed: true,
       icon: icon,
       title: title,
       subtitle: subtitle,
-      action: (primaryLabel != null || secondaryLabel != null)
-          ? Wrap(
-              alignment: WrapAlignment.center,
-              spacing: AppDimensions.sm,
-              runSpacing: AppDimensions.sm,
-              children: [
-                if (primaryLabel != null && onPrimaryAction != null)
-                  ElevatedButton(
-                    onPressed: onPrimaryAction,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFD0BCFF),
-                      foregroundColor: const Color(0xFF3C0091),
-                    ),
-                    child: Text(primaryLabel!),
-                  ),
-                if (secondaryLabel != null && onSecondaryAction != null)
-                  OutlinedButton(
-                    onPressed: onSecondaryAction,
-                    child: Text(secondaryLabel!),
-                  ),
-              ],
-            )
-          : null,
+      statusLabel: statusLabel,
+      statusDetail: statusDetail,
+      primaryLabel: primaryLabel,
+      primaryIcon: primaryIcon,
+      onPrimaryAction: onPrimaryAction,
+      secondaryLabel: secondaryLabel,
+      secondaryIcon: secondaryIcon,
+      onSecondaryAction: onSecondaryAction,
+      tipMessage: tipMessage,
+      tipActionLabel: tipActionLabel,
+      onTipAction: onTipAction,
     );
   }
 }

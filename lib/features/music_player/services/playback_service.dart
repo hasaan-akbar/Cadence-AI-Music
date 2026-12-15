@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../../core/utils/logger.dart';
 import '../../../shared/enums/playback_status.dart';
 import '../../../shared/enums/repeat_mode.dart';
 import '../models/track_model.dart';
@@ -78,6 +79,34 @@ class PlaybackService {
   Future<void> setLoopMode(PlayerRepeatMode mode) =>
       _audioPlayerService.setLoopMode(mode);
 
+  EqualizerCapabilities get equalizerCapabilities =>
+      _audioPlayerService.equalizerCapabilities;
+
+  Future<void> applyEqualizer({
+    required bool enabled,
+    required List<double> bandGainsDb,
+    double preampDb = 0.0,
+  }) {
+    return _audioPlayerService.applyEqualizer(
+      enabled: enabled,
+      bandGainsDb: bandGainsDb,
+      preampDb: preampDb,
+    );
+  }
+
+  bool get isAudioSessionConfigured => _audioSessionService.isConfigured;
+  bool get isAudioSessionPlatformSupported =>
+      _audioSessionService.isPlatformSupported;
+
+  Future<bool> reinitializeAudioSession() async {
+    final active = await _audioSessionService.configureAudioSession();
+    AppLogger.info(
+      'Audio session re-initialization completed (active=$active)',
+      tag: 'PlaybackService',
+    );
+    return active;
+  }
+
   Future<void> stop() async {
     await _audioPlayerService.stop();
     await _audioSessionService.deactivateAudioSession();
@@ -85,9 +114,17 @@ class PlaybackService {
 
   void _bindSessionEvents() {
     _noisySub = _audioSessionService.becomingNoisyStream.listen((_) {
+      AppLogger.warning(
+        'Audio output became noisy (device disconnected); pausing playback',
+        tag: 'AudioSession',
+      );
       unawaited(_audioPlayerService.pause());
     });
     _interruptionSub = _audioSessionService.interruptionStream.listen((event) {
+      AppLogger.info(
+        'Audio focus interruption transition: ${event.name}',
+        tag: 'AudioSession',
+      );
       switch (event) {
         case AudioFocusInterruption.pause:
           _pausedByInterruption = true;

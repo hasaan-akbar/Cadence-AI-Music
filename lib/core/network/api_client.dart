@@ -81,11 +81,13 @@ class ApiClient {
   Future<Map<String, dynamic>> delete(
     String endpoint, {
     Map<String, String>? queryParameters,
+    Map<String, dynamic>? body,
     Map<String, String>? headers,
   }) {
     return _send(
       method: 'DELETE',
       uri: buildUri(endpoint, queryParameters),
+      body: body,
       headers: headers,
     );
   }
@@ -138,6 +140,8 @@ class ApiClient {
 
     String? apiErrorMessage;
     String? apiErrorCode;
+    String? apiRequestId = response.headers.value('x-request-id');
+    bool? apiRetryable;
     if (raw.isNotEmpty) {
       try {
         final decoded = jsonDecode(raw);
@@ -146,6 +150,13 @@ class ApiClient {
           if (errorObj is Map<String, dynamic>) {
             apiErrorMessage = errorObj['message'] as String?;
             apiErrorCode = errorObj['code'] as String?;
+            final bodyReqId = errorObj['requestId'] as String?;
+            if (bodyReqId != null && bodyReqId.trim().isNotEmpty) {
+              apiRequestId = bodyReqId.trim();
+            }
+            if (errorObj['retryable'] is bool) {
+              apiRetryable = errorObj['retryable'] as bool;
+            }
           }
         }
       } on FormatException {
@@ -156,12 +167,19 @@ class ApiClient {
     if (response.statusCode == HttpStatus.unauthorized) {
       throw UnauthorizedNetworkException(
         apiErrorMessage ?? 'Unauthorized request.',
+        apiRequestId,
       );
     }
     throw NetworkException(
       apiErrorMessage ?? 'Request failed with status ${response.statusCode}',
       code: apiErrorCode,
       statusCode: response.statusCode,
+      requestId: apiRequestId,
+      retryable:
+          apiRetryable ??
+          (response.statusCode == 408 ||
+              response.statusCode == 429 ||
+              response.statusCode >= 500),
     );
   }
 }

@@ -26,9 +26,7 @@ class ApiRouter {
           corsMiddleware(allowedOrigins: config.security.corsAllowedOrigins),
         )
         .addMiddleware(
-          errorMiddleware(
-            includeErrorDetails: config.environment != 'production',
-          ),
+          errorMiddleware(includeErrorDetails: false, logSink: logSink),
         )
         .addHandler(router.call);
   }

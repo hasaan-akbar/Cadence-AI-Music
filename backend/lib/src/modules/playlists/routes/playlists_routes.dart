@@ -31,6 +31,13 @@ class PlaylistsRoutes {
         .addHandler(controller.createPlaylist);
     router.post('/', createHandler);
 
+    // AI playlist proposal generation (SRS §11.2, FR-PL-04, BR-013) —
+    // registered before `/<playlistId>` catchers.
+    final proposalHandler = const Pipeline()
+        .addMiddleware(authGuard)
+        .addHandler(controller.generateAiProposal);
+    router.post('/ai-proposals', proposalHandler);
+
     // Sub-resource track endpoints registered before `/<playlistId>` catchers.
     router.post('/<playlistId>/tracks', (Request request, String playlistId) {
       final guarded = const Pipeline()

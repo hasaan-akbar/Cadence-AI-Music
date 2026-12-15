@@ -17,6 +17,19 @@ abstract final class ApiEndpoints {
   // Backend Users
   static const String currentUser = '/api/v1/users/me';
   static const String userPreferences = '/api/v1/users/me/preferences';
+  static const String userSecurity = '/api/v1/users/me/security';
+  static const String userChangePassword =
+      '/api/v1/users/me/security/change-password';
+  static String userSecuritySession(String sessionId) =>
+      '/api/v1/users/me/security/sessions/$sessionId';
+  static const String userRevokeOtherSessions =
+      '/api/v1/users/me/security/sessions/revoke-others';
+  static const String userSecurityExport = '/api/v1/users/me/security/export';
+  static const String userDeleteAccount = '/api/v1/users/me/security/account';
+  static const String userClearListeningHistory =
+      '/api/v1/users/me/privacy/listening-history';
+  static const String userClearSearchHistory =
+      '/api/v1/users/me/privacy/search-history';
 
   // Backend Home & Discovery
   static const String homeFeed = '/api/v1/home/feed';
@@ -50,6 +63,7 @@ abstract final class ApiEndpoints {
 
   // Backend Playlists Hub & Playlist CRUD (Guest-Safe Curated + Owner-Scoped Personal)
   static const String playlists = '/api/v1/playlists';
+  static const String playlistAiProposals = '/api/v1/playlists/ai-proposals';
   static String playlistItem(String playlistId) =>
       '/api/v1/playlists/$playlistId';
   static String playlistTracks(String playlistId) =>
@@ -68,16 +82,83 @@ abstract final class ApiEndpoints {
   static String mediaItem(String mediaId) => '/api/v1/media/$mediaId';
   static String mediaStream(String mediaId) => '/api/v1/media/$mediaId/stream';
 
+  // Backend Offline Downloads Metadata & Sync (SRS FR-DL-01, FR-DL-02)
+  static const String downloads = '/api/v1/downloads';
+  static String downloadItem(String trackId) => '/api/v1/downloads/$trackId';
+
+  // Backend Listening Insights Aggregation & Export (SRS Screen 22, FR-AN-01)
+  static const String listeningInsights = '/api/v1/insights';
+  static const String listeningInsightsExport = '/api/v1/insights/export';
+
+  // Backend Notifications Inbox & Preferences (SRS Screen 26, FR-NOT-01)
+  static const String notifications = '/api/v1/notifications';
+  static const String notificationsReadAll = '/api/v1/notifications/read-all';
+  static const String notificationsPreferences =
+      '/api/v1/notifications/preferences';
+  static String notificationItem(String notificationId) =>
+      '/api/v1/notifications/$notificationId';
+  static String notificationMarkRead(String notificationId) =>
+      '/api/v1/notifications/$notificationId/read';
+
+  // Backend Subscriptions & Entitlements (SRS FR-SUB-01, FR-SUB-02, Screen 33)
+  static const String subscriptionPlans = '/api/v1/subscriptions/plans';
+  static const String subscriptionMe = '/api/v1/subscriptions/me';
+  static const String subscriptionEntitlementCheck =
+      '/api/v1/subscriptions/entitlements/check';
+  static const String subscriptionTrial = '/api/v1/subscriptions/trial';
+  static const String subscriptionCancel = '/api/v1/subscriptions/cancel';
+  static const String subscriptionCheckout = '/api/v1/subscriptions/checkout';
+  static const String subscriptionTransactions =
+      '/api/v1/subscriptions/transactions';
+
+  // Backend Sponsored Audio Eligibility & Consent (SRS Screen 44, §2.2, OD-08)
+  static const String sponsoredAudioStatus = '/api/v1/sponsored-audio/status';
+  static const String sponsoredAudioConsent = '/api/v1/sponsored-audio/consent';
+  static String sponsoredAudioSaveOffer(String campaignId) =>
+      '/api/v1/sponsored-audio/offers/$campaignId/save';
+  static String sponsoredAudioRemoveOffer(String campaignId) =>
+      '/api/v1/sponsored-audio/offers/$campaignId';
+
+  // Backend Social Sonic Sync Private Sessions (SRS Screen 41, §2.3, §12.4)
+  static const String socialSyncOverview = '/api/v1/social-sync/overview';
+  static const String socialSyncSessions = '/api/v1/social-sync/sessions';
+  static const String socialSyncJoin = '/api/v1/social-sync/sessions/join';
+  static String socialSyncSession(String sessionId) =>
+      '/api/v1/social-sync/sessions/$sessionId';
+  static String socialSyncPlayback(String sessionId) =>
+      '/api/v1/social-sync/sessions/$sessionId/playback';
+  static String socialSyncLeave(String sessionId) =>
+      '/api/v1/social-sync/sessions/$sessionId/leave';
+
   // Backend Lyrics & Personal Lyric Versions
   static String trackLyrics(String trackId) => '/api/v1/lyrics/tracks/$trackId';
   static String trackLyricsVersions(String trackId) =>
       '/api/v1/lyrics/tracks/$trackId/versions';
+  static String trackLyricsVersionItem(String trackId, String lyricsId) =>
+      '/api/v1/lyrics/tracks/$trackId/versions/$lyricsId';
+
+  // Backend AI Assistant (Strictly Authenticated, Server-Side AI Provider)
+  static const String assistantMessages = '/api/v1/assistant/messages';
+  static String assistantMessageItem(String messageId) =>
+      '/api/v1/assistant/messages/$messageId';
+
+  // Backend AI Radio Stations (Guest-Safe Public + Owner-Scoped Custom Stations)
+  static const String radioStations = '/api/v1/radio/stations';
+  static String radioStationItem(String stationId) =>
+      '/api/v1/radio/stations/$stationId';
+
+  // Backend AI Studio (Capabilities, Taste Profile, Real Audio Synthesis & Stems)
+  static const String studioOverview = '/api/v1/studio/overview';
+  static const String studioTasks = '/api/v1/studio/tasks';
+  static String studioTaskItem(String taskId) => '/api/v1/studio/tasks/$taskId';
+  static String studioTaskCancel(String taskId) =>
+      '/api/v1/studio/tasks/$taskId/cancel';
 
   // AI Services
-  static const String assistantChat = '/ai/assistant/chat';
-  static const String generatePlaylist = '/ai/playlist/generate';
-  static const String radioStream = '/ai/radio/stations';
-  static const String studioSynthesize = '/ai/studio/synthesize';
-  static const String stemIsolation = '/ai/studio/stems';
+  static const String assistantChat = '/api/v1/assistant/messages';
+  static const String generatePlaylist = '/api/v1/playlists/ai-proposals';
+  static const String radioStream = '/api/v1/radio/stations';
+  static const String studioSynthesize = '/api/v1/studio/synthesize';
+  static const String stemIsolation = '/api/v1/studio/stems';
   static const String lyricsSync = '/ai/lyrics/sync';
 }

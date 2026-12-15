@@ -8,6 +8,7 @@ class LyricsLineRecord {
     this.romanText,
     this.translation,
     this.confidence,
+    this.timingStale = false,
   });
 
   final int startTimeMs;
@@ -16,6 +17,7 @@ class LyricsLineRecord {
   final String? romanText;
   final String? translation;
   final double? confidence;
+  final bool timingStale;
 
   factory LyricsLineRecord.fromMap(Map<String, dynamic> map) {
     final rawConf = map['confidence'];
@@ -26,6 +28,7 @@ class LyricsLineRecord {
       romanText: _cleanOptional(map['romanText'] as String?),
       translation: _cleanOptional(map['translation'] as String?),
       confidence: rawConf is num ? rawConf.toDouble().clamp(0.0, 1.0) : null,
+      timingStale: map['timingStale'] as bool? ?? false,
     );
   }
 
@@ -37,6 +40,7 @@ class LyricsLineRecord {
       if (romanText != null) 'romanText': romanText,
       if (translation != null) 'translation': translation,
       if (confidence != null) 'confidence': confidence,
+      if (timingStale) 'timingStale': true,
     };
   }
 
@@ -48,6 +52,9 @@ class LyricsRecord {
     required this.lyricsId,
     required this.trackId,
     this.ownerId,
+    this.versionName,
+    this.parentVersionId,
+    this.timingStatus,
     this.language = 'en',
     this.outputMode = 'source',
     this.isSynchronized = false,
@@ -67,6 +74,9 @@ class LyricsRecord {
   /// Null for canonical track lyrics; set to the owning user's `userId` for
   /// personal user-edited lyric versions (SRS FR-LYR-07..09, BR-001).
   final String? ownerId;
+  final String? versionName;
+  final String? parentVersionId;
+  final String? timingStatus;
   final String language;
   final String outputMode;
   final bool isSynchronized;
@@ -87,6 +97,15 @@ class LyricsRecord {
   bool get hasTranslation =>
       lines.any((l) => l.translation != null && l.translation!.isNotEmpty);
 
+  String get resolvedTimingStatus {
+    if (timingStatus != null && timingStatus!.isNotEmpty) {
+      return timingStatus!;
+    }
+    if (!isSynchronized) return 'static';
+    if (lines.any((l) => l.timingStale)) return 'stale';
+    return 'synced';
+  }
+
   List<String> get availableModes => <String>[
     'source',
     if (hasRomanTransliteration) 'roman',
@@ -101,6 +120,9 @@ class LyricsRecord {
       lyricsId: doc['lyricsId'] as String? ?? '',
       trackId: doc['trackId'] as String? ?? '',
       ownerId: _cleanOptional(doc['ownerId'] as String?),
+      versionName: _cleanOptional(doc['versionName'] as String?),
+      parentVersionId: _cleanOptional(doc['parentVersionId'] as String?),
+      timingStatus: _cleanOptional(doc['timingStatus'] as String?),
       language: (doc['language'] as String? ?? 'en').trim().toLowerCase(),
       outputMode: (doc['outputMode'] as String? ?? 'source').trim(),
       isSynchronized: doc['isSynchronized'] as bool? ?? false,
@@ -126,6 +148,9 @@ class LyricsRecord {
       'lyricsId': lyricsId,
       'trackId': trackId,
       'ownerId': ownerId,
+      if (versionName != null) 'versionName': versionName,
+      if (parentVersionId != null) 'parentVersionId': parentVersionId,
+      'timingStatus': resolvedTimingStatus,
       'language': language,
       'outputMode': outputMode,
       'isSynchronized': isSynchronized,
@@ -149,6 +174,14 @@ class LyricsRecord {
     return <String, dynamic>{
       'lyricsId': lyricsId,
       'trackId': trackId,
+      'ownerId': ownerId,
+      'versionName':
+          versionName ??
+          (isPersonalVersion
+              ? 'Personal Edit v$versionNumber'
+              : 'Original Lyrics'),
+      if (parentVersionId != null) 'parentVersionId': parentVersionId,
+      'timingStatus': resolvedTimingStatus,
       'language': language,
       'outputMode': resolvedMode,
       'availableModes': availableModes,

@@ -3,6 +3,7 @@ import '../../../core/network/api_endpoints.dart';
 import '../../../shared/enums/playback_status.dart';
 import '../../../shared/enums/repeat_mode.dart';
 import '../models/track_model.dart';
+import '../services/audio_player_service.dart';
 import '../services/playback_service.dart';
 
 /// Repository abstracting real audio playback commands, live engine streams,
@@ -27,15 +28,19 @@ class PlayerRepository {
   Future<Duration?> startPlayback(
     TrackModel track, {
     String? accessToken,
+    String? audioQuality,
     double volume = 1.0,
     PlayerRepeatMode repeatMode = PlayerRepeatMode.off,
   }) async {
-    final headers = (accessToken != null && accessToken.isNotEmpty)
-        ? ApiClient.bearerHeaders(accessToken)
-        : null;
+    final headers = <String, String>{
+      if (accessToken != null && accessToken.isNotEmpty)
+        ...ApiClient.bearerHeaders(accessToken),
+      if (audioQuality != null && audioQuality.trim().isNotEmpty)
+        'X-Cadence-Audio-Quality': audioQuality.trim(),
+    };
     return _playbackService.loadAndPlay(
       track,
-      headers: headers,
+      headers: headers.isEmpty ? null : headers,
       volume: volume,
       repeatMode: repeatMode,
     );
@@ -51,6 +56,21 @@ class PlayerRepository {
 
   Future<void> setRepeatMode(PlayerRepeatMode mode) =>
       _playbackService.setLoopMode(mode);
+
+  EqualizerCapabilities get equalizerCapabilities =>
+      _playbackService.equalizerCapabilities;
+
+  Future<void> applyEqualizer({
+    required bool enabled,
+    required List<double> bandGainsDb,
+    double preampDb = 0.0,
+  }) {
+    return _playbackService.applyEqualizer(
+      enabled: enabled,
+      bandGainsDb: bandGainsDb,
+      preampDb: preampDb,
+    );
+  }
 
   Future<void> stopPlayback() => _playbackService.stop();
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../features/ai_assistant/screens/ai_assistant_screen.dart';
 import '../../features/ai_playlist/screens/ai_playlist_generator_screen.dart';
+import '../../features/ai_playlist/screens/mood_acoustic_selection_screen.dart';
 import '../../features/ai_playlist/screens/playlist_generation_result_screen.dart';
 import '../../features/ai_radio/screens/ai_radio_screen.dart';
 import '../../features/ai_radio/screens/radio_station_screen.dart';
@@ -45,11 +46,15 @@ import '../../features/search/screens/recent_searches_screen.dart';
 import '../../features/search/screens/search_filter_screen.dart';
 import '../../features/search/screens/search_results_screen.dart';
 import '../../features/search/screens/search_screen.dart';
+import '../../features/settings/screens/permissions_governance_screen.dart';
 import '../../features/settings/screens/privacy_settings_screen.dart';
 import '../../features/settings/screens/security_settings_screen.dart';
 import '../../features/settings/screens/settings_screen.dart';
 import '../../features/settings/screens/storage_settings_screen.dart';
+import '../../features/social_sync/screens/social_sonic_sync_screen.dart';
 import '../../features/splash/screens/splash_screen.dart';
+import '../../features/sponsored_audio/screens/sponsored_audio_screen.dart';
+import '../../features/subscription/models/subscription_model.dart';
 import '../../features/subscription/screens/checkout_screen.dart';
 import '../../features/subscription/screens/membership_screen.dart';
 import '../../shared/widgets/main_shell.dart';
@@ -110,6 +115,12 @@ abstract final class AppRouter {
         return _page(const AiAssistantScreen(), settings);
       case RouteNames.aiPlaylistGenerator:
         return _page(const AiPlaylistGeneratorScreen(), settings);
+      case RouteNames.moodAcousticSelection:
+        final applyOnly = settings.arguments == true;
+        return _page(
+          MoodAcousticSelectionScreen(applyOnly: applyOnly),
+          settings,
+        );
       case RouteNames.playlistGenerationResult:
         return _page(const PlaylistGenerationResultScreen(), settings);
       case RouteNames.aiRadio:
@@ -151,7 +162,20 @@ abstract final class AppRouter {
       case RouteNames.membership:
         return _page(const MembershipScreen(), settings);
       case RouteNames.checkout:
-        return _page(const CheckoutScreen(), settings);
+        final args = settings.arguments is CheckoutRouteArgs
+            ? settings.arguments as CheckoutRouteArgs
+            : const CheckoutRouteArgs();
+        return _page(
+          CheckoutScreen(
+            initialPlanId: args.planId,
+            initialBillingCycle: args.billingCycle,
+          ),
+          settings,
+        );
+      case RouteNames.sponsoredAudio:
+        return _page(const SponsoredAudioScreen(), settings);
+      case RouteNames.socialSonicSync:
+        return _page(const SocialSonicSyncScreen(), settings);
       case RouteNames.profile:
         return _page(const ProfileScreen(), settings);
       case RouteNames.editProfile:
@@ -164,6 +188,8 @@ abstract final class AppRouter {
         return _page(const SecuritySettingsScreen(), settings);
       case RouteNames.storageSettings:
         return _page(const StorageSettingsScreen(), settings);
+      case RouteNames.permissionsGovernance:
+        return _page(const PermissionsGovernanceScreen(), settings);
       default:
         return _page(_NotFoundScreen(routeName: settings.name), settings);
     }

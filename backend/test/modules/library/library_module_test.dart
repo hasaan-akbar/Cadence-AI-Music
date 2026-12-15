@@ -976,204 +976,195 @@ void main() {
   });
 
   group('/api/v1/library/albums endpoints', () {
-    test(
-      'rejects unauthenticated GET, POST, and DELETE requests with 401 (SRS BR-001)',
-      () async {
-        final getRes = await handler(
-          Request(
-            'GET',
-            Uri.parse('http://localhost:8080/api/v1/library/albums'),
-          ),
-        );
-        final postRes = await handler(
-          Request(
-            'POST',
-            Uri.parse('http://localhost:8080/api/v1/library/albums/alb_1'),
-          ),
-        );
-        final delRes = await handler(
-          Request(
-            'DELETE',
-            Uri.parse('http://localhost:8080/api/v1/library/albums/alb_1'),
-          ),
-        );
-        expect(getRes.statusCode, 401);
-        expect(postRes.statusCode, 401);
-        expect(delRes.statusCode, 401);
-      },
-    );
+    test('rejects unauthenticated GET, POST, and DELETE requests with 401 (SRS BR-001)', () async {
+      final getRes = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost:8080/api/v1/library/albums'),
+        ),
+      );
+      final postRes = await handler(
+        Request(
+          'POST',
+          Uri.parse('http://localhost:8080/api/v1/library/albums/alb_1'),
+        ),
+      );
+      final delRes = await handler(
+        Request(
+          'DELETE',
+          Uri.parse('http://localhost:8080/api/v1/library/albums/alb_1'),
+        ),
+      );
+      expect(getRes.statusCode, 401);
+      expect(postRes.statusCode, 401);
+      expect(delRes.statusCode, 401);
+    });
 
-    test(
-      'isolates saved albums per user and returns canonical coverUrl and aggregate counts',
-      () async {
-        final resA = await handler(
-          Request(
-            'GET',
-            Uri.parse('http://localhost:8080/api/v1/library/albums'),
-            headers: <String, String>{'authorization': 'Bearer $userAToken'},
-          ),
-        );
-        expect(resA.statusCode, 200);
-        final dataA =
-            (jsonDecode(await resA.readAsString())
-                    as Map<String, Object?>)['data']
-                as Map<String, Object?>;
-        expect(dataA['totalCount'], 1);
-        expect(dataA['totalTracks'], 2);
-        expect(dataA['availableGenres'], contains('Synthwave'));
-        final albumA =
-            (dataA['albums'] as List<Object?>).single as Map<String, Object?>;
-        expect(albumA['id'], 'alb_1');
-        expect(albumA['coverUrl'], '/api/v1/media/alb_1/cover');
+    test('isolates saved albums per user and returns canonical coverUrl and aggregate counts', () async {
+      final resA = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost:8080/api/v1/library/albums'),
+          headers: <String, String>{'authorization': 'Bearer $userAToken'},
+        ),
+      );
+      expect(resA.statusCode, 200);
+      final dataA =
+          (jsonDecode(await resA.readAsString())
+                  as Map<String, Object?>)['data']
+              as Map<String, Object?>;
+      expect(dataA['totalCount'], 1);
+      expect(dataA['totalTracks'], 2);
+      expect(dataA['availableGenres'], contains('Synthwave'));
+      final albumA =
+          (dataA['albums'] as List<Object?>).single as Map<String, Object?>;
+      expect(albumA['id'], 'alb_1');
+      expect(albumA['coverUrl'], '/api/v1/media/alb_1/cover');
 
-        final resB = await handler(
-          Request(
-            'GET',
-            Uri.parse('http://localhost:8080/api/v1/library/albums'),
-            headers: <String, String>{'authorization': 'Bearer $userBToken'},
-          ),
-        );
-        expect(resB.statusCode, 200);
-        final dataB =
-            (jsonDecode(await resB.readAsString())
-                    as Map<String, Object?>)['data']
-                as Map<String, Object?>;
-        expect(dataB['totalCount'], 0);
-        expect(dataB['albums'], isEmpty);
-      },
-    );
+      final resB = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost:8080/api/v1/library/albums'),
+          headers: <String, String>{'authorization': 'Bearer $userBToken'},
+        ),
+      );
+      expect(resB.statusCode, 200);
+      final dataB =
+          (jsonDecode(await resB.readAsString())
+                  as Map<String, Object?>)['data']
+              as Map<String, Object?>;
+      expect(dataB['totalCount'], 0);
+      expect(dataB['albums'], isEmpty);
+    });
 
-    test(
-      'saves and removes albums idempotently, sorts/filters, rejects unknown albums with 404, and syncs Main Library',
-      () async {
-        // Unknown album -> 404.
-        final missingRes = await handler(
-          Request(
-            'POST',
-            Uri.parse('http://localhost:8080/api/v1/library/albums/alb_404'),
-            headers: <String, String>{'authorization': 'Bearer $userAToken'},
-          ),
-        );
-        expect(missingRes.statusCode, 404);
+    test('saves and removes albums idempotently, sorts/filters, rejects unknown albums with 404, and syncs Main Library', () async {
+      // Unknown album -> 404.
+      final missingRes = await handler(
+        Request(
+          'POST',
+          Uri.parse('http://localhost:8080/api/v1/library/albums/alb_404'),
+          headers: <String, String>{'authorization': 'Bearer $userAToken'},
+        ),
+      );
+      expect(missingRes.statusCode, 404);
 
-        // Save alb_2 -> 201 Created.
-        final saveRes = await handler(
-          Request(
-            'POST',
-            Uri.parse('http://localhost:8080/api/v1/library/albums/alb_2'),
-            headers: <String, String>{'authorization': 'Bearer $userAToken'},
-          ),
-        );
-        expect(saveRes.statusCode, 201);
-        final saveData =
-            (jsonDecode(await saveRes.readAsString())
-                    as Map<String, Object?>)['data']
-                as Map<String, Object?>;
-        expect(saveData['isSaved'], isTrue);
-        expect(saveData['added'], isTrue);
+      // Save alb_2 -> 201 Created.
+      final saveRes = await handler(
+        Request(
+          'POST',
+          Uri.parse('http://localhost:8080/api/v1/library/albums/alb_2'),
+          headers: <String, String>{'authorization': 'Bearer $userAToken'},
+        ),
+      );
+      expect(saveRes.statusCode, 201);
+      final saveData =
+          (jsonDecode(await saveRes.readAsString())
+                  as Map<String, Object?>)['data']
+              as Map<String, Object?>;
+      expect(saveData['isSaved'], isTrue);
+      expect(saveData['added'], isTrue);
 
-        // Duplicate save -> 200 OK (idempotent).
-        final dupRes = await handler(
-          Request(
-            'POST',
-            Uri.parse('http://localhost:8080/api/v1/library/albums/alb_2'),
-            headers: <String, String>{'authorization': 'Bearer $userAToken'},
-          ),
-        );
-        expect(dupRes.statusCode, 200);
-        final dupData =
-            (jsonDecode(await dupRes.readAsString())
-                    as Map<String, Object?>)['data']
-                as Map<String, Object?>;
-        expect(dupData['added'], isFalse);
+      // Duplicate save -> 200 OK (idempotent).
+      final dupRes = await handler(
+        Request(
+          'POST',
+          Uri.parse('http://localhost:8080/api/v1/library/albums/alb_2'),
+          headers: <String, String>{'authorization': 'Bearer $userAToken'},
+        ),
+      );
+      expect(dupRes.statusCode, 200);
+      final dupData =
+          (jsonDecode(await dupRes.readAsString())
+                  as Map<String, Object?>)['data']
+              as Map<String, Object?>;
+      expect(dupData['added'], isFalse);
 
-        // Sort alphabetically -> Analog Drift (alb_2) before Midnight Horizon (alb_1).
-        final alphaRes = await handler(
-          Request(
-            'GET',
-            Uri.parse(
-              'http://localhost:8080/api/v1/library/albums?sort=alphabetical',
-            ),
-            headers: <String, String>{'authorization': 'Bearer $userAToken'},
+      // Sort alphabetically -> Analog Drift (alb_2) before Midnight Horizon (alb_1).
+      final alphaRes = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost:8080/api/v1/library/albums?sort=alphabetical',
           ),
-        );
-        final alphaAlbums =
-            ((jsonDecode(await alphaRes.readAsString())
-                        as Map<String, Object?>)['data']
-                    as Map<String, Object?>)['albums']
-                as List<Object?>;
-        expect((alphaAlbums.first as Map<String, Object?>)['id'], 'alb_2');
+          headers: <String, String>{'authorization': 'Bearer $userAToken'},
+        ),
+      );
+      final alphaAlbums =
+          ((jsonDecode(await alphaRes.readAsString())
+                      as Map<String, Object?>)['data']
+                  as Map<String, Object?>)['albums']
+              as List<Object?>;
+      expect((alphaAlbums.first as Map<String, Object?>)['id'], 'alb_2');
 
-        // Sort by release_year -> 2026 (alb_1) before 2024 (alb_2).
-        final yearRes = await handler(
-          Request(
-            'GET',
-            Uri.parse(
-              'http://localhost:8080/api/v1/library/albums?sort=release_year',
-            ),
-            headers: <String, String>{'authorization': 'Bearer $userAToken'},
+      // Sort by release_year -> 2026 (alb_1) before 2024 (alb_2).
+      final yearRes = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost:8080/api/v1/library/albums?sort=release_year',
           ),
-        );
-        final yearAlbums =
-            ((jsonDecode(await yearRes.readAsString())
-                        as Map<String, Object?>)['data']
-                    as Map<String, Object?>)['albums']
-                as List<Object?>;
-        expect((yearAlbums.first as Map<String, Object?>)['id'], 'alb_1');
+          headers: <String, String>{'authorization': 'Bearer $userAToken'},
+        ),
+      );
+      final yearAlbums =
+          ((jsonDecode(await yearRes.readAsString())
+                      as Map<String, Object?>)['data']
+                  as Map<String, Object?>)['albums']
+              as List<Object?>;
+      expect((yearAlbums.first as Map<String, Object?>)['id'], 'alb_1');
 
-        // Filter by genre -> Tape Lo-Fi returns only alb_2.
-        final genreRes = await handler(
-          Request(
-            'GET',
-            Uri.parse(
-              'http://localhost:8080/api/v1/library/albums?genre=Tape%20Lo-Fi',
-            ),
-            headers: <String, String>{'authorization': 'Bearer $userAToken'},
+      // Filter by genre -> Tape Lo-Fi returns only alb_2.
+      final genreRes = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost:8080/api/v1/library/albums?genre=Tape%20Lo-Fi',
           ),
-        );
-        final genreData =
-            (jsonDecode(await genreRes.readAsString())
-                    as Map<String, Object?>)['data']
-                as Map<String, Object?>;
-        expect(genreData['totalCount'], 2);
-        expect(genreData['filteredCount'], 1);
-        expect(
-          ((genreData['albums'] as List<Object?>).single
-              as Map<String, Object?>)['id'],
-          'alb_2',
-        );
+          headers: <String, String>{'authorization': 'Bearer $userAToken'},
+        ),
+      );
+      final genreData =
+          (jsonDecode(await genreRes.readAsString())
+                  as Map<String, Object?>)['data']
+              as Map<String, Object?>;
+      expect(genreData['totalCount'], 2);
+      expect(genreData['filteredCount'], 1);
+      expect(
+        ((genreData['albums'] as List<Object?>).single
+            as Map<String, Object?>)['id'],
+        'alb_2',
+      );
 
-        // Main Library overview counts immediately reflect 2 saved albums.
-        final libRes = await handler(
-          Request(
-            'GET',
-            Uri.parse('http://localhost:8080/api/v1/library'),
-            headers: <String, String>{'authorization': 'Bearer $userAToken'},
-          ),
-        );
-        final libCounts =
-            ((jsonDecode(await libRes.readAsString())
-                        as Map<String, Object?>)['data']
-                    as Map<String, Object?>)['counts']
-                as Map<String, Object?>;
-        expect(libCounts['savedAlbums'], 2);
+      // Main Library overview counts immediately reflect 2 saved albums.
+      final libRes = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost:8080/api/v1/library'),
+          headers: <String, String>{'authorization': 'Bearer $userAToken'},
+        ),
+      );
+      final libCounts =
+          ((jsonDecode(await libRes.readAsString())
+                      as Map<String, Object?>)['data']
+                  as Map<String, Object?>)['counts']
+              as Map<String, Object?>;
+      expect(libCounts['savedAlbums'], 2);
 
-        // Remove alb_1 -> 200 OK.
-        final delRes = await handler(
-          Request(
-            'DELETE',
-            Uri.parse('http://localhost:8080/api/v1/library/albums/alb_1'),
-            headers: <String, String>{'authorization': 'Bearer $userAToken'},
-          ),
-        );
-        expect(delRes.statusCode, 200);
-        final delData =
-            (jsonDecode(await delRes.readAsString())
-                    as Map<String, Object?>)['data']
-                as Map<String, Object?>;
-        expect(delData['isSaved'], isFalse);
-        expect(delData['removed'], isTrue);
-      },
-    );
+      // Remove alb_1 -> 200 OK.
+      final delRes = await handler(
+        Request(
+          'DELETE',
+          Uri.parse('http://localhost:8080/api/v1/library/albums/alb_1'),
+          headers: <String, String>{'authorization': 'Bearer $userAToken'},
+        ),
+      );
+      expect(delRes.statusCode, 200);
+      final delData =
+          (jsonDecode(await delRes.readAsString())
+                  as Map<String, Object?>)['data']
+              as Map<String, Object?>;
+      expect(delData['isSaved'], isFalse);
+      expect(delData['removed'], isTrue);
+    });
   });
 }

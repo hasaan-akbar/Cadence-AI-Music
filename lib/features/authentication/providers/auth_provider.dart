@@ -43,6 +43,29 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Synchronizes updated display name and avatar URL onto the in-memory
+  /// authenticated session after a successful `PATCH /api/v1/users/me`.
+  void syncProfileSummary({
+    String? displayName,
+    String? avatarUrl,
+    bool clearAvatarUrl = false,
+  }) {
+    final current = _user;
+    if (current == null) return;
+    final nextAvatar = clearAvatarUrl ? null : (avatarUrl ?? current.avatarUrl);
+    _user = UserModel(
+      id: current.id,
+      email: current.email,
+      displayName: displayName ?? current.displayName,
+      avatarUrl: nextAvatar,
+      role: current.role,
+      isEmailVerified: current.isEmailVerified,
+      onboardingCompleted: current.onboardingCompleted,
+      createdAt: current.createdAt,
+    );
+    notifyListeners();
+  }
+
   void _listenToAuthState() {
     try {
       _authSubscription = _repository.authStateChanges.listen(

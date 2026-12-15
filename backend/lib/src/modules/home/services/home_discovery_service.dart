@@ -1,14 +1,18 @@
 import '../../../shared/exceptions/api_exception.dart';
+import '../../users/repositories/user_preferences_repository.dart';
 import '../dto/record_play_dto.dart';
 import '../models/home_feed_model.dart';
 import '../repositories/home_discovery_repository.dart';
 
 /// Business logic for composing personalized Home Discovery feeds, recording
-/// listening history, and toggling liked tracks.
+/// listening history, and toggling liked tracks while honoring SRS §12.2
+/// user privacy preferences (`privateSession`, `saveListeningHistory`,
+/// `personalizationEnabled`).
 class HomeDiscoveryService {
-  const HomeDiscoveryService(this._repository);
+  const HomeDiscoveryService(this._repository, {this.preferencesRepository});
 
   final HomeDiscoveryRepository _repository;
+  final UserPreferencesRepository? preferencesRepository;
 
   static const List<String> defaultCategories = <String>[
     'All',
@@ -40,7 +44,12 @@ class HomeDiscoveryService {
     final activeCategory = _normalizeCategory(category);
     final catalogTracks = await _fetchTracksForCategory(activeCategory);
 
-    final favoriteGenres = userId != null
+    final prefs = (userId != null && preferencesRepository != null)
+        ? await preferencesRepository!.findPreferencesByUserId(userId)
+        : null;
+    final allowPersonalization = prefs?.personalizationEnabled ?? true;
+
+    final favoriteGenres = (userId != null && allowPersonalization)
         ? await _repository.fetchUserFavoriteGenres(userId)
         : const <String>[];
     final recentlyPlayedRecords = userId != null
@@ -157,13 +166,18 @@ class HomeDiscoveryService {
           .toList(growable: false);
     }
 
-    final favoriteGenres = userId != null
+    final prefs = (userId != null && preferencesRepository != null)
+        ? await preferencesRepository!.findPreferencesByUserId(userId)
+        : null;
+    final allowPersonalization = prefs?.personalizationEnabled ?? true;
+
+    final favoriteGenres = (userId != null && allowPersonalization)
         ? await _repository.fetchUserFavoriteGenres(userId)
         : const <String>[];
     final likedIds = userId != null
         ? await _repository.fetchLikedTrackIds(userId)
         : const <String>{};
-    final recentTracks = userId != null
+    final recentTracks = (userId != null && allowPersonalization)
         ? await _repository.fetchRecentlyPlayedTracks(userId, limit: 10)
         : const <CatalogTrackRecord>[];
     final recentIds = recentTracks.map((t) => t.trackId).toSet();
@@ -171,10 +185,14 @@ class HomeDiscoveryService {
         .map((t) => t.artistId)
         .where((id) => id.isNotEmpty)
         .toSet();
-    final likedArtistIds = tracks
-        .where((t) => likedIds.contains(t.trackId) && t.artistId.isNotEmpty)
-        .map((t) => t.artistId)
-        .toSet();
+    final likedArtistIds = allowPersonalization
+        ? tracks
+              .where(
+                (t) => likedIds.contains(t.trackId) && t.artistId.isNotEmpty,
+              )
+              .map((t) => t.artistId)
+              .toSet()
+        : const <String>{};
 
     final normalizedPrefs = favoriteGenres.map((g) => g.toLowerCase()).toSet();
     final scored =
@@ -393,8 +411,10 @@ class HomeDiscoveryService {
         .toList(growable: false);
   }
 
-  /// Records a track play in MongoDB `listening_history` for [userId].
-  Future<void> recordPlay({
+  /// Records a track play in MongoDB `listening_history` for [userId], unless
+  /// the user has enabled `privateSession` or disabled `saveListeningHistory`
+  /// (SRS §12.2). Returns `true` when persisted and `false` when suppressed.
+  Future<bool> recordPlay({
     required String userId,
     required RecordPlayDto dto,
   }) async {
@@ -402,12 +422,22 @@ class HomeDiscoveryService {
     if (track == null) {
       throw const NotFoundException('Track not found.');
     }
+    if (preferencesRepository != null) {
+      final prefs = await preferencesRepository!.findPreferencesByUserId(
+        userId,
+      );
+      if (prefs != null &&
+          (prefs.privateSession || !prefs.saveListeningHistory)) {
+        return false;
+      }
+    }
     await _repository.recordListeningHistory(
       userId: userId,
       trackId: dto.trackId,
       listenedSeconds: dto.listenedSeconds,
       source: dto.source,
     );
+    return true;
   }
 
   /// Toggles like status for [trackId] on [userId]'s library.

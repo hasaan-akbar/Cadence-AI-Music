@@ -2,38 +2,52 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/utils/logger.dart';
 import '../../../shared/enums/playback_status.dart';
 import '../../../shared/enums/repeat_mode.dart';
+import '../../audio_settings/models/audio_settings_model.dart';
+import '../../audio_settings/providers/audio_settings_provider.dart';
 import '../../lyrics/providers/lyrics_provider.dart';
 import '../models/playback_state_model.dart';
 import '../models/track_model.dart';
 import '../repositories/player_repository.dart';
+import '../services/audio_player_service.dart';
 import 'queue_provider.dart';
 
 /// Manages active track playback state, real audio engine streams, queue
-/// transitions, shuffle/repeat, volume, and synchronized lyrics updates
-/// (SRS FR-PLAY-01..08).
+/// transitions, shuffle/repeat, volume, synchronized audio settings, and
+/// synchronized lyrics updates (SRS FR-PLAY-01..08, FR-AUDIO-01, US-13).
 class PlayerProvider extends ChangeNotifier {
   PlayerProvider({
     PlayerRepository? repository,
     QueueProvider? queueProvider,
     LyricsProvider? lyricsProvider,
+    AudioSettingsProvider? audioSettingsProvider,
     this.readAccessToken,
   }) : _repository = repository ?? PlayerRepository(),
        _queueProvider = queueProvider,
        _lyricsProvider = lyricsProvider {
     _bindEngineStreams();
+    if (audioSettingsProvider != null) {
+      attachAudioSettings(audioSettingsProvider);
+    }
   }
 
   final PlayerRepository _repository;
   QueueProvider? _queueProvider;
   LyricsProvider? _lyricsProvider;
+  AudioSettingsProvider? _audioSettingsProvider;
   final Future<String?> Function()? readAccessToken;
 
+  AudioSettingsModel _audioSettings = AudioSettingsModel.defaults;
   PlaybackStateModel _state = const PlaybackStateModel();
   double _volumeBeforeMute = 1.0;
   bool _isDisposed = false;
+  bool _isCrossfadeAdvancing = false;
+  bool _isEqualizerAbBypassed = false;
   int _loadToken = 0;
+
+  static const double _normalizedGainCeiling = 0.88;
 
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration>? _bufferedSub;
@@ -44,6 +58,94 @@ class PlayerProvider extends ChangeNotifier {
   PlaybackStateModel get state => _state;
   QueueProvider? get queueProvider => _queueProvider;
   LyricsProvider? get lyricsProvider => _lyricsProvider;
+  AudioSettingsModel get audioSettings => _audioSettings;
+  bool get isAudioEngineAvailable =>
+      _repository.playbackService.player.isEngineAvailable;
+  bool get isAudioSessionConfigured =>
+      _repository.playbackService.isAudioSessionConfigured;
+  bool get isAudioSessionPlatformSupported =>
+      _repository.playbackService.isAudioSessionPlatformSupported;
+  EqualizerCapabilities get equalizerCapabilities =>
+      _repository.equalizerCapabilities;
+  bool get isEqualizerAbBypassed => _isEqualizerAbBypassed;
+
+  /// Re-initializes the platform audio session, re-applies volume and EQ DSP
+  /// parameters, and retries the active track if playback was in an error state.
+  Future<bool> reinitializeAudioEngine() async {
+    AppLogger.info(
+      'Re-initializing playback audio session and DSP pipeline',
+      tag: 'PlayerProvider',
+    );
+    final configured = await _repository.playbackService
+        .reinitializeAudioSession();
+    await _repository.setVolume(effectiveEngineVolume);
+    await _syncEqualizerToEngine();
+
+    final currentTrack = _state.currentTrack;
+    if (currentTrack != null && _state.status == PlaybackStatus.error) {
+      await playTrack(currentTrack);
+    }
+    _safeNotify();
+    return configured;
+  }
+
+  /// Effective engine output gain honoring both user volume and loudness
+  /// normalization ceiling (`0.88x` when [AudioSettingsProvider] is attached
+  /// and volume normalization is enabled).
+  double get effectiveEngineVolume {
+    final base = _state.effectiveVolume;
+    if (_audioSettingsProvider == null || !_audioSettings.normalizeVolume) {
+      return base;
+    }
+    return (base * _normalizedGainCeiling).clamp(0.0, 1.0);
+  }
+
+  /// Temporarily bypasses or re-engages the hardware DSP equalizer for live
+  /// A/B comparison without modifying persisted user equalizer bands.
+  Future<void> setEqualizerAbBypass(bool bypassed) async {
+    if (_isEqualizerAbBypassed == bypassed) return;
+    _isEqualizerAbBypassed = bypassed;
+    _safeNotify();
+    await _syncEqualizerToEngine();
+  }
+
+  /// Attaches [AudioSettingsProvider] so quality, loudness normalization,
+  /// equalizer DSP bands, gapless playback, and crossfade changes immediately
+  /// sync to playback.
+  void attachAudioSettings(AudioSettingsProvider provider) {
+    if (identical(_audioSettingsProvider, provider)) return;
+    _audioSettingsProvider?.removeListener(_onAudioSettingsChanged);
+    _audioSettingsProvider = provider;
+    _audioSettings = provider.settings;
+    provider.addListener(_onAudioSettingsChanged);
+    unawaited(_syncEqualizerToEngine());
+  }
+
+  void _onAudioSettingsChanged() {
+    final provider = _audioSettingsProvider;
+    if (provider == null || _isDisposed) return;
+    final previous = _audioSettings;
+    _audioSettings = provider.settings;
+    if (previous.normalizeVolume != _audioSettings.normalizeVolume) {
+      unawaited(_repository.setVolume(effectiveEngineVolume));
+    }
+    if (previous.equalizerEnabled != _audioSettings.equalizerEnabled ||
+        previous.equalizerPreampDb != _audioSettings.equalizerPreampDb ||
+        !listEquals(previous.equalizerBands, _audioSettings.equalizerBands)) {
+      unawaited(_syncEqualizerToEngine());
+    }
+    _safeNotify();
+  }
+
+  Future<void> _syncEqualizerToEngine() {
+    final effectiveEnabled =
+        _audioSettings.equalizerEnabled && !_isEqualizerAbBypassed;
+    return _repository.applyEqualizer(
+      enabled: effectiveEnabled,
+      bandGainsDb: _audioSettings.equalizerBands,
+      preampDb: _audioSettings.equalizerPreampDb,
+    );
+  }
 
   bool get hasNext => _queueProvider?.hasNext(_state.repeatMode) ?? false;
   bool get hasPrevious {
@@ -105,15 +207,18 @@ class PlayerProvider extends ChangeNotifier {
     );
     _safeNotify();
 
+    _isCrossfadeAdvancing = false;
     try {
       final accessToken = await _readTokenSafely();
       final decodedDuration = await _repository.startPlayback(
         track,
         accessToken: accessToken,
-        volume: _state.effectiveVolume,
+        audioQuality: _audioSettings.streamingTier.apiValue,
+        volume: effectiveEngineVolume,
         repeatMode: _state.repeatMode,
       );
       if (token != _loadToken || _isDisposed) return;
+      unawaited(_syncEqualizerToEngine());
 
       _state = _state.copyWith(
         status: PlaybackStatus.playing,
@@ -123,6 +228,10 @@ class PlayerProvider extends ChangeNotifier {
         clearError: true,
       );
       _syncLyricsPosition(Duration.zero);
+      AppLogger.info(
+        'Playback started (trackId=${track.id}, quality=${_audioSettings.streamingTier.apiValue})',
+        tag: 'PlayerProvider',
+      );
       _safeNotify();
 
       if (accessToken != null && accessToken.isNotEmpty) {
@@ -132,9 +241,15 @@ class PlayerProvider extends ChangeNotifier {
       }
     } catch (e) {
       if (token != _loadToken || _isDisposed) return;
+      final friendly = _friendlyErrorMessage(e);
+      AppLogger.error(
+        'Playback failed for trackId=${track.id}: $friendly',
+        tag: 'PlayerProvider',
+        error: e,
+      );
       _state = _state.copyWith(
         status: PlaybackStatus.error,
-        errorMessage: _friendlyErrorMessage(e),
+        errorMessage: friendly,
       );
       _safeNotify();
     }
@@ -307,7 +422,7 @@ class PlayerProvider extends ChangeNotifier {
     }
     _state = _state.copyWith(volume: clamped, isMuted: clamped == 0.0);
     _safeNotify();
-    await _repository.setVolume(clamped);
+    await _repository.setVolume(effectiveEngineVolume);
   }
 
   /// Mutes or restores playback volume directly on the audio engine.
@@ -316,7 +431,7 @@ class PlayerProvider extends ChangeNotifier {
       final restored = _volumeBeforeMute > 0.0 ? _volumeBeforeMute : 0.8;
       _state = _state.copyWith(volume: restored, isMuted: false);
       _safeNotify();
-      await _repository.setVolume(restored);
+      await _repository.setVolume(effectiveEngineVolume);
     } else {
       _volumeBeforeMute = _state.volume;
       _state = _state.copyWith(isMuted: true);
@@ -358,6 +473,7 @@ class PlayerProvider extends ChangeNotifier {
       if (_isDisposed || _state.currentTrack == null) return;
       _state = _state.copyWith(position: position);
       _syncLyricsPosition(position);
+      _applyCrossfadeWindowIfNeeded(position);
       _safeNotify();
     });
 
@@ -390,7 +506,19 @@ class PlayerProvider extends ChangeNotifier {
         return;
       }
       if (hasNext) {
-        unawaited(skipToNext());
+        if (_audioSettings.gaplessPlayback ||
+            _audioSettings.crossfadeSeconds > 0) {
+          unawaited(skipToNext());
+        } else {
+          final token = _loadToken;
+          unawaited(
+            Future<void>.delayed(const Duration(milliseconds: 600), () {
+              if (!_isDisposed && token == _loadToken && hasNext) {
+                return skipToNext();
+              }
+            }),
+          );
+        }
       } else {
         _state = _state.copyWith(
           status: PlaybackStatus.completed,
@@ -399,6 +527,32 @@ class PlayerProvider extends ChangeNotifier {
         _safeNotify();
       }
     });
+  }
+
+  void _applyCrossfadeWindowIfNeeded(Duration position) {
+    final crossfadeSeconds = _audioSettings.crossfadeSeconds;
+    if (crossfadeSeconds <= 0 ||
+        _isCrossfadeAdvancing ||
+        !_state.isPlaying ||
+        !hasNext ||
+        _state.repeatMode == PlayerRepeatMode.one) {
+      return;
+    }
+    final totalMs = _state.duration.inMilliseconds;
+    final fadeWindowMs = crossfadeSeconds * 1000;
+    if (totalMs <= fadeWindowMs * 2) return;
+
+    final remainingMs = totalMs - position.inMilliseconds;
+    if (remainingMs <= 0 || remainingMs > fadeWindowMs) return;
+
+    if (remainingMs <= 250) {
+      _isCrossfadeAdvancing = true;
+      unawaited(skipToNext());
+      return;
+    }
+
+    final ratio = (remainingMs / fadeWindowMs).clamp(0.15, 1.0);
+    unawaited(_repository.setVolume(effectiveEngineVolume * ratio));
   }
 
   void _syncLyricsPosition(Duration position) {
@@ -452,6 +606,7 @@ class PlayerProvider extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _audioSettingsProvider?.removeListener(_onAudioSettingsChanged);
     unawaited(_positionSub?.cancel());
     unawaited(_bufferedSub?.cancel());
     unawaited(_durationSub?.cancel());

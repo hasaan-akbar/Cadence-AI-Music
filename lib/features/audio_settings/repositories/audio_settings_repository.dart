@@ -1,15 +1,22 @@
 import '../models/audio_settings_model.dart';
 import '../services/audio_settings_service.dart';
 
-/// Repository managing audio quality and equalizer configuration.
+/// Repository managing audio quality and playback preferences backed by the
+/// canonical `/api/v1/users/me/preferences` API.
 class AudioSettingsRepository {
   AudioSettingsRepository({AudioSettingsService? service})
-    : _service = service ?? const AudioSettingsService();
+    : _service = service ?? AudioSettingsService();
 
   final AudioSettingsService _service;
 
-  Future<AudioSettingsModel> getSettings() => _service.loadSettings();
+  Future<AudioSettingsModel> getSettings({String? accessToken}) {
+    return _service.loadSettings(accessToken: accessToken);
+  }
 
-  Future<void> updateSettings(AudioSettingsModel settings) =>
-      _service.saveSettings(settings);
+  Future<AudioSettingsModel> updateSettings(
+    AudioSettingsModel settings, {
+    String? accessToken,
+  }) {
+    return _service.saveSettings(settings, accessToken: accessToken);
+  }
 }
