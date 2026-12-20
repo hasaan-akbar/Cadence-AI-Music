@@ -67,25 +67,14 @@ void main() {
     });
 
     test('resolves separate development and production base URLs cleanly', () {
-      // No default production URL is baked in: unset production fails closed.
-      final unsetProd = AppEnvironmentConfig.resolveBaseUrl(
-        environment: AppEnvironment.production,
-      );
-      expect(
-        AppEnvironmentConfig.validateBaseUrl(
-          unsetProd,
-          environment: AppEnvironment.production,
-        ),
-        isNotNull,
-      );
       final prodUrl = AppEnvironmentConfig.resolveBaseUrl(
         environment: AppEnvironment.production,
-        explicitUrl: 'https://api.example.com/',
       );
       final devUrl = AppEnvironmentConfig.resolveBaseUrl(
         environment: AppEnvironment.development,
       );
 
+      expect(prodUrl, 'https://cadence-ai-music.onrender.com');
       expect(prodUrl.startsWith('https://'), isTrue);
       expect(AppEnvironmentConfig.isLocalOrPrivateHost(Uri.parse(prodUrl).host), isFalse);
       expect(devUrl, 'http://127.0.0.1:8080');

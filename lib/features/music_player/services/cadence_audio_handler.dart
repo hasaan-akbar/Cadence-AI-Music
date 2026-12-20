@@ -73,7 +73,7 @@ class CadenceAudioHandler extends BaseAudioHandler
   CadenceAudioHandler();
 
   static const String notificationChannelId =
-      'com.example.cadence_ai.channel.audio';
+      'com.cadenceai.music.channel.audio';
   static const String notificationChannelName = 'Cadence AI Playback';
   static const String notificationChannelDescription =
       'Background music playback, media notification, and lock screen controls.';

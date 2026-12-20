@@ -40,10 +40,7 @@ abstract final class AppEnvironmentConfig {
   );
   static const String _productionApiBaseUrl = String.fromEnvironment(
     'CADENCE_PROD_API_BASE_URL',
-    // Intentionally empty: the real deployed HTTPS URL must be supplied at
-    // build time via --dart-define=CADENCE_API_BASE_URL=https://<your-host>.
-    // Release builds without it fail closed with "not configured".
-    defaultValue: '',
+    defaultValue: 'https://cadence-ai-music.onrender.com',
   );
   static const String _developmentApiBaseUrl = String.fromEnvironment(
     'CADENCE_DEV_API_BASE_URL',

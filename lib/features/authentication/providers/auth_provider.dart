@@ -219,6 +219,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<bool> _guard(Future<void> Function() action) async {
+    if (_isLoading) return false;
     _failure = null;
     _setLoading(true);
     try {
