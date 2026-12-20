@@ -151,7 +151,7 @@ class AppConfig {
       ),
       mongodbDatabase: env.getString(
         'MONGODB_DATABASE',
-        defaultValue: 'cadence_ai',
+        defaultValue: env.isProduction ? 'cadence_prod' : 'cadence_music',
       ),
       gridFsBucketName: env.getString(
         'MONGODB_GRIDFS_BUCKET',
@@ -205,6 +205,23 @@ class AppConfig {
       );
     }
 
+    final uriDatabase = _databaseNameFromUri(mongodbUri);
+    final configuredDatabase = mongodbDatabase.trim();
+    if (resolvedMongoDatabase.isEmpty) {
+      throw StateError(
+        'MONGODB_DATABASE must be set when APP_ENV=production.',
+      );
+    }
+    if (uriDatabase != null &&
+        configuredDatabase.isNotEmpty &&
+        uriDatabase != configuredDatabase) {
+      throw StateError(
+        'MONGODB_URI specifies database "$uriDatabase" which conflicts with '
+        'MONGODB_DATABASE="$configuredDatabase". Align both or omit the '
+        'database path from MONGODB_URI.',
+      );
+    }
+
     if (!security.hasStrongJwtSecret) {
       throw StateError(
         'JWT_SECRET must be set and at least '
@@ -231,6 +248,20 @@ class AppConfig {
       }
     }
   }
+
+  static String? _databaseNameFromUri(String rawUri) {
+    final parsed = Uri.tryParse(rawUri.trim());
+    if (parsed == null || parsed.pathSegments.isEmpty) return null;
+    final first = parsed.pathSegments.first.trim();
+    return first.isEmpty ? null : first;
+  }
+
+  /// Effective MongoDB database name used by [resolvedMongoUri].
+  ///
+  /// Uses the path database in [mongodbUri] when present, otherwise falls back
+  /// to [mongodbDatabase].
+  String get resolvedMongoDatabase =>
+      _databaseNameFromUri(mongodbUri) ?? mongodbDatabase.trim();
 
   /// Builds the full MongoDB connection URI including the database name when
   /// [mongodbUri] does not already specify a path database.

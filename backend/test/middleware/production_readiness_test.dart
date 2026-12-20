@@ -183,4 +183,89 @@ void main() {
       expect(disallowedResp.headers['access-control-allow-origin'], isNull);
     });
   });
+
+  group('Environment-specific MongoDB database resolution', () {
+    test('defaults to cadence_prod in production and cadence_music in development', () {
+      final prodConfig = AppConfig.fromEnvironment(
+        EnvironmentConfig.fromMap(const <String, String>{
+          'APP_ENV': 'production',
+          'MONGODB_URI':
+              'mongodb+srv://user:pass@cluster0.example.mongodb.net/?retryWrites=true&w=majority',
+          'JWT_SECRET': 'a_very_strong_random_jwt_secret_value_at_least_32_chars',
+        }),
+      );
+      expect(prodConfig.mongodbDatabase, 'cadence_prod');
+      expect(prodConfig.resolvedMongoDatabase, 'cadence_prod');
+      expect(prodConfig.resolvedMongoUri, contains('/cadence_prod?'));
+      expect(() => prodConfig.validateForStartup(), returnsNormally);
+
+      final devConfig = AppConfig.fromEnvironment(
+        EnvironmentConfig.fromMap(const <String, String>{
+          'APP_ENV': 'development',
+          'MONGODB_URI': 'mongodb://127.0.0.1:27017',
+        }),
+      );
+      expect(devConfig.mongodbDatabase, 'cadence_music');
+      expect(devConfig.resolvedMongoDatabase, 'cadence_music');
+      expect(devConfig.resolvedMongoUri, 'mongodb://127.0.0.1:27017/cadence_music');
+    });
+
+    test('fails fast in production if MONGODB_URI database conflicts with MONGODB_DATABASE', () {
+      final mismatched = AppConfig.fromEnvironment(
+        EnvironmentConfig.fromMap(const <String, String>{
+          'APP_ENV': 'production',
+          'MONGODB_URI':
+              'mongodb+srv://user:pass@cluster0.example.mongodb.net/cadence_music?retryWrites=true&w=majority',
+          'MONGODB_DATABASE': 'cadence_prod',
+          'JWT_SECRET': 'a_very_strong_random_jwt_secret_value_at_least_32_chars',
+        }),
+      );
+      expect(
+        () => mismatched.validateForStartup(),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('conflicts'),
+          ),
+        ),
+      );
+    });
+
+    test('fails fast in production if database name is empty', () {
+      const emptyDb = AppConfig(
+        environment: 'production',
+        host: '0.0.0.0',
+        port: 8080,
+        mongodbUri:
+            'mongodb+srv://user:pass@cluster0.example.mongodb.net/?retryWrites=true&w=majority',
+        mongodbDatabase: '',
+        gridFsBucketName: 'cadence_media',
+        security: SecurityConfig(
+          jwtSecret: 'a_very_strong_random_jwt_secret_value_at_least_32_chars',
+          accessTokenExpiry: '15m',
+          refreshTokenExpiry: '30d',
+          corsAllowedOrigins: <String>[],
+          enforceHttps: true,
+        ),
+        email: EmailConfig(
+          host: '',
+          port: 587,
+          username: '',
+          password: '',
+          fromAddress: '',
+        ),
+      );
+      expect(
+        () => emptyDb.validateForStartup(),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('MONGODB_DATABASE'),
+          ),
+        ),
+      );
+    });
+  });
 }

@@ -53,7 +53,7 @@ When `APP_ENV=production`:
 3. Set the encrypted secret environment variables in Render:
    - `APP_ENV=production`
    - `MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority`
-   - `MONGODB_DATABASE=cadence_music`
+   - `MONGODB_DATABASE=cadence_prod` (use `cadence_music` for local development)
    - `JWT_SECRET=<generate 48+ random chars>` (template placeholders such as `replace_with...` are rejected at startup)
    - `JAMENDO_CLIENT_ID=<your Jamendo client id>` (required in production)
    - `TRUSTED_PROXY_HOPS=1` (already in `render.yaml`; required so per-IP rate limiting sees real client IPs)
@@ -72,7 +72,7 @@ docker run --rm -p 8080:8080 --env-file .env cadence-ai-backend
 - Never embed MongoDB credentials in Flutter or `.env.example`.
 - In **MongoDB Atlas → Network Access**:
   - **Recommended:** Add only your cloud provider's static outbound egress IP addresses (e.g., Render/Fly/Cloud Run NAT static IPs) to the IP Access List.
-  - Use a dedicated least-privilege database user scoped only to the `cadence_music` database (`readWrite`).
+  - Use a dedicated least-privilege database user scoped only to the `cadence_prod` database (`readWrite`).
   - Ensure TLS is enabled (`mongodb+srv://` enforces TLS by default).
 
 ## Connecting the Flutter Client (Wi-Fi & Mobile Data)

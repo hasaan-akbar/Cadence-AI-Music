@@ -17,7 +17,7 @@ Future<void> main() async {
     await indexes.ensureIndexes();
     print(
       'Successfully ensured ${indexes.definitions.length} indexes in '
-      'database "${config.mongodbDatabase}".',
+      'database "${config.resolvedMongoDatabase}".',
     );
   } catch (e) {
     stderr.writeln('Failed to create MongoDB indexes: $e');

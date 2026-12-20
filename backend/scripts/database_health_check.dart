@@ -12,7 +12,7 @@ Future<void> main() async {
     await connection.connect();
     final status = await DatabaseHealthCheck(connection).check();
     print(
-      'MongoDB health check (${config.mongodbDatabase}): '
+      'MongoDB health check (${config.resolvedMongoDatabase}): '
       'healthy=${status.healthy}, latency=${status.latencyMs}ms'
       '${status.error != null ? ', error=${status.error}' : ''}',
     );

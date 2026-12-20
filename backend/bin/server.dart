@@ -22,7 +22,7 @@ Future<void> main() async {
   final mongoConnection = MongoConnection.fromConfig(config);
   try {
     await mongoConnection.connect();
-    print('Connected to MongoDB database "${config.mongodbDatabase}".');
+    print('Connected to MongoDB database "${config.resolvedMongoDatabase}".');
   } catch (e) {
     stderr.writeln(
       'Warning: MongoDB connection unavailable at startup (${e.runtimeType}). '
