@@ -1,3 +1,4 @@
+import '../../../shared/enums/audio_source_type.dart';
 import '../../../shared/enums/music_language.dart';
 import '../../music_player/models/track_model.dart';
 
@@ -355,6 +356,7 @@ class PlaylistTrackItem {
     this.language = 'en',
     this.isLiked = false,
     this.isAiSynthesized = false,
+    this.sourceType = AudioSourceType.online,
   });
 
   final String id;
@@ -369,6 +371,9 @@ class PlaylistTrackItem {
   final String language;
   final bool isLiked;
   final bool isAiSynthesized;
+  final AudioSourceType sourceType;
+
+  bool get isLocal => sourceType == AudioSourceType.local;
 
   String get formattedDuration {
     if (durationSeconds <= 0) return '--:--';
@@ -391,6 +396,7 @@ class PlaylistTrackItem {
       language: language,
       isLiked: isLiked ?? this.isLiked,
       isAiSynthesized: isAiSynthesized,
+      sourceType: sourceType,
     );
   }
 
@@ -406,6 +412,7 @@ class PlaylistTrackItem {
       artworkUrl: artworkUrl,
       durationSeconds: durationSeconds,
       language: MusicLanguage.fromCode(language),
+      sourceType: sourceType,
     );
   }
 
@@ -427,6 +434,7 @@ class PlaylistTrackItem {
       language: map['language'] as String? ?? 'en',
       isLiked: map['isLiked'] as bool? ?? false,
       isAiSynthesized: map['isAiSynthesized'] as bool? ?? false,
+      sourceType: AudioSourceType.fromCode(map['sourceType'] as String?),
     );
   }
 }

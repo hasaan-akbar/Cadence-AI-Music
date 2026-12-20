@@ -305,6 +305,10 @@ void main() {
         await tester.tap(find.byTooltip('Save to Liked Songs'));
         await tester.pumpAndSettle();
         expect(service.toggledLikes, contains('trk_lofi'));
+        ScaffoldMessenger.of(
+          tester.element(find.byType(DiscoveryRadarScreen)),
+        ).hideCurrentSnackBar();
+        await tester.pumpAndSettle();
 
         // Mode switcher updates radar mode via backend endpoint.
         await tester.tap(find.text('Acoustic Map'));
@@ -318,6 +322,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Synthwave • 1 track linked'), findsOneWidget);
 
+        await tester.ensureVisible(find.text('Explore Cluster'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Explore Cluster'));
         await tester.pumpAndSettle();
         expect(service.fetchedClusters.last, 'Synthwave');

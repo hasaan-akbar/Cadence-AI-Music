@@ -376,7 +376,9 @@ void main() {
             'fileName': 'new_avatar.png',
             'mimeType': 'image/png',
             'purpose': 'profile_avatar',
-            'dataBase64': base64Encode(<int>[137, 80, 78, 71]),
+            'dataBase64': base64Encode(<int>[
+              137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82,
+            ]),
           }),
         ),
       );

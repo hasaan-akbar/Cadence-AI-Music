@@ -6,6 +6,18 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 Future<void> main() async {
   final env = EnvironmentConfig.load();
   final config = AppConfig.fromEnvironment(env);
+  config.validateForStartup();
+  final jamendoEnv = JamendoEnvironment.fromEnvironment(env);
+  if (jamendoEnv.isConfigured) {
+    jamendoEnv.validate();
+  } else if (config.isProduction) {
+    jamendoEnv.validate();
+  } else {
+    stderr.writeln(
+      'Warning: JAMENDO_CLIENT_ID is not set. Online Jamendo music endpoints '
+      'will return 503 until configured in .env.',
+    );
+  }
 
   final mongoConnection = MongoConnection.fromConfig(config);
   try {
@@ -13,7 +25,7 @@ Future<void> main() async {
     print('Connected to MongoDB database "${config.mongodbDatabase}".');
   } catch (e) {
     stderr.writeln(
-      'Warning: MongoDB connection unavailable at startup ($e). '
+      'Warning: MongoDB connection unavailable at startup (${e.runtimeType}). '
       'Health endpoint will report degraded status until connected.',
     );
   }
@@ -31,6 +43,7 @@ Future<void> main() async {
   final authSessionService = AuthSessionService(
     tokenService: jwtTokenService,
     sessionRepository: sessionRepository,
+    verifyActiveSession: true,
   );
   final authLoginService = AuthLoginService(
     authRepository: authRepository,
@@ -77,7 +90,10 @@ Future<void> main() async {
   final mediaService = MediaService(mediaRepository, config: gridFsConfig);
   final mediaRoutes = MediaRoutes(
     sessionService: authSessionService,
-    controller: MediaController(service: mediaService),
+    controller: MediaController(
+      service: mediaService,
+      sessionService: authSessionService,
+    ),
   );
 
   final subscriptionsRepository = MongoSubscriptionsRepository(mongoConnection);
@@ -305,6 +321,10 @@ Future<void> main() async {
     controller: NotificationsController(notificationsService),
   );
 
+  final jamendoService = JamendoService(environment: jamendoEnv);
+  final musicController = MusicController(jamendoService: jamendoService);
+  final musicRoutes = MusicRoutes(controller: musicController);
+
   final routeRegistry = RouteRegistry(
     healthRoutes: HealthRoutes(healthController),
     authRouter: authRoutes.router,
@@ -327,25 +347,52 @@ Future<void> main() async {
     subscriptionsRouter: subscriptionsRoutes.router,
     sponsoredAudioRouter: sponsoredAudioRoutes.router,
     socialSyncRouter: socialSyncRoutes.router,
+    musicRouter: musicRoutes.router,
   );
-  final apiRouter = ApiRouter(config: config, routeRegistry: routeRegistry);
+  final apiRouter = ApiRouter(
+    config: config,
+    routeRegistry: routeRegistry,
+    logSink: stdout.writeln,
+  );
 
   final server = await shelf_io.serve(
     apiRouter.buildHandler(),
     config.host,
     config.port,
   );
+  server.autoCompress = true;
 
   print(
     'Cadence AI backend listening on http://${server.address.host}:${server.port} '
-    '(env: ${config.environment})',
+    '(env: ${config.environment}, httpsEnforced: ${config.security.enforceHttps})',
   );
 
+  var shuttingDown = false;
   Future<void> shutdown(ProcessSignal signal) async {
+    if (shuttingDown) return;
+    shuttingDown = true;
     print('Received $signal, shutting down gracefully...');
-    await server.close(force: false);
-    await mongoConnection.close();
-    exit(0);
+    var code = 0;
+    try {
+      // Stop accepting connections and drain in-flight requests; force-close
+      // after 10s so the platform's SIGKILL grace period is never exceeded.
+      await server
+          .close(force: false)
+          .timeout(
+            const Duration(seconds: 10),
+            onTimeout: () => server.close(force: true),
+          );
+    } catch (e) {
+      code = 1;
+      stderr.writeln('Error while closing HTTP server: ${e.runtimeType}');
+    }
+    try {
+      await mongoConnection.close().timeout(const Duration(seconds: 5));
+    } catch (e) {
+      code = 1;
+      stderr.writeln('Error while closing MongoDB: ${e.runtimeType}');
+    }
+    exit(code);
   }
 
   ProcessSignal.sigint.watch().listen(shutdown);

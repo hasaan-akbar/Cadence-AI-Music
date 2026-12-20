@@ -101,7 +101,9 @@ class SplashProvider extends ChangeNotifier {
 
   String _resolveRoute() {
     if (!authProvider.isAuthenticated) {
-      return RouteNames.welcome;
+      return authProvider.isReturningLoggedOutUser
+          ? RouteNames.signIn
+          : RouteNames.welcome;
     }
     return authProvider.requiresOnboarding
         ? RouteNames.onboarding

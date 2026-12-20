@@ -10,6 +10,7 @@ import '../../authentication/providers/auth_provider.dart';
 import '../../music_player/models/track_model.dart';
 import '../../music_player/providers/player_provider.dart';
 import '../../music_player/providers/queue_provider.dart';
+import '../../online_music/widgets/online_music_discovery_section.dart';
 import '../models/home_feed_model.dart';
 import '../providers/home_provider.dart';
 import '../widgets/featured_music_section.dart';
@@ -300,6 +301,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       if (feed.insight != null &&
                           feed.insight!.message.isNotEmpty)
                         _ListeningInsightCard(insight: feed.insight!),
+                      const SizedBox(height: AppDimensions.lg + 4),
+                      const OnlineMusicDiscoverySection(),
                     ],
                   ],
                 ),

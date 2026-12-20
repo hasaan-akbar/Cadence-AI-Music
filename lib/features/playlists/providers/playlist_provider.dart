@@ -1,17 +1,31 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/network/network_exceptions.dart';
+import '../../local_music/providers/local_music_provider.dart';
 import '../models/playlist_model.dart';
 import '../repositories/playlist_repository.dart';
 
 /// Manages Playlists Hub state: user & curated playlists, featured highlight,
-/// filtering, sorting, search, grid/list layout, and owner deletion.
+/// filtering, sorting, search, grid/list layout, owner deletion, and on-device
+/// local track associations (local songs are never uploaded to MongoDB Atlas).
 class PlaylistProvider extends ChangeNotifier {
-  PlaylistProvider({PlaylistRepository? repository, this.readAccessToken})
-    : _repository = repository ?? PlaylistRepository();
+  PlaylistProvider({
+    PlaylistRepository? repository,
+    this.readAccessToken,
+    LocalMusicProvider? localMusicProvider,
+  }) : _repository = repository ?? PlaylistRepository() {
+    _localMusicProvider = localMusicProvider;
+  }
 
   final PlaylistRepository _repository;
   final Future<String?> Function()? readAccessToken;
+  LocalMusicProvider? _localMusicProvider;
+
+  /// Attaches the app-level [LocalMusicProvider] so local songs can be added
+  /// to and played inside playlists strictly on-device.
+  void attachLocalMusicProvider(LocalMusicProvider provider) {
+    _localMusicProvider = provider;
+  }
 
   List<PlaylistModel> _playlists = const <PlaylistModel>[];
   PlaylistModel? _featuredPlaylist;
@@ -384,6 +398,20 @@ class PlaylistProvider extends ChangeNotifier {
     _isDetailsNotFound = false;
     notifyListeners();
 
+    final localMusic = _localMusicProvider;
+    if (localMusic != null && localMusic.isLocalPlaylistId(normalizedId)) {
+      final localDetails = localMusic.buildLocalPlaylistDetails(normalizedId);
+      if (localDetails != null) {
+        _applyDetailsPayload(localDetails);
+      } else {
+        _isDetailsNotFound = true;
+        _detailsErrorMessage = 'Local playlist not found.';
+      }
+      _isLoadingDetails = false;
+      notifyListeners();
+      return;
+    }
+
     try {
       final accessToken = await _readTokenSafely();
       final payload = await _repository.fetchPlaylistDetails(
@@ -391,7 +419,7 @@ class PlaylistProvider extends ChangeNotifier {
         accessToken: accessToken,
       );
       if (token != _detailsRequestToken) return;
-      _applyDetailsPayload(payload);
+      _applyDetailsPayload(_mergeLocalTracksIntoDetails(payload));
     } on UnauthorizedNetworkException catch (e) {
       if (token != _detailsRequestToken) return;
       _isDetailsSessionExpired = true;
@@ -575,10 +603,68 @@ class PlaylistProvider extends ChangeNotifier {
     }
   }
 
+  /// Attaches a device-local track to [playlistId] strictly in on-device
+  /// persistence (never uploaded to MongoDB Atlas).
+  Future<bool> addLocalTrackToPlaylist({
+    required String playlistId,
+    required String localTrackId,
+  }) async {
+    final localMusic = _localMusicProvider;
+    if (localMusic == null) {
+      _errorMessage = 'Local music storage is unavailable.';
+      notifyListeners();
+      return false;
+    }
+    final ok = await localMusic.addLocalTrackToPlaylist(
+      playlistId: playlistId.trim(),
+      localTrackId: localTrackId.trim(),
+    );
+    if (ok && _loadedPlaylistId == playlistId.trim()) {
+      if (localMusic.isLocalPlaylistId(playlistId.trim())) {
+        final localDetails = localMusic.buildLocalPlaylistDetails(
+          playlistId.trim(),
+        );
+        if (localDetails != null) {
+          _applyDetailsPayload(localDetails);
+        }
+      } else if (_selectedDetails != null) {
+        _applyDetailsPayload(_mergeLocalTracksIntoDetails(_selectedDetails!));
+      }
+      notifyListeners();
+    }
+    return ok;
+  }
+
   /// Removes a track from the active playlist.
   Future<bool> removeTrackFromSelectedPlaylist(String trackId) async {
     final current = _selectedDetails?.playlist;
     if (current == null || _pendingTrackIds.contains(trackId)) return false;
+
+    final localMusic = _localMusicProvider;
+    final matchingTrack = _selectedDetails?.tracks
+        .where((t) => t.id == trackId)
+        .firstOrNull;
+    if (matchingTrack?.isLocal == true && localMusic != null) {
+      final removed = await localMusic.removeLocalTrackFromPlaylist(
+        playlistId: current.id,
+        localTrackId: trackId,
+      );
+      if (removed && _selectedDetails != null) {
+        final remaining = _selectedDetails!.tracks
+            .where((t) => t.id != trackId)
+            .toList(growable: false);
+        final updatedDuration = remaining.fold<int>(
+          0,
+          (sum, t) => sum + t.durationSeconds,
+        );
+        _selectedDetails = _selectedDetails!.copyWith(
+          tracks: remaining,
+          totalDurationSeconds: updatedDuration,
+        );
+        notifyListeners();
+      }
+      return removed;
+    }
 
     final accessToken = await _readTokenSafely();
     if (accessToken == null || accessToken.isEmpty) {
@@ -722,6 +808,31 @@ class PlaylistProvider extends ChangeNotifier {
   /// Loads a single playlist by ID (backward-compatible entry point).
   Future<void> loadPlaylist(String playlistId) {
     return loadPlaylistDetails(playlistId);
+  }
+
+  PlaylistDetailsPayload _mergeLocalTracksIntoDetails(
+    PlaylistDetailsPayload payload,
+  ) {
+    final localMusic = _localMusicProvider;
+    if (localMusic == null) return payload;
+    final localItems = localMusic.localPlaylistTrackItems(payload.playlist.id);
+    if (localItems.isEmpty) return payload;
+
+    final existingIds = payload.tracks.map((t) => t.id).toSet();
+    final appended = localItems
+        .where((item) => !existingIds.contains(item.id))
+        .toList(growable: false);
+    if (appended.isEmpty) return payload;
+
+    final mergedTracks = <PlaylistTrackItem>[...payload.tracks, ...appended];
+    final extraSeconds = appended.fold<int>(
+      0,
+      (sum, item) => sum + item.durationSeconds,
+    );
+    return payload.copyWith(
+      tracks: mergedTracks,
+      totalDurationSeconds: payload.totalDurationSeconds + extraSeconds,
+    );
   }
 
   void _applyDetailsPayload(PlaylistDetailsPayload payload) {

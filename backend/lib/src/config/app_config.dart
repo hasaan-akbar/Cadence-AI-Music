@@ -1,3 +1,4 @@
+import '../security/url_safety.dart';
 import 'environment_config.dart';
 import 'security_config.dart';
 
@@ -134,13 +135,19 @@ class AppConfig {
   });
 
   factory AppConfig.fromEnvironment(EnvironmentConfig env) {
+    // Cloud platforms (Render, Railway, Cloud Run, Fly.io) inject `PORT`.
+    // Fall back to `APP_PORT` for local `.env` compatibility, then 8080.
+    final resolvedPort = env.getInt(
+      'PORT',
+      defaultValue: env.getInt('APP_PORT', defaultValue: 8080),
+    );
     return AppConfig(
       environment: env.appEnv,
       host: env.getString('APP_HOST', defaultValue: '0.0.0.0'),
-      port: env.getInt('APP_PORT', defaultValue: 8080),
+      port: resolvedPort,
       mongodbUri: env.getString(
         'MONGODB_URI',
-        defaultValue: 'mongodb://127.0.0.1:27017',
+        defaultValue: env.isProduction ? '' : 'mongodb://127.0.0.1:27017',
       ),
       mongodbDatabase: env.getString(
         'MONGODB_DATABASE',
@@ -165,6 +172,65 @@ class AppConfig {
   final SecurityConfig security;
   final EmailConfig email;
   final AiProviderConfig ai;
+
+  bool get isProduction => environment.trim().toLowerCase() == 'production';
+
+  /// Validates required configuration before binding the HTTP server.
+  ///
+  /// In production (`APP_ENV=production`), enforces:
+  /// - non-empty, non-loopback `MONGODB_URI` (e.g., MongoDB Atlas `mongodb+srv://`),
+  /// - strong `JWT_SECRET` (>= 32 characters),
+  /// - valid listening port (`1..65535`).
+  ///
+  /// Never includes secret values in error messages.
+  void validateForStartup() {
+    if (port < 1 || port > 65535) {
+      throw StateError('Invalid server port configured: $port.');
+    }
+    if (!isProduction) return;
+
+    if (mongodbUri.trim().isEmpty) {
+      throw StateError(
+        'MONGODB_URI must be set when APP_ENV=production.',
+      );
+    }
+    final parsedMongo = Uri.tryParse(mongodbUri.trim());
+    final mongoHost = (parsedMongo?.host ?? '').toLowerCase();
+    if (mongoHost == 'localhost' ||
+        mongoHost == '127.0.0.1' ||
+        mongoHost == '::1' ||
+        mongoHost == '0.0.0.0') {
+      throw StateError(
+        'MONGODB_URI cannot target localhost/loopback in production.',
+      );
+    }
+
+    if (!security.hasStrongJwtSecret) {
+      throw StateError(
+        'JWT_SECRET must be set and at least '
+        '${SecurityConfig.minProductionJwtSecretLength} characters long '
+        'when APP_ENV=production.',
+      );
+    }
+
+    // SSRF hardening: outbound AI endpoints are operator-configured but must
+    // still be HTTPS, credential-free, and never target cloud metadata hosts.
+    // Private-network hosts stay allowed for an internal Python AI agent.
+    for (final entry in <String, String>{
+      'AI_AGENT_BASE_URL': ai.pythonAgentBaseUrl,
+      'AI_API_BASE_URL': ai.apiBaseUrl,
+    }.entries) {
+      final value = entry.value.trim();
+      if (value.isEmpty) continue;
+      final problem = UrlSafety.validateOutboundUrl(
+        value,
+        allowPrivateNetwork: true,
+      );
+      if (problem != null) {
+        throw StateError('${entry.key} is not safe for production: $problem');
+      }
+    }
+  }
 
   /// Builds the full MongoDB connection URI including the database name when
   /// [mongodbUri] does not already specify a path database.

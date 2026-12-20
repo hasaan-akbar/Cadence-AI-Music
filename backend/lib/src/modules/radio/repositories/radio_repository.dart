@@ -2,6 +2,7 @@ import 'package:mongo_dart/mongo_dart.dart';
 
 import '../../../database/database_collections.dart';
 import '../../../database/mongo_connection.dart';
+import '../../../security/input_guard.dart';
 import '../../home/models/home_feed_model.dart';
 import '../models/radio_station_record.dart';
 
@@ -156,7 +157,7 @@ class MongoRadioRepository implements RadioRepository {
       final clauses = <Map<String, Object?>>[];
       for (final keyword in cleanKeywords.take(6)) {
         final pattern = <String, Object?>{
-          r'$regex': RegExp.escape(keyword),
+          r'$regex': InputGuard.escapeRegexLiteral(keyword, maxLength: 60),
           r'$options': 'i',
         };
         clauses.add(<String, Object?>{'title': pattern});

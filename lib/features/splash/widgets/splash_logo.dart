@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/widgets/cadence_logo_widget.dart';
 
 /// Branded hero identity composition shown on the Cadence AI splash screen:
 /// tactile monogram sound-ring emblem with orbiting acoustic dot, editorial
@@ -45,9 +46,6 @@ class _SplashLogoState extends State<SplashLogo> with TickerProviderStateMixin {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final bezelSurface = isDark ? const Color(0xFF1B1B24) : AppColors.cardLight;
-    final innerSurface = isDark
-        ? const Color(0xFF1F1F28)
-        : AppColors.surfaceLight;
     final pillSurface = isDark ? const Color(0xFF1B1B24) : AppColors.cardLight;
     final outlineColor = isDark
         ? const Color(0xFF958EA0)
@@ -62,102 +60,121 @@ class _SplashLogoState extends State<SplashLogo> with TickerProviderStateMixin {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              // Soft violet glow backing
-              Container(
-                width: 112,
-                height: 112,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFA078FF)
-                          .withValues(alpha: isDark ? 0.22 : 0.16),
-                      blurRadius: 36,
-                      spreadRadius: 4,
-                    ),
-                  ],
-                ),
-              ),
-              // Outer dynamic resonance bezel
-              Container(
-                width: 112,
-                height: 112,
-                padding: const EdgeInsets.all(AppDimensions.sm),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: bezelSurface,
-                  border: Border.all(
-                    color: (isDark ? AppColors.border : AppColors.borderLight)
-                        .withValues(alpha: 0.7),
-                  ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x66000000),
-                      blurRadius: 24,
-                      offset: Offset(0, 10),
-                    ),
-                  ],
-                ),
-                child: ClipOval(
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      ColoredBox(
-                        color: innerSurface,
-                        child: const SizedBox.expand(),
-                      ),
-                      // Subtle violet-to-blue diagonal sheen
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.bottomLeft,
-                            end: Alignment.topRight,
-                            colors: [
-                              const Color(0xFFA078FF).withValues(alpha: 0.20),
-                              Colors.transparent,
-                              const Color(0xFF0566D9).withValues(alpha: 0.20),
-                            ],
+              // Static bezel and blurred glow isolated from the orbiting dot layer
+              RepaintBoundary(
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // Soft violet glow backing
+                    Container(
+                      width: 112,
+                      height: 112,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFFA078FF)
+                                .withValues(alpha: isDark ? 0.22 : 0.16),
+                            blurRadius: 36,
+                            spreadRadius: 4,
                           ),
+                        ],
+                      ),
+                    ),
+                    // Outer dynamic resonance bezel
+                    Container(
+                      width: 112,
+                      height: 112,
+                      padding: const EdgeInsets.all(AppDimensions.sm),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: bezelSurface,
+                        border: Border.all(
+                          color: (isDark
+                                  ? AppColors.border
+                                  : AppColors.borderLight)
+                              .withValues(alpha: 0.7),
                         ),
-                        child: const SizedBox.expand(),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x66000000),
+                            blurRadius: 24,
+                            offset: Offset(0, 10),
+                          ),
+                        ],
                       ),
-                      const CustomPaint(
-                        size: Size.square(56),
-                        painter: _HarmonicMonogramPainter(),
+                      child: ClipOval(
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            const ColoredBox(
+                              color: Color(0xFF0D0D16),
+                              child: SizedBox.expand(),
+                            ),
+                            const CadenceLogoWidget(
+                              width: 96,
+                              height: 96,
+                              fit: BoxFit.contain,
+                              circular: true,
+                              padding: EdgeInsets.all(2),
+                            ),
+                            // Subtle violet-to-blue diagonal sheen
+                            IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.bottomLeft,
+                                    end: Alignment.topRight,
+                                    colors: [
+                                      const Color(0xFFA078FF)
+                                          .withValues(alpha: 0.10),
+                                      Colors.transparent,
+                                      const Color(0xFF0566D9)
+                                          .withValues(alpha: 0.12),
+                                    ],
+                                  ),
+                                ),
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
               // Orbiting glowing acoustic dot
-              AnimatedBuilder(
-                animation: _orbitController,
-                builder: (context, child) {
-                  final angle =
-                      (_orbitController.value * 2 * math.pi) -
-                      (3 * math.pi / 4);
-                  const orbitRadius = 57.0;
-                  return Transform.translate(
-                    offset: Offset(
-                      math.cos(angle) * orbitRadius,
-                      math.sin(angle) * orbitRadius,
-                    ),
-                    child: child,
-                  );
-                },
-                child: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Color(0xFFD8E2FF),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Color(0xFFADC6FF),
-                        blurRadius: 8,
-                        spreadRadius: 1,
+              RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: _orbitController,
+                  builder: (context, child) {
+                    final angle =
+                        (_orbitController.value * 2 * math.pi) -
+                        (3 * math.pi / 4);
+                    const orbitRadius = 57.0;
+                    return Transform.translate(
+                      offset: Offset(
+                        math.cos(angle) * orbitRadius,
+                        math.sin(angle) * orbitRadius,
                       ),
-                    ],
+                      child: child,
+                    );
+                  },
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Color(0xFFD8E2FF),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(0xFFADC6FF),
+                          blurRadius: 8,
+                          spreadRadius: 1,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -201,20 +218,25 @@ class _SplashLogoState extends State<SplashLogo> with TickerProviderStateMixin {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              height: 24,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(
-                color: pillSurface,
-                borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
-              ),
-              child: AnimatedBuilder(
-                animation: _equalizerController,
-                builder: (context, _) {
-                  return _AcousticEqualizerBars(
-                    phase: _equalizerController.value,
-                  );
-                },
+            RepaintBoundary(
+              child: Container(
+                height: 24,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: pillSurface,
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
+                ),
+                child: AnimatedBuilder(
+                  animation: _equalizerController,
+                  builder: (context, _) {
+                    return _AcousticEqualizerBars(
+                      phase: _equalizerController.value,
+                    );
+                  },
+                ),
               ),
             ),
             const SizedBox(width: AppDimensions.sm),
@@ -271,73 +293,4 @@ class _AcousticEqualizerBars extends StatelessWidget {
       }),
     );
   }
-}
-
-/// Harmonic monogram 'C' painter matching the Stitch SVG emblem:
-/// violet gradient outer arc, dotted electric-blue inner arc, and center node.
-class _HarmonicMonogramPainter extends CustomPainter {
-  const _HarmonicMonogramPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scale = size.width / 64.0;
-    final center = Offset(28 * scale, 32 * scale);
-    final outerRect = Rect.fromCircle(center: center, radius: 21 * scale);
-    final innerRect = Rect.fromCircle(center: center, radius: 13 * scale);
-
-    final outerPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.0 * scale
-      ..strokeCap = StrokeCap.round
-      ..shader = const LinearGradient(
-        colors: [Color(0xFFA078FF), Color(0xFFD0BCFF)],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ).createShader(outerRect);
-
-    // Outer C arc open toward the right (-45° sweeping -270°).
-    canvas.drawArc(
-      outerRect,
-      -math.pi / 4,
-      -3 * math.pi / 2,
-      false,
-      outerPaint,
-    );
-
-    // Inner precision dotted C arc matching `stroke-dasharray="1 3"`.
-    final innerPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0 * scale
-      ..strokeCap = StrokeCap.round
-      ..shader = const LinearGradient(
-        colors: [Color(0xFFADC6FF), Color(0xFF0566D9)],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ).createShader(innerRect);
-
-    const startAngle = -math.pi / 4;
-    const totalSweep = -3 * math.pi / 2;
-    const dotCount = 15;
-    const dashSweep = -0.05;
-    final step = totalSweep / (dotCount - 1);
-    for (var i = 0; i < dotCount; i++) {
-      canvas.drawArc(
-        innerRect,
-        startAngle + (i * step),
-        dashSweep,
-        false,
-        innerPaint,
-      );
-    }
-
-    // Center quantum node
-    canvas.drawCircle(
-      center,
-      4.5 * scale,
-      Paint()..color = const Color(0xFFD0BCFF),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

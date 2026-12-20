@@ -10,12 +10,13 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+class MainActivity : AudioServiceActivity() {
     companion object {
         private const val CHANNEL_NAME = "com.cadence_ai/permissions"
         private const val PREFS_NAME = "cadence_ai_permissions_prefs"
@@ -25,6 +26,8 @@ class MainActivity : FlutterActivity() {
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingPermissionKey: String? = null
     private var pendingAndroidPermission: String? = null
+    private var localMusicHandler: LocalMusicChannelHandler? = null
+    private var secureStorageHandler: SecureStorageChannelHandler? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -34,6 +37,38 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             handlePermissionMethod(call, result)
         }
+
+        val musicHandler = LocalMusicChannelHandler(this)
+        localMusicHandler = musicHandler
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            LocalMusicChannelHandler.CHANNEL_NAME
+        ).setMethodCallHandler(musicHandler)
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            LocalMusicChannelHandler.SCAN_PROGRESS_CHANNEL_NAME
+        ).setStreamHandler(musicHandler.scanProgressStreamHandler)
+
+        val storageHandler = SecureStorageChannelHandler(this)
+        secureStorageHandler = storageHandler
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SecureStorageChannelHandler.CHANNEL_NAME
+        ).setMethodCallHandler(storageHandler)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (localMusicHandler?.onActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onDestroy() {
+        localMusicHandler?.dispose()
+        localMusicHandler = null
+        secureStorageHandler = null
+        super.onDestroy()
     }
 
     private fun handlePermissionMethod(call: MethodCall, result: MethodChannel.Result) {

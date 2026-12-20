@@ -20,6 +20,7 @@ abstract final class RouteNames {
   static const String library = '/library';
   static const String likedSongs = '/library/liked-songs';
   static const String savedAlbums = '/library/saved-albums';
+  static const String localMusic = '/library/local-music';
   static const String playlists = '/playlists';
   static const String playlistDetails = '/playlists/details';
   static const String createPlaylist = '/playlists/create';

@@ -1,10 +1,13 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/utils/logger.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/cadence_logo_widget.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/auth_header.dart';
 import '../widgets/auth_text_field.dart';
@@ -33,8 +36,19 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _submit() async {
+    if (kDebugMode) {
+      AppLogger.info('[LOGIN] Button pressed', tag: 'LoginFlow');
+    }
     FocusScope.of(context).unfocus();
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      if (kDebugMode) {
+        AppLogger.warning('[LOGIN] Form validation failed', tag: 'LoginFlow');
+      }
+      return;
+    }
+    if (kDebugMode) {
+      AppLogger.info('[LOGIN] Form validation passed', tag: 'LoginFlow');
+    }
     final auth = context.read<AuthProvider>();
     setState(() => _error = null);
 
@@ -44,6 +58,13 @@ class _SignInScreenState extends State<SignInScreen> {
       rememberMe: _rememberMe,
     );
     if (!mounted) return;
+
+    if (kDebugMode) {
+      AppLogger.info(
+        '[LOGIN] Sign-in completed (success=$success, errorCode=${auth.failure?.code ?? 'none'})',
+        tag: 'LoginFlow',
+      );
+    }
 
     if (success) {
       final destination = auth.requiresOnboarding
@@ -392,29 +413,57 @@ class _SignInWelcomeCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Color(0xFF4AE176),
-                      ),
+                    const CadenceLogoWidget(
+                      width: 64,
+                      height: 64,
+                      showFrame: true,
+                      showGlow: true,
+                      borderRadius: 16,
+                      padding: EdgeInsets.all(2),
                     ),
-                    const SizedBox(width: AppDimensions.sm),
-                    Text(
-                      'ACOUSTIC ENGINE ONLINE',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: const Color(0xFF4AE176),
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.0,
+                    const SizedBox(width: AppDimensions.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Color(0xFF4AE176),
+                                ),
+                              ),
+                              const SizedBox(width: AppDimensions.sm),
+                              Flexible(
+                                child: Text(
+                                  'ACOUSTIC ENGINE ONLINE',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: const Color(0xFF4AE176),
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.0,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppDimensions.xs + 2),
+                          Text(
+                            'Welcome back',
+                            style: theme.textTheme.headlineMedium,
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: AppDimensions.xs + 2),
-                Text('Welcome back', style: theme.textTheme.headlineMedium),
-                const SizedBox(height: AppDimensions.xs),
+                const SizedBox(height: AppDimensions.sm),
                 Text(
                   'Sign in to resume your neural listening sessions and saved '
                   'syntheses.',

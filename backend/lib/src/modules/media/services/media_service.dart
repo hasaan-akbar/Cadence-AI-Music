@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../../../database/gridfs/gridfs_config.dart';
+import '../../../security/input_guard.dart';
 import '../../../shared/exceptions/api_exception.dart';
 import '../models/media_record_model.dart';
 import '../models/media_upload_dto.dart';
@@ -35,10 +36,7 @@ class MediaService {
   }
 
   Future<MediaStreamPayload> getMediaStream(String mediaId) async {
-    final normalized = mediaId.trim();
-    if (normalized.isEmpty) {
-      throw const BadRequestException('mediaId is required.');
-    }
+    final normalized = InputGuard.requireIdentifier(mediaId, name: 'mediaId');
     final payload = await _repository.readMediaStream(normalized);
     if (payload == null) {
       throw const NotFoundException('Media file not found.');

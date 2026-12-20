@@ -11,6 +11,8 @@ class _InMemoryAuthStore implements AuthRepositoryContract, SessionRepository {
       <String, AuthCredentialsRecord>{};
   final Map<String, AuthSessionRecord> sessions = <String, AuthSessionRecord>{};
   final Map<String, String> refreshHashesBySession = <String, String>{};
+  final Map<String, RefreshTokenRecord> refreshRecordsByHash =
+      <String, RefreshTokenRecord>{};
 
   void addUser(AuthCredentialsRecord user) {
     usersByEmail[user.email.toLowerCase()] = user;
@@ -108,6 +110,13 @@ class _InMemoryAuthStore implements AuthRepositoryContract, SessionRepository {
       expiresAt: expiresAt,
     );
     refreshHashesBySession[sessionId] = refreshTokenHash;
+    refreshRecordsByHash[refreshTokenHash] = RefreshTokenRecord(
+      sessionId: sessionId,
+      userId: userId,
+      tokenHash: refreshTokenHash,
+      revoked: false,
+      expiresAt: expiresAt,
+    );
   }
 
   @override
@@ -122,6 +131,49 @@ class _InMemoryAuthStore implements AuthRepositoryContract, SessionRepository {
       );
     }
     refreshHashesBySession.remove(sessionId);
+    for (final entry in refreshRecordsByHash.entries.toList()) {
+      if (entry.value.sessionId == sessionId) {
+        refreshRecordsByHash[entry.key] = RefreshTokenRecord(
+          sessionId: entry.value.sessionId,
+          userId: entry.value.userId,
+          tokenHash: entry.value.tokenHash,
+          revoked: true,
+          expiresAt: entry.value.expiresAt,
+        );
+      }
+    }
+  }
+
+  @override
+  Future<RefreshTokenRecord?> findRefreshTokenByHash(String tokenHash) async =>
+      refreshRecordsByHash[tokenHash];
+
+  @override
+  Future<void> rotateRefreshToken({
+    required String sessionId,
+    required String userId,
+    required String previousTokenHash,
+    required String newTokenHash,
+    required DateTime expiresAt,
+  }) async {
+    final prev = refreshRecordsByHash[previousTokenHash];
+    if (prev != null) {
+      refreshRecordsByHash[previousTokenHash] = RefreshTokenRecord(
+        sessionId: prev.sessionId,
+        userId: prev.userId,
+        tokenHash: prev.tokenHash,
+        revoked: true,
+        expiresAt: prev.expiresAt,
+      );
+    }
+    refreshHashesBySession[sessionId] = newTokenHash;
+    refreshRecordsByHash[newTokenHash] = RefreshTokenRecord(
+      sessionId: sessionId,
+      userId: userId,
+      tokenHash: newTokenHash,
+      revoked: false,
+      expiresAt: expiresAt,
+    );
   }
 
   @override
@@ -377,5 +429,94 @@ void main() {
       );
       expect(missingPass.statusCode, 400);
     });
+
+    test(
+      'POST /api/v1/auth/refresh rotates refresh token and issues new access JWT, rejecting replayed or revoked tokens',
+      () async {
+        final loginRes = await handler(
+          Request(
+            'POST',
+            Uri.parse('http://localhost:8080/api/v1/auth/login'),
+            body: jsonEncode(<String, Object?>{
+              'email': 'listener@cadence.ai',
+              'password': 'StrongPass123!',
+              'rememberMe': true,
+            }),
+          ),
+        );
+        expect(loginRes.statusCode, 200);
+        final loginBody =
+            jsonDecode(await loginRes.readAsString()) as Map<String, dynamic>;
+        final initialRefresh =
+            (loginBody['data']['tokens'] as Map<String, dynamic>)['refreshToken']
+                as String;
+
+        // Refresh succeeds and rotates refreshToken.
+        final refreshRes = await handler(
+          Request(
+            'POST',
+            Uri.parse('http://localhost:8080/api/v1/auth/refresh'),
+            body: jsonEncode(<String, Object?>{
+              'refreshToken': initialRefresh,
+            }),
+          ),
+        );
+        expect(refreshRes.statusCode, 200);
+        final refreshBody =
+            jsonDecode(await refreshRes.readAsString()) as Map<String, dynamic>;
+        final newAccess =
+            (refreshBody['data']['tokens'] as Map<String, dynamic>)['accessToken']
+                as String;
+        final rotatedRefresh =
+            (refreshBody['data']['tokens'] as Map<String, dynamic>)['refreshToken']
+                as String;
+        expect(newAccess, isNotEmpty);
+        expect(rotatedRefresh, isNotEmpty);
+        expect(rotatedRefresh, isNot(initialRefresh));
+
+        // Replaying the previous refresh token fails with 401.
+        final replayRes = await handler(
+          Request(
+            'POST',
+            Uri.parse('http://localhost:8080/api/v1/auth/refresh'),
+            body: jsonEncode(<String, Object?>{
+              'refreshToken': initialRefresh,
+            }),
+          ),
+        );
+        expect(replayRes.statusCode, 401);
+
+        // New access token validates against /api/v1/auth/session.
+        final sessionRes = await handler(
+          Request(
+            'GET',
+            Uri.parse('http://localhost:8080/api/v1/auth/session'),
+            headers: <String, String>{'authorization': 'Bearer $newAccess'},
+          ),
+        );
+        expect(sessionRes.statusCode, 200);
+
+        // Logout revokes the session so the rotated refresh token also fails.
+        final logoutRes = await handler(
+          Request(
+            'POST',
+            Uri.parse('http://localhost:8080/api/v1/auth/logout'),
+            headers: <String, String>{'authorization': 'Bearer $newAccess'},
+          ),
+        );
+        expect(logoutRes.statusCode, 200);
+
+        final postLogoutRefresh = await handler(
+          Request(
+            'POST',
+            Uri.parse('http://localhost:8080/api/v1/auth/refresh'),
+            body: jsonEncode(<String, Object?>{
+              'refreshToken': rotatedRefresh,
+            }),
+          ),
+        );
+        expect(postLogoutRefresh.statusCode, 401);
+      },
+    );
   });
 }

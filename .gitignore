@@ -51,3 +51,9 @@ app.*.map.json
 .env
 .env.*
 !.env.example
+supabase.txt
+*.jks
+*.keystore
+*.pem
+*.key
+android/key.properties

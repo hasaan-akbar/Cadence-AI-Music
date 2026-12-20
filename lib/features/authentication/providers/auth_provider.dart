@@ -4,10 +4,14 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/errors/error_handler.dart';
 import '../../../core/errors/failure.dart';
+import '../../../core/utils/logger.dart';
 import '../models/user_model.dart';
 import '../repositories/auth_repository.dart';
+import '../services/secure_auth_storage_service.dart';
 
-/// Manages authentication state for the presentation layer.
+/// Manages authentication state, startup session restoration, background
+/// session revalidation, and app-wide sign-out cleanup for the presentation
+/// layer.
 class AuthProvider extends ChangeNotifier {
   AuthProvider({AuthRepository? repository})
     : _repository = repository ?? AuthRepository() {
@@ -16,6 +20,8 @@ class AuthProvider extends ChangeNotifier {
 
   final AuthRepository _repository;
   StreamSubscription<UserModel?>? _authSubscription;
+  final List<FutureOr<void> Function()> _signOutListeners =
+      <FutureOr<void> Function()>[];
 
   UserModel? _user;
   bool _isLoading = false;
@@ -33,18 +39,45 @@ class AuthProvider extends ChangeNotifier {
   /// True once the first auth state (signed in or out) has been received.
   bool get isInitialized => _isInitialized;
 
+  /// Device lifecycle state distinguishing fresh installs from explicitly
+  /// logged-out returning users.
+  AuthLifecycleState get lifecycleState => _repository.lifecycleState;
+
+  /// True when the user previously had an account on this device and
+  /// explicitly signed out (or their persisted session expired/was revoked).
+  bool get isReturningLoggedOutUser =>
+      !isAuthenticated && lifecycleState == AuthLifecycleState.loggedOut;
+
+  /// True when the session was restored from encrypted offline cache and
+  /// awaits online revalidation once the backend is reachable again.
+  bool get isSessionPendingRevalidation =>
+      _repository.isSessionPendingRevalidation;
+
   Future<String?> getAccessToken() => _repository.getAccessToken();
 
-  /// Marks onboarding complete on the in-memory authenticated user session.
+  /// Registers a cleanup callback executed automatically whenever [signOut]
+  /// runs (clearing user-scoped providers across the entire app).
+  void addSignOutListener(FutureOr<void> Function() listener) {
+    if (!_signOutListeners.contains(listener)) {
+      _signOutListeners.add(listener);
+    }
+  }
+
+  void removeSignOutListener(FutureOr<void> Function() listener) {
+    _signOutListeners.remove(listener);
+  }
+
+  /// Marks onboarding complete on the in-memory and persisted user session.
   void markOnboardingCompleted() {
     final current = _user;
     if (current == null || current.onboardingCompleted) return;
     _user = current.copyWith(onboardingCompleted: true);
+    unawaited(_repository.updateCachedUser(_user!));
     notifyListeners();
   }
 
-  /// Synchronizes updated display name and avatar URL onto the in-memory
-  /// authenticated session after a successful `PATCH /api/v1/users/me`.
+  /// Synchronizes updated display name and avatar URL onto the in-memory and
+  /// persisted session after a successful `PATCH /api/v1/users/me`.
   void syncProfileSummary({
     String? displayName,
     String? avatarUrl,
@@ -63,7 +96,30 @@ class AuthProvider extends ChangeNotifier {
       onboardingCompleted: current.onboardingCompleted,
       createdAt: current.createdAt,
     );
+    unawaited(_repository.updateCachedUser(_user!));
     notifyListeners();
+  }
+
+  /// Re-validates an offline-restored session when returning to foreground.
+  /// Returns `false` if the backend revoked/expired the session so the shell
+  /// can redirect to Login.
+  Future<bool> revalidateSessionIfNeeded() async {
+    if (!isAuthenticated || !_repository.isSessionPendingRevalidation) {
+      return isAuthenticated;
+    }
+    final stillValid = await _repository.revalidateSessionIfPending();
+    if (!stillValid) {
+      _user = null;
+      await _notifySignOutListeners();
+      notifyListeners();
+      return false;
+    }
+    final refreshedUser = _repository.currentUser;
+    if (refreshedUser != null) {
+      _user = refreshedUser;
+      notifyListeners();
+    }
+    return true;
   }
 
   void _listenToAuthState() {
@@ -91,6 +147,12 @@ class AuthProvider extends ChangeNotifier {
 
   /// Returns true on success; on failure [failure] holds a user-safe message.
   Future<bool> signIn(String email, String password, {bool rememberMe = true}) {
+    if (kDebugMode) {
+      AppLogger.info(
+        '[LOGIN] Authentication provider invoked (rememberMe=$rememberMe)',
+        tag: 'LoginFlow',
+      );
+    }
     return _guard(() async {
       _user = await _repository.signIn(
         email: email.trim(),
@@ -132,13 +194,28 @@ class AuthProvider extends ChangeNotifier {
         newPassword: newPassword,
       );
       _user = null;
+      await _notifySignOutListeners();
     });
   }
 
+  /// Invalidates the backend session, securely clears persisted credentials,
+  /// resets all registered user-scoped providers, and notifies listeners.
   Future<void> signOut() async {
     await _repository.signOut();
     _user = null;
+    _failure = null;
+    await _notifySignOutListeners();
     notifyListeners();
+  }
+
+  Future<void> _notifySignOutListeners() async {
+    for (final listener in List<FutureOr<void> Function()>.of(_signOutListeners)) {
+      try {
+        await listener();
+      } catch (_) {
+        // Cleanup of one feature provider must never block sign-out.
+      }
+    }
   }
 
   Future<bool> _guard(Future<void> Function() action) async {
@@ -163,6 +240,7 @@ class AuthProvider extends ChangeNotifier {
   @override
   void dispose() {
     _authSubscription?.cancel();
+    _signOutListeners.clear();
     super.dispose();
   }
 }

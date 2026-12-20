@@ -5,17 +5,20 @@ Middleware corsMiddleware({List<String> allowedOrigins = const <String>['*']}) {
   final allowAll = allowedOrigins.contains('*');
 
   Map<String, String> buildHeaders(String? requestOrigin) {
-    final allowOrigin = allowAll
-        ? '*'
-        : (requestOrigin != null && allowedOrigins.contains(requestOrigin)
-              ? requestOrigin
-              : allowedOrigins.first);
-    return <String, String>{
-      'access-control-allow-origin': allowOrigin,
+    final headers = <String, String>{
       'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       'access-control-allow-headers':
-          'Origin, Content-Type, Accept, Authorization',
+          'Origin, Content-Type, Accept, Authorization, X-Request-Id',
+      'access-control-expose-headers': 'X-Request-Id',
     };
+    if (allowAll) {
+      headers['access-control-allow-origin'] = '*';
+    } else if (requestOrigin != null &&
+        allowedOrigins.contains(requestOrigin)) {
+      headers['access-control-allow-origin'] = requestOrigin;
+      headers['vary'] = 'Origin';
+    }
+    return headers;
   }
 
   return (Handler innerHandler) {

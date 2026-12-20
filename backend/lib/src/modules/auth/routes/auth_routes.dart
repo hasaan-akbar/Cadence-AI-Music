@@ -36,6 +36,7 @@ class AuthRoutes {
       router.post('/forgot-password', authController!.forgotPassword);
       router.post('/reset-password', authController!.resetPassword);
       router.post('/login', authController!.login);
+      router.post('/refresh', authController!.refresh);
 
       final protectedLogoutHandler = const Pipeline()
           .addMiddleware(authGuard)

@@ -18,6 +18,7 @@ class _SplashAmbientBackgroundState extends State<SplashAmbientBackground>
     with TickerProviderStateMixin {
   late final AnimationController _rotationController;
   late final AnimationController _pulseController;
+  late final Animation<double> _pulseOpacity;
 
   @override
   void initState() {
@@ -30,6 +31,12 @@ class _SplashAmbientBackgroundState extends State<SplashAmbientBackground>
       vsync: this,
       duration: const Duration(milliseconds: 2800),
     )..repeat(reverse: true);
+    // Modulates the peak radial glow alpha (0.16 dark / 0.14 light) between
+    // 0.10..0.16 (dark) and 0.08..0.14 (light) on the GPU compositor without
+    // rebuilding the RadialGradient decoration every frame.
+    _pulseOpacity = Tween<double>(begin: 0.62, end: 1.0).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+    );
   }
 
   @override
@@ -44,60 +51,86 @@ class _SplashAmbientBackgroundState extends State<SplashAmbientBackground>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final violetBase = isDark ? const Color(0xFFA078FF) : AppColors.primary;
     final blueBase = isDark ? const Color(0xFF0566D9) : AppColors.secondary;
+    final peakVioletAlpha = isDark ? 0.16 : 0.14;
 
     return IgnorePointer(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final ringSize = math.min(
+          final maxWidth = constraints.maxWidth;
+          final maxHeight = constraints.maxHeight;
+          if (!maxWidth.isFinite ||
+              !maxHeight.isFinite ||
+              maxWidth <= 0 ||
+              maxHeight <= 0) {
+            return const SizedBox.shrink();
+          }
+
+          final availableMin = math.min(maxWidth, maxHeight);
+          final preferredRing = math.min(
             420.0,
-            math.max(280.0, constraints.maxWidth * 1.06),
+            math.max(280.0, maxWidth * 1.06),
           );
+          final ringSize = math.min(preferredRing, availableMin);
+          if (!ringSize.isFinite || ringSize < 1.0) {
+            return const SizedBox.shrink();
+          }
+
+          final outerGlowSize = math.min(360.0, availableMin);
+          final innerGlowSize = math.min(220.0, availableMin);
 
           return Center(
             child: Stack(
               alignment: Alignment.center,
               children: [
-                AnimatedBuilder(
-                  animation: _pulseController,
-                  builder: (context, _) {
-                    final opacity =
-                        (isDark ? 0.10 : 0.08) +
-                        (_pulseController.value * 0.06);
-                    return Container(
-                      width: 360,
-                      height: 360,
+                FadeTransition(
+                  opacity: _pulseOpacity,
+                  child: RepaintBoundary(
+                    child: SizedBox.square(
+                      dimension: outerGlowSize,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            colors: [
+                              violetBase.withValues(alpha: peakVioletAlpha),
+                              violetBase.withValues(
+                                alpha: peakVioletAlpha * 0.35,
+                              ),
+                              Colors.transparent,
+                            ],
+                            stops: const [0.0, 0.55, 1.0],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                RepaintBoundary(
+                  child: SizedBox.square(
+                    dimension: innerGlowSize,
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: RadialGradient(
                           colors: [
-                            violetBase.withValues(alpha: opacity),
-                            violetBase.withValues(alpha: opacity * 0.35),
+                            blueBase.withValues(alpha: isDark ? 0.16 : 0.10),
                             Colors.transparent,
                           ],
-                          stops: const [0.0, 0.55, 1.0],
                         ),
                       ),
-                    );
-                  },
-                ),
-                Container(
-                  width: 220,
-                  height: 220,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        blueBase.withValues(alpha: isDark ? 0.16 : 0.10),
-                        Colors.transparent,
-                      ],
                     ),
                   ),
                 ),
                 RotationTransition(
                   turns: _rotationController,
-                  child: CustomPaint(
-                    size: Size.square(ringSize),
-                    painter: _ConcentricRingsPainter(isDark: isDark),
+                  child: RepaintBoundary(
+                    child: SizedBox.square(
+                      dimension: ringSize,
+                      child: CustomPaint(
+                        size: Size.square(ringSize),
+                        painter: _ConcentricRingsPainter(isDark: isDark),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -116,8 +149,20 @@ class _ConcentricRingsPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (!size.width.isFinite ||
+        !size.height.isFinite ||
+        size.width <= 0 ||
+        size.height <= 0) {
+      return;
+    }
+
+    final minSide = math.min(size.width, size.height);
+    final scale = minSide / 400.0;
+    if (!scale.isFinite || scale <= 0) {
+      return;
+    }
+
     final center = Offset(size.width / 2, size.height / 2);
-    final scale = size.width / 400.0;
 
     // Outer dashed ring (r=185, dash 2 6)
     _drawCircle(
@@ -185,6 +230,13 @@ class _ConcentricRingsPainter extends CustomPainter {
     double? dashLength,
     double? gapLength,
   }) {
+    if (!radius.isFinite ||
+        radius <= 0 ||
+        !strokeWidth.isFinite ||
+        strokeWidth <= 0) {
+      return;
+    }
+
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
@@ -196,16 +248,39 @@ class _ConcentricRingsPainter extends CustomPainter {
       return;
     }
 
+    if (!dashLength.isFinite ||
+        !gapLength.isFinite ||
+        dashLength <= 0 ||
+        gapLength <= 0) {
+      canvas.drawCircle(center, radius, paint);
+      return;
+    }
+
     final circumference = 2 * math.pi * radius;
     final step = dashLength + gapLength;
-    final count = (circumference / step).floor();
-    final sweep = (dashLength / radius);
-    final stepAngle = (2 * math.pi) / count;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-
-    for (var i = 0; i < count; i++) {
-      canvas.drawArc(rect, i * stepAngle, sweep, false, paint);
+    if (!circumference.isFinite || !step.isFinite || step <= 0) {
+      return;
     }
+
+    final rawCount = circumference / step;
+    if (!rawCount.isFinite || rawCount < 1.0) {
+      canvas.drawCircle(center, radius, paint);
+      return;
+    }
+
+    final count = rawCount.floor().clamp(1, 360);
+    final sweep = (dashLength / radius).clamp(0.0, 2 * math.pi);
+    final stepAngle = (2 * math.pi) / count;
+    if (!sweep.isFinite || sweep <= 0 || !stepAngle.isFinite || stepAngle <= 0) {
+      return;
+    }
+
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final path = Path();
+    for (var i = 0; i < count; i++) {
+      path.addArc(rect, i * stepAngle, sweep);
+    }
+    canvas.drawPath(path, paint);
   }
 
   @override

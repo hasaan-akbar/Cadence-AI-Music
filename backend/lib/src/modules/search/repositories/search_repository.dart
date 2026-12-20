@@ -2,6 +2,7 @@ import 'package:mongo_dart/mongo_dart.dart';
 
 import '../../../database/database_collections.dart';
 import '../../../database/mongo_connection.dart';
+import '../../../security/input_guard.dart';
 import '../models/search_models.dart';
 
 /// Repository contract for catalog search across `tracks`, `artists`, `albums`,
@@ -59,7 +60,10 @@ class MongoSearchRepository implements SearchRepositoryContract {
   final MongoConnection _connection;
 
   static Map<String, Object?> _regexMatch(String query) {
-    return <String, Object?>{r'$regex': RegExp.escape(query), r'$options': 'i'};
+    return <String, Object?>{
+      r'$regex': InputGuard.escapeRegexLiteral(query, maxLength: 80),
+      r'$options': 'i',
+    };
   }
 
   static Map<String, Object?>? _timelineFilter(

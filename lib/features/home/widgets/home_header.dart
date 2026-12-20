@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/widgets/cadence_logo_widget.dart';
 import 'music_category_card.dart';
 
 /// Top brand bar, resonance greeting, status pill, and scrollable category
@@ -46,22 +47,12 @@ class HomeHeader extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: <Color>[Color(0xFFA078FF), Color(0xFF3C0091)],
-                  ),
-                ),
-                child: const Icon(
-                  Icons.graphic_eq,
-                  size: 18,
-                  color: Color(0xFFE9DDFF),
-                ),
+              const CadenceLogoWidget(
+                width: 38,
+                height: 38,
+                circular: true,
+                showFrame: true,
+                padding: EdgeInsets.all(1.5),
               ),
               const SizedBox(width: AppDimensions.sm + 2),
               Expanded(

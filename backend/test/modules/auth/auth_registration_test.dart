@@ -171,6 +171,19 @@ class _InMemoryRegistrationStore
   }
 
   @override
+  Future<RefreshTokenRecord?> findRefreshTokenByHash(String tokenHash) async =>
+      null;
+
+  @override
+  Future<void> rotateRefreshToken({
+    required String sessionId,
+    required String userId,
+    required String previousTokenHash,
+    required String newTokenHash,
+    required DateTime expiresAt,
+  }) async {}
+
+  @override
   Future<AuthSessionRecord?> findSessionById(String sessionId) async =>
       sessions[sessionId];
 

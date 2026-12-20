@@ -122,7 +122,9 @@ abstract final class AppLogger {
     String? requestId,
   }) {
     final safe = redactSensitive(message);
-    developer.log(safe, name: tag);
+    if (!kReleaseMode) {
+      developer.log(safe, name: tag);
+    }
     _record(DiagnosticLogLevel.info, tag, safe, requestId: requestId);
   }
 
@@ -133,7 +135,9 @@ abstract final class AppLogger {
     String? requestId,
   }) {
     final safe = redactSensitive(message);
-    developer.log('[WARN] $safe', name: tag);
+    if (!kReleaseMode) {
+      developer.log('[WARN] $safe', name: tag);
+    }
     _record(
       DiagnosticLogLevel.warning,
       tag,
@@ -158,7 +162,14 @@ abstract final class AppLogger {
     final combined = safeDetail != null
         ? '$safeMessage ($safeDetail)'
         : safeMessage;
-    developer.log(safeMessage, name: tag, error: error, stackTrace: stackTrace);
+    if (!kReleaseMode) {
+      developer.log(
+        safeMessage,
+        name: tag,
+        error: safeDetail,
+        stackTrace: stackTrace,
+      );
+    }
     _record(
       DiagnosticLogLevel.error,
       tag,

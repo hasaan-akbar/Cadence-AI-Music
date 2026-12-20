@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_dimensions.dart';
 import '../theme/app_text_styles.dart';
+import 'cadence_logo_widget.dart';
 
 /// Quick-start item rendered inside [AppEmptyState.suggestions] when backed by
 /// real application data or supported navigation shortcuts.
@@ -45,6 +46,7 @@ class AppEmptyState extends StatelessWidget {
     this.action,
     this.framed = false,
     this.compact = false,
+    this.showBrandLogo = false,
     this.statusLabel,
     this.statusDetail,
     this.primaryLabel,
@@ -74,6 +76,9 @@ class AppEmptyState extends StatelessWidget {
 
   /// Reduces vertical spacing and emblem size for tighter layout regions.
   final bool compact;
+
+  /// Displays a subtle compact Cadence AI brand logo mark above the empty-state emblem.
+  final bool showBrandLogo;
 
   /// Optional live status indicator bar (only pass real runtime data).
   final String? statusLabel;
@@ -125,13 +130,21 @@ class AppEmptyState extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     if (!_hasRichSections) {
-      return Center(
-        child: Padding(
-          padding: EdgeInsets.all(
-            compact ? AppDimensions.md : AppDimensions.lg,
-          ),
-          child: _buildHeroContent(context, isDark, isFramed: false),
+      final content = Padding(
+        padding: EdgeInsets.all(
+          compact ? AppDimensions.md : AppDimensions.lg,
         ),
+        child: _buildHeroContent(context, isDark, isFramed: false),
+      );
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxHeight.isFinite) {
+            return Center(
+              child: SingleChildScrollView(child: content),
+            );
+          }
+          return Center(child: content);
+        },
       );
     }
 
@@ -206,6 +219,16 @@ class AppEmptyState extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
+        if (showBrandLogo) ...<Widget>[
+          const CadenceLogoWidget(
+            width: 36,
+            height: 36,
+            circular: true,
+            showFrame: true,
+            padding: EdgeInsets.all(1.5),
+          ),
+          SizedBox(height: compact ? 8 : 12),
+        ],
         _AcousticEmptyEmblem(icon: icon, size: emblemSize, isDark: isDark),
         SizedBox(height: compact ? 12 : 16),
         Text(
@@ -404,8 +427,17 @@ class _ConcentricAcousticRingsPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (!size.width.isFinite ||
+        !size.height.isFinite ||
+        size.width <= 0 ||
+        size.height <= 0) {
+      return;
+    }
     final center = Offset(size.width / 2, size.height / 2);
     final maxRadius = math.min(size.width, size.height) / 2;
+    if (!maxRadius.isFinite || maxRadius <= 0) {
+      return;
+    }
 
     // Outer dashed ring
     _drawDashedCircle(
@@ -449,12 +481,17 @@ class _ConcentricAcousticRingsPainter extends CustomPainter {
     required Paint paint,
     required int dashCount,
   }) {
+    if (!radius.isFinite || radius <= 0 || dashCount <= 0) {
+      return;
+    }
     final rect = Rect.fromCircle(center: center, radius: radius);
     final step = (2 * math.pi) / dashCount;
     final sweep = step * 0.48;
+    final path = Path();
     for (var i = 0; i < dashCount; i++) {
-      canvas.drawArc(rect, i * step, sweep, false, paint);
+      path.addArc(rect, i * step, sweep);
     }
+    canvas.drawPath(path, paint);
   }
 
   @override

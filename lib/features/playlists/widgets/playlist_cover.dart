@@ -56,7 +56,11 @@ class PlaylistCover extends StatelessWidget {
     }
 
     if (trimmed != null && trimmed.isNotEmpty) {
-      final resolvedUrl = trimmed.startsWith('/')
+      final isBackendRelativePath =
+          trimmed.startsWith('/api/') ||
+          trimmed.startsWith('/ai/') ||
+          trimmed.startsWith('/health');
+      final resolvedUrl = isBackendRelativePath
           ? '${ApiConstants.baseUrl}$trimmed'
           : trimmed;
       return AppNetworkImage(

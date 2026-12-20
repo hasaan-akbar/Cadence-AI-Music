@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/cadence_logo_widget.dart';
 import '../../../shared/enums/playback_status.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../../library/providers/library_provider.dart';
@@ -50,7 +51,6 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
   static const Color _surfaceHigh = Color(0xFF292933);
   static const Color _surfaceVariant = Color(0xFF34343E);
   static const Color _primaryViolet = Color(0xFFD0BCFF);
-  static const Color _primaryContainer = Color(0xFFA078FF);
   static const Color _secondaryBlue = Color(0xFFADC6FF);
   static const Color _tertiaryGreen = Color(0xFF4AE176);
   static const Color _tertiaryFixed = Color(0xFF6BFF8F);
@@ -143,24 +143,17 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
           color: _textPrimary,
         ),
       ),
-      title: Row(
+      title: const Row(
         children: [
-          Container(
-            width: 26,
-            height: 26,
-            decoration: BoxDecoration(
-              color: _primaryContainer.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: _primaryViolet.withValues(alpha: 0.35)),
-            ),
-            child: const Icon(
-              Icons.graphic_eq_rounded,
-              size: 16,
-              color: _primaryViolet,
-            ),
+          CadenceLogoWidget(
+            width: 28,
+            height: 28,
+            showFrame: true,
+            borderRadius: 8,
+            padding: EdgeInsets.all(1),
           ),
-          const SizedBox(width: 8),
-          const Expanded(
+          SizedBox(width: 8),
+          Expanded(
             child: Text(
               'Now Playing',
               maxLines: 1,
@@ -231,6 +224,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
           title: 'Nothing Playing',
           subtitle: 'Choose a track from Home, Search, or your Playlists to begin listening.',
           icon: Icons.music_note_rounded,
+          showBrandLogo: true,
           action: FilledButton(
             onPressed: () => Navigator.of(context).maybePop(),
             style: FilledButton.styleFrom(
@@ -270,6 +264,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
           _buildContextAndStatusBar(
             sourceLabel: sourceLabel,
             status: playback.status,
+            isLocal: track.isLocal,
           ),
           if (playback.status == PlaybackStatus.error &&
               playback.errorMessage != null) ...[
@@ -387,6 +382,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
   Widget _buildContextAndStatusBar({
     required String sourceLabel,
     required PlaybackStatus status,
+    bool isLocal = false,
   }) {
     final isPlaying = status == PlaybackStatus.playing;
     final dotColor = switch (status) {
@@ -401,10 +397,12 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
         Expanded(
           child: Row(
             children: [
-              const Icon(
-                Icons.auto_awesome_rounded,
+              Icon(
+                isLocal
+                    ? Icons.smartphone_rounded
+                    : Icons.auto_awesome_rounded,
                 size: 15,
-                color: _primaryViolet,
+                color: isLocal ? _secondaryBlue : _primaryViolet,
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -424,6 +422,29 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
             ],
           ),
         ),
+        if (isLocal) ...[
+          const SizedBox(width: 6),
+          Container(
+            key: const Key('now_playing_local_source_badge'),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: _secondaryBlue.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: _secondaryBlue.withValues(alpha: 0.4),
+              ),
+            ),
+            child: const Text(
+              'LOCAL',
+              style: TextStyle(
+                color: _secondaryBlue,
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.8,
+              ),
+            ),
+          ),
+        ],
         const SizedBox(width: 8),
         Container(
           key: const Key('now_playing_status_pill'),
@@ -761,6 +782,18 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
     PlayerProvider playerProvider,
     TrackModel track,
   ) async {
+    if (track.isLocal) {
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Local songs are stored in your on-device Local Music Library.',
+          ),
+        ),
+      );
+      return;
+    }
     final auth = _readOptional<AuthProvider>(context);
     final signedIn =
         (auth?.isAuthenticated ?? false) ||
@@ -1250,11 +1283,17 @@ class _AddToPlaylistOrQueueSheetState
                                     setState(
                                       () => _addingPlaylistId = playlist.id,
                                     );
-                                    final ok = await playlistProvider
-                                        .addTrackToPlaylist(
-                                          playlistId: playlist.id,
-                                          trackId: widget.track.id,
-                                        );
+                                    final ok = widget.track.isLocal
+                                        ? await playlistProvider
+                                              .addLocalTrackToPlaylist(
+                                                playlistId: playlist.id,
+                                                localTrackId: widget.track.id,
+                                              )
+                                        : await playlistProvider
+                                              .addTrackToPlaylist(
+                                                playlistId: playlist.id,
+                                                trackId: widget.track.id,
+                                              );
                                     if (!context.mounted) return;
                                     setState(() => _addingPlaylistId = null);
                                     Navigator.of(context).pop();

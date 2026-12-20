@@ -8,7 +8,7 @@ import '../models/splash_state.dart';
 class SplashService {
   SplashService({
     ApiClient? apiClient,
-    this.healthCheckTimeout = const Duration(milliseconds: 1500),
+    this.healthCheckTimeout = const Duration(milliseconds: 4000),
   }) : _apiClient = apiClient ?? ApiClient();
 
   final ApiClient _apiClient;

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../../config/app_config.dart';
+import '../../../security/url_safety.dart';
 import '../../../shared/exceptions/api_exception.dart';
 import '../dto/send_assistant_message_dto.dart';
 import '../models/assistant_message_model.dart';
@@ -276,8 +277,20 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
     required Map<String, String> headers,
     required Map<String, Object?> body,
   }) async {
+    final urlProblem = UrlSafety.validateOutboundUrl(
+      uri.toString(),
+      allowHttp: true,
+      allowPrivateNetwork: true,
+    );
+    if (urlProblem != null) {
+      throw const ServiceUnavailableException(
+        'Configured AI provider endpoint is not permitted.',
+        'ai_provider_blocked',
+      );
+    }
     try {
       final req = await _httpClient.postUrl(uri).timeout(_timeout);
+      req.followRedirects = false;
       headers.forEach(req.headers.set);
       req.write(jsonEncode(body));
       final res = await req.close().timeout(_timeout);

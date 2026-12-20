@@ -5,6 +5,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/widgets/cadence_logo_widget.dart';
 import '../../../shared/enums/music_language.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../../settings/providers/settings_provider.dart';
@@ -398,7 +399,6 @@ class _OnboardingTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final badgeSurface = isDark ? const Color(0xFF292933) : AppColors.cardLight;
     final mutedColor = isDark
         ? const Color(0xFF958EA0)
         : AppColors.textSecondaryLight;
@@ -409,18 +409,12 @@ class _OnboardingTopBar extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: badgeSurface,
-                borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
-              ),
-              child: const Icon(
-                Icons.graphic_eq,
-                size: 20,
-                color: Color(0xFFD0BCFF),
-              ),
+            const CadenceLogoWidget(
+              width: 36,
+              height: 36,
+              showFrame: true,
+              borderRadius: AppDimensions.radiusSm,
+              padding: EdgeInsets.all(2),
             ),
             const SizedBox(width: AppDimensions.sm),
             Text(

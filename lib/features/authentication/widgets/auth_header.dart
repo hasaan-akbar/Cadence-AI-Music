@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/widgets/cadence_logo_widget.dart';
 
 /// Header block for authentication screens. Left-aligned card by default;
 /// [centered] shows an emblem icon above centered text.
@@ -12,12 +13,14 @@ class AuthHeader extends StatelessWidget {
     required this.subtitle,
     this.icon,
     this.centered = false,
+    this.showLogo = false,
   });
 
   final String title;
   final String subtitle;
   final IconData? icon;
   final bool centered;
+  final bool showLogo;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +57,17 @@ class AuthHeader extends StatelessWidget {
 
     return Column(
       children: [
-        if (icon != null) ...[
+        if (showLogo) ...[
+          const CadenceLogoWidget(
+            width: 72,
+            height: 72,
+            showFrame: true,
+            showGlow: true,
+            borderRadius: 18,
+            padding: EdgeInsets.all(2),
+          ),
+          const SizedBox(height: AppDimensions.md),
+        ] else if (icon != null) ...[
           Container(
             width: 80,
             height: 80,

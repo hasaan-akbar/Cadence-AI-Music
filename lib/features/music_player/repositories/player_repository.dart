@@ -1,3 +1,4 @@
+import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../shared/enums/playback_status.dart';
@@ -32,18 +33,32 @@ class PlayerRepository {
     double volume = 1.0,
     PlayerRepeatMode repeatMode = PlayerRepeatMode.off,
   }) async {
-    final headers = <String, String>{
-      if (accessToken != null && accessToken.isNotEmpty)
-        ...ApiClient.bearerHeaders(accessToken),
-      if (audioQuality != null && audioQuality.trim().isNotEmpty)
-        'X-Cadence-Audio-Quality': audioQuality.trim(),
-    };
+    // Only attach Cadence Bearer JWT and quality headers when streaming from
+    // our own backend. Never leak credentials to external CDNs such as Jamendo.
+    final shouldAttachBackendHeaders = _isCadenceBackendAudioUrl(track);
+    final headers = shouldAttachBackendHeaders
+        ? <String, String>{
+            if (accessToken != null && accessToken.isNotEmpty)
+              ...ApiClient.bearerHeaders(accessToken),
+            if (audioQuality != null && audioQuality.trim().isNotEmpty)
+              'X-Cadence-Audio-Quality': audioQuality.trim(),
+          }
+        : const <String, String>{};
     return _playbackService.loadAndPlay(
       track,
       headers: headers.isEmpty ? null : headers,
       volume: volume,
       repeatMode: repeatMode,
     );
+  }
+
+  static bool _isCadenceBackendAudioUrl(TrackModel track) {
+    if (track.isLocal || track.isJamendo) return false;
+    final raw = track.audioUrl.trim();
+    if (raw.isEmpty) return false;
+    if (raw.startsWith('/api/') || raw.startsWith('/ai/')) return true;
+    final base = ApiConstants.baseUrl.trim();
+    return base.isNotEmpty && raw.startsWith(base);
   }
 
   Future<void> resumePlayback() => _playbackService.resume();

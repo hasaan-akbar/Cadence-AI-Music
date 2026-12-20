@@ -5,6 +5,7 @@ import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/cadence_logo_widget.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/auth_header.dart';
 import '../widgets/auth_text_field.dart';
@@ -524,42 +525,74 @@ class _CreateAccountHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF292933) : AppColors.cardLight,
-            borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.auto_awesome,
-                size: 14,
-                color: Color(0xFFD0BCFF),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            const CadenceLogoWidget(
+              width: 64,
+              height: 64,
+              showFrame: true,
+              showGlow: true,
+              borderRadius: 16,
+              padding: EdgeInsets.all(2),
+            ),
+            const SizedBox(width: AppDimensions.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF292933)
+                          : AppColors.cardLight,
+                      borderRadius: BorderRadius.circular(
+                        AppDimensions.radiusFull,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.auto_awesome,
+                          size: 14,
+                          color: Color(0xFFD0BCFF),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'ACOUSTIC ENGINE V3.2',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: const Color(0xFFD0BCFF),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppDimensions.xs + 2),
+                  Text(
+                    'Create Account',
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 6),
-              Text(
-                'ACOUSTIC ENGINE V3.2',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: const Color(0xFFD0BCFF),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.0,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-        const SizedBox(height: AppDimensions.sm + 2),
-        Text(
-          'Create Account',
-          style: theme.textTheme.headlineMedium?.copyWith(
-            fontSize: 28,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: AppDimensions.xs),
+        const SizedBox(height: AppDimensions.sm),
         Text(
           'Join Cadence to unlock limitless generative soundscapes and '
           '24-bit neural audio.',

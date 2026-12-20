@@ -47,13 +47,8 @@ class JwtTokenService {
     const Duration(days: 30),
   );
 
-  /// Signs a new HMAC-SHA256 JWT access token for the authenticated session.
-  String issueAccessToken({
-    required String userId,
-    required String sessionId,
-    required String role,
-    Duration? expiresIn,
-  }) {
+  /// Throws [ApiException] (503) if JWT signing is not configured.
+  void ensureSigningConfigured() {
     if (!_securityConfig.hasJwtSecret) {
       throw const ApiException(
         statusCode: 503,
@@ -61,6 +56,16 @@ class JwtTokenService {
         message: 'Authentication token signing is not configured.',
       );
     }
+  }
+
+  /// Signs a new HMAC-SHA256 JWT access token for the authenticated session.
+  String issueAccessToken({
+    required String userId,
+    required String sessionId,
+    required String role,
+    Duration? expiresIn,
+  }) {
+    ensureSigningConfigured();
 
     final jwt = JWT(<String, Object?>{
       'sub': userId,

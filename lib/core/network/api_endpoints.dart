@@ -154,6 +154,12 @@ abstract final class ApiEndpoints {
   static String studioTaskCancel(String taskId) =>
       '/api/v1/studio/tasks/$taskId/cancel';
 
+  // Backend Online Music (Jamendo API v3.0 via Dart Backend)
+  static const String onlineMusicSearch = '/api/v1/music/online/search';
+  static const String onlineMusicTrending = '/api/v1/music/online/trending';
+  static String onlineMusicTrack(String id) => '/api/v1/music/online/track/$id';
+  static const String onlineMusicGenres = '/api/v1/music/online/genres';
+
   // AI Services
   static const String assistantChat = '/api/v1/assistant/messages';
   static const String generatePlaylist = '/api/v1/playlists/ai-proposals';

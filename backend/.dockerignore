@@ -1,0 +1,14 @@
+# Never copy local secrets or development artifacts into production images.
+.env
+.env.*
+!.env.example
+.dart_tool/
+build/
+.git/
+.gitignore
+.idea/
+test/
+scripts/
+*.iml
+README.md
+render.yaml

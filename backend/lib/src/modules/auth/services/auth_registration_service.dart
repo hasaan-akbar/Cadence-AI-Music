@@ -27,6 +27,9 @@ class AuthRegistrationService {
   static const Duration emailVerificationTtl = Duration(hours: 24);
 
   Future<AuthTokensModel> register(RegisterDto dto) async {
+    // Fail fast before writing to MongoDB if JWT signing is unconfigured.
+    jwtTokenService.ensureSigningConfigured();
+
     final existing = await authRepository.findCredentialsByEmail(dto.email);
     if (existing != null) {
       throw const ConflictException(

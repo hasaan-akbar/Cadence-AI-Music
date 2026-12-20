@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Release/profile: HTTPS only, system CA trust, no cleartext exceptions.
+     Local development over http (emulator 10.0.2.2 / adb reverse) is permitted
+     only in debug builds via android:usesCleartextTraffic in src/debug. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

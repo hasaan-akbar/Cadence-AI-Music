@@ -8,6 +8,7 @@ import '../../../core/theme/app_dimensions.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/app_error_widget.dart';
 import '../../../core/widgets/app_network_image.dart';
+import '../../../core/widgets/cadence_logo_widget.dart';
 import '../../audio_settings/models/audio_settings_model.dart';
 import '../../audio_settings/providers/audio_settings_provider.dart';
 import '../../authentication/providers/auth_provider.dart';
@@ -224,22 +225,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         titleSpacing: AppDimensions.md,
         title: Row(
           children: <Widget>[
-            Container(
-              width: 32,
-              height: 32,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: <Color>[Color(0xFFA078FF), Color(0xFF3C0091)],
-                ),
-              ),
-              child: const Icon(
-                Icons.graphic_eq,
-                size: 17,
-                color: Color(0xFFE9DDFF),
-              ),
+            const CadenceLogoWidget(
+              width: 34,
+              height: 34,
+              circular: true,
+              showFrame: true,
+              padding: EdgeInsets.all(1.5),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -491,7 +482,28 @@ class _ProfileLoadingView extends StatelessWidget {
             borderRadius: BorderRadius.circular(20),
           ),
           alignment: Alignment.center,
-          child: const CircularProgressIndicator(color: Color(0xFFA078FF)),
+          child: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              CadenceLogoWidget(
+                width: 48,
+                height: 48,
+                circular: true,
+                showFrame: true,
+                showGlow: true,
+                padding: EdgeInsets.all(2),
+              ),
+              SizedBox(height: 16),
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: Color(0xFFA078FF),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 16),
         Container(
@@ -587,22 +599,13 @@ class _GuestProfileGate extends StatelessWidget {
           ),
           child: Column(
             children: <Widget>[
-              Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: <Color>[Color(0xFFA078FF), Color(0xFF3C0091)],
-                  ),
-                ),
-                child: const Icon(
-                  Icons.person_outline_rounded,
-                  size: 34,
-                  color: Color(0xFFE9DDFF),
-                ),
+              const CadenceLogoWidget(
+                width: 72,
+                height: 72,
+                showFrame: true,
+                showGlow: true,
+                borderRadius: 18,
+                padding: EdgeInsets.all(2),
               ),
               const SizedBox(height: 16),
               Text(

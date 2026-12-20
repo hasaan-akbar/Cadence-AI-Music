@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
+
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/utils/logger.dart';
 import '../models/auth_session_result.dart';
 
 /// REST client for email/password authentication endpoints on the Dart backend.
@@ -45,6 +48,18 @@ class AuthApiService {
     required String password,
     bool rememberMe = true,
   }) async {
+    if (kDebugMode) {
+      final resolvedUri = _apiClient.buildUri(ApiEndpoints.authLogin);
+      AppLogger.info('[LOGIN] Auth service invoked', tag: 'LoginFlow');
+      AppLogger.info(
+        '[LOGIN] API base URL resolved: ${_apiClient.baseUrl}',
+        tag: 'LoginFlow',
+      );
+      AppLogger.info(
+        '[LOGIN] Sending authentication request -> POST $resolvedUri',
+        tag: 'LoginFlow',
+      );
+    }
     final response = await _apiClient.post(
       ApiEndpoints.authLogin,
       body: <String, dynamic>{
@@ -52,6 +67,22 @@ class AuthApiService {
         'password': password,
         'rememberMe': rememberMe,
       },
+    );
+    if (kDebugMode) {
+      AppLogger.info(
+        '[LOGIN] Response received (success=${response['success']})',
+        tag: 'LoginFlow',
+      );
+    }
+    return AuthSessionResult.fromResponse(response);
+  }
+
+  /// Exchanges a valid opaque refresh token via `POST /api/v1/auth/refresh`
+  /// for a rotated refresh token, fresh access JWT, and current user summary.
+  Future<AuthSessionResult> refreshSession(String refreshToken) async {
+    final response = await _apiClient.post(
+      ApiEndpoints.authRefresh,
+      body: <String, dynamic>{'refreshToken': refreshToken.trim()},
     );
     return AuthSessionResult.fromResponse(response);
   }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../features/ai_assistant/screens/ai_assistant_screen.dart';
+import '../../features/authentication/providers/auth_provider.dart';
 import '../../features/ai_playlist/screens/ai_playlist_generator_screen.dart';
 import '../../features/ai_playlist/screens/mood_acoustic_selection_screen.dart';
 import '../../features/ai_playlist/screens/playlist_generation_result_screen.dart';
@@ -27,6 +29,7 @@ import '../../features/downloads/screens/offline_vault_screen.dart';
 import '../../features/library/screens/library_screen.dart';
 import '../../features/library/screens/liked_songs_screen.dart';
 import '../../features/library/screens/saved_albums_screen.dart';
+import '../../features/local_music/screens/local_music_library_screen.dart';
 import '../../features/listening_insights/screens/listening_insights_screen.dart';
 import '../../features/lyrics/screens/lyrics_details_screen.dart';
 import '../../features/lyrics/screens/lyrics_editor_screen.dart';
@@ -78,7 +81,7 @@ abstract final class AppRouter {
       case RouteNames.forgotPassword:
         return _page(const ForgotPasswordScreen(), settings);
       case RouteNames.home:
-        return _page(const MainShell(), settings);
+        return _protectedPage(const MainShell(), settings);
       case RouteNames.fullPlayer:
         return _page(const FullPlayerScreen(), settings);
       case RouteNames.nowPlaying:
@@ -88,7 +91,7 @@ abstract final class AppRouter {
       case RouteNames.synchronizedLyrics:
         return _page(const SynchronizedLyricsScreen(), settings);
       case RouteNames.lyricsEditor:
-        return _page(const LyricsEditorScreen(), settings);
+        return _protectedPage(const LyricsEditorScreen(), settings);
       case RouteNames.lyricsDetails:
         return _page(const LyricsDetailsScreen(), settings);
       case RouteNames.search:
@@ -102,17 +105,19 @@ abstract final class AppRouter {
       case RouteNames.library:
         return _page(const LibraryScreen(), settings);
       case RouteNames.likedSongs:
-        return _page(const LikedSongsScreen(), settings);
+        return _protectedPage(const LikedSongsScreen(), settings);
       case RouteNames.savedAlbums:
-        return _page(const SavedAlbumsScreen(), settings);
+        return _protectedPage(const SavedAlbumsScreen(), settings);
+      case RouteNames.localMusic:
+        return _page(const LocalMusicLibraryScreen(), settings);
       case RouteNames.playlists:
         return _page(const PlaylistsScreen(), settings);
       case RouteNames.playlistDetails:
         return _page(const PlaylistDetailsScreen(), settings);
       case RouteNames.createPlaylist:
-        return _page(const CreatePlaylistScreen(), settings);
+        return _protectedPage(const CreatePlaylistScreen(), settings);
       case RouteNames.aiAssistant:
-        return _page(const AiAssistantScreen(), settings);
+        return _protectedPage(const AiAssistantScreen(), settings);
       case RouteNames.aiPlaylistGenerator:
         return _page(const AiPlaylistGeneratorScreen(), settings);
       case RouteNames.moodAcousticSelection:
@@ -130,9 +135,9 @@ abstract final class AppRouter {
       case RouteNames.aiStudio:
         return _page(const AiStudioScreen(), settings);
       case RouteNames.acousticPrompt:
-        return _page(const AcousticPromptScreen(), settings);
+        return _protectedPage(const AcousticPromptScreen(), settings);
       case RouteNames.stemIsolation:
-        return _page(const StemIsolationScreen(), settings);
+        return _protectedPage(const StemIsolationScreen(), settings);
       case RouteNames.discoveryRadar:
         return _page(const DiscoveryRadarScreen(), settings);
       case RouteNames.recommendations:
@@ -146,11 +151,11 @@ abstract final class AppRouter {
       case RouteNames.albumDetails:
         return _page(const AlbumDetailsScreen(), settings);
       case RouteNames.listeningInsights:
-        return _page(const ListeningInsightsScreen(), settings);
+        return _protectedPage(const ListeningInsightsScreen(), settings);
       case RouteNames.downloads:
-        return _page(const DownloadsScreen(), settings);
+        return _protectedPage(const DownloadsScreen(), settings);
       case RouteNames.offlineVault:
-        return _page(const OfflineVaultScreen(), settings);
+        return _protectedPage(const OfflineVaultScreen(), settings);
       case RouteNames.audioSettings:
         return _page(const AudioSettingsScreen(), settings);
       case RouteNames.equalizer:
@@ -158,14 +163,14 @@ abstract final class AppRouter {
       case RouteNames.playbackDiagnostics:
         return _page(const PlaybackDiagnosticsScreen(), settings);
       case RouteNames.notifications:
-        return _page(const NotificationsScreen(), settings);
+        return _protectedPage(const NotificationsScreen(), settings);
       case RouteNames.membership:
-        return _page(const MembershipScreen(), settings);
+        return _protectedPage(const MembershipScreen(), settings);
       case RouteNames.checkout:
         final args = settings.arguments is CheckoutRouteArgs
             ? settings.arguments as CheckoutRouteArgs
             : const CheckoutRouteArgs();
-        return _page(
+        return _protectedPage(
           CheckoutScreen(
             initialPlanId: args.planId,
             initialBillingCycle: args.billingCycle,
@@ -175,21 +180,21 @@ abstract final class AppRouter {
       case RouteNames.sponsoredAudio:
         return _page(const SponsoredAudioScreen(), settings);
       case RouteNames.socialSonicSync:
-        return _page(const SocialSonicSyncScreen(), settings);
+        return _protectedPage(const SocialSonicSyncScreen(), settings);
       case RouteNames.profile:
-        return _page(const ProfileScreen(), settings);
+        return _protectedPage(const ProfileScreen(), settings);
       case RouteNames.editProfile:
-        return _page(const EditProfileScreen(), settings);
+        return _protectedPage(const EditProfileScreen(), settings);
       case RouteNames.settings:
-        return _page(const SettingsScreen(), settings);
+        return _protectedPage(const SettingsScreen(), settings);
       case RouteNames.privacySettings:
-        return _page(const PrivacySettingsScreen(), settings);
+        return _protectedPage(const PrivacySettingsScreen(), settings);
       case RouteNames.securitySettings:
-        return _page(const SecuritySettingsScreen(), settings);
+        return _protectedPage(const SecuritySettingsScreen(), settings);
       case RouteNames.storageSettings:
-        return _page(const StorageSettingsScreen(), settings);
+        return _protectedPage(const StorageSettingsScreen(), settings);
       case RouteNames.permissionsGovernance:
-        return _page(const PermissionsGovernanceScreen(), settings);
+        return _protectedPage(const PermissionsGovernanceScreen(), settings);
       default:
         return _page(_NotFoundScreen(routeName: settings.name), settings);
     }
@@ -203,6 +208,61 @@ abstract final class AppRouter {
       builder: (_) => child,
       settings: settings,
     );
+  }
+
+  static MaterialPageRoute<dynamic> _protectedPage(
+    Widget child,
+    RouteSettings settings,
+  ) {
+    return MaterialPageRoute<dynamic>(
+      builder: (_) => _ProtectedRouteGuard(child: child),
+      settings: settings,
+    );
+  }
+}
+
+/// Prevents unauthenticated access to protected application routes when
+/// [AuthProvider] has initialized and reports no active user session.
+class _ProtectedRouteGuard extends StatefulWidget {
+  const _ProtectedRouteGuard({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ProtectedRouteGuard> createState() => _ProtectedRouteGuardState();
+}
+
+class _ProtectedRouteGuardState extends State<_ProtectedRouteGuard> {
+  bool _redirectScheduled = false;
+
+  @override
+  Widget build(BuildContext context) {
+    AuthProvider? auth;
+    try {
+      auth = context.watch<AuthProvider>();
+    } on ProviderNotFoundException {
+      return widget.child;
+    }
+
+    if (auth.isInitialized && !auth.isAuthenticated) {
+      if (!_redirectScheduled) {
+        _redirectScheduled = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          Navigator.of(context).pushNamedAndRemoveUntil(
+            RouteNames.signIn,
+            (_) => false,
+          );
+        });
+      }
+      return const Scaffold(
+        backgroundColor: Color(0xFF13121C),
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    _redirectScheduled = false;
+    return widget.child;
   }
 }
 

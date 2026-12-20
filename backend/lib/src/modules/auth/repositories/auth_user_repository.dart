@@ -25,6 +25,25 @@ class AuthCredentialsRecord extends AuthUserRecord {
   final String passwordHash;
 }
 
+/// Persisted opaque refresh-token record stored in MongoDB `refresh_tokens`.
+class RefreshTokenRecord {
+  const RefreshTokenRecord({
+    required this.sessionId,
+    required this.userId,
+    required this.tokenHash,
+    required this.revoked,
+    required this.expiresAt,
+  });
+
+  final String sessionId;
+  final String userId;
+  final String tokenHash;
+  final bool revoked;
+  final DateTime expiresAt;
+
+  bool isExpiredAt(DateTime now) => !expiresAt.isAfter(now);
+}
+
 /// Repository contract for credential lookup, user registration, email
 /// verification tokens, and session lifecycle persistence.
 abstract interface class AuthRepositoryContract {
@@ -80,6 +99,20 @@ abstract interface class AuthRepositoryContract {
   });
 
   Future<void> revokeSession(String sessionId);
+
+  Future<RefreshTokenRecord?> findRefreshTokenByHash(String tokenHash);
+
+  Future<AuthSessionRecord?> findSessionById(String sessionId);
+
+  Future<AuthUserRecord?> findUserById(String userId);
+
+  Future<void> rotateRefreshToken({
+    required String sessionId,
+    required String userId,
+    required String previousTokenHash,
+    required String newTokenHash,
+    required DateTime expiresAt,
+  });
 }
 
 /// MongoDB implementation reusing `users`, `sessions`, `refresh_tokens`, and
@@ -98,6 +131,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
   Future<AuthCredentialsRecord?> findCredentialsByEmail(
     String normalizedEmail,
   ) async {
+    await _connection.ensureConnected();
     final users = _connection.collection(DatabaseCollections.users);
     final doc = await users.findOne(where.eq('email', normalizedEmail));
     if (doc == null) return null;
@@ -129,6 +163,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
     required List<String> favoriteGenres,
     required DateTime acceptedTermsAt,
   }) async {
+    await _connection.ensureConnected();
     final users = _connection.collection(DatabaseCollections.users);
     final now = DateTime.now().toUtc();
 
@@ -354,6 +389,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
     required DateTime expiresAt,
     required String refreshTokenHash,
   }) async {
+    await _connection.ensureConnected();
     final now = DateTime.now().toUtc();
     final sessions = _connection.collection(DatabaseCollections.sessions);
     await sessions.insertOne(<String, Object?>{
@@ -379,6 +415,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
 
   @override
   Future<void> revokeSession(String sessionId) async {
+    await _connection.ensureConnected();
     final now = DateTime.now().toUtc();
     final sessions = _connection.collection(DatabaseCollections.sessions);
     await sessions.updateOne(
@@ -392,6 +429,106 @@ class MongoAuthRepository implements AuthRepositoryContract {
     await refreshTokens.updateMany(
       where.eq('sessionId', sessionId),
       modify.set('revoked', true).set('revokedAt', now),
+    );
+  }
+
+  @override
+  Future<RefreshTokenRecord?> findRefreshTokenByHash(String tokenHash) async {
+    await _connection.ensureConnected();
+    final refreshTokens = _connection.collection(
+      DatabaseCollections.refreshTokens,
+    );
+    final doc = await refreshTokens.findOne(where.eq('tokenHash', tokenHash));
+    if (doc == null) return null;
+
+    final rawExpires = doc['expiresAt'];
+    final expiresAt = rawExpires is DateTime
+        ? rawExpires.toUtc()
+        : (rawExpires is String
+              ? DateTime.tryParse(rawExpires)?.toUtc()
+              : null);
+    if (expiresAt == null) return null;
+
+    return RefreshTokenRecord(
+      sessionId: (doc['sessionId'] as String?) ?? '',
+      userId: (doc['userId'] as String?) ?? '',
+      tokenHash: (doc['tokenHash'] as String?) ?? tokenHash,
+      revoked: (doc['revoked'] as bool?) ?? false,
+      expiresAt: expiresAt,
+    );
+  }
+
+  @override
+  Future<AuthSessionRecord?> findSessionById(String sessionId) async {
+    await _connection.ensureConnected();
+    final sessions = _connection.collection(DatabaseCollections.sessions);
+    final doc = await sessions.findOne(where.eq('sessionId', sessionId));
+    if (doc == null) return null;
+
+    final rawExpires = doc['expiresAt'];
+    final expiresAt = rawExpires is DateTime
+        ? rawExpires.toUtc()
+        : (rawExpires is String
+              ? DateTime.tryParse(rawExpires)?.toUtc()
+              : null);
+    if (expiresAt == null) return null;
+
+    return AuthSessionRecord(
+      sessionId: (doc['sessionId'] as String?) ?? sessionId,
+      userId: (doc['userId'] as String?) ?? '',
+      revoked: (doc['revoked'] as bool?) ?? false,
+      expiresAt: expiresAt,
+    );
+  }
+
+  @override
+  Future<AuthUserRecord?> findUserById(String userId) async {
+    await _connection.ensureConnected();
+    final users = _connection.collection(DatabaseCollections.users);
+    final doc = await users.findOne(where.eq('userId', userId));
+    if (doc == null) return null;
+
+    return AuthUserRecord(
+      userId: (doc['userId'] as String?) ?? userId,
+      email: (doc['email'] as String?) ?? '',
+      displayName: (doc['displayName'] as String?) ?? '',
+      role: (doc['role'] as String?) ?? 'listener',
+      accountStatus: (doc['accountStatus'] as String?) ?? 'active',
+      avatarUrl: doc['avatarUrl'] as String?,
+      isEmailVerified: (doc['isEmailVerified'] as bool?) ?? false,
+      onboardingCompleted: (doc['onboardingCompleted'] as bool?) ?? false,
+    );
+  }
+
+  @override
+  Future<void> rotateRefreshToken({
+    required String sessionId,
+    required String userId,
+    required String previousTokenHash,
+    required String newTokenHash,
+    required DateTime expiresAt,
+  }) async {
+    await _connection.ensureConnected();
+    final now = DateTime.now().toUtc();
+    final refreshTokens = _connection.collection(
+      DatabaseCollections.refreshTokens,
+    );
+    await refreshTokens.updateOne(
+      where.eq('tokenHash', previousTokenHash),
+      modify.set('revoked', true).set('revokedAt', now),
+    );
+    await refreshTokens.insertOne(<String, Object?>{
+      'sessionId': sessionId,
+      'userId': userId,
+      'tokenHash': newTokenHash,
+      'revoked': false,
+      'createdAt': now,
+      'expiresAt': expiresAt.toUtc(),
+    });
+    final sessions = _connection.collection(DatabaseCollections.sessions);
+    await sessions.updateOne(
+      where.eq('sessionId', sessionId),
+      modify.set('lastRefreshedAt', now),
     );
   }
 }

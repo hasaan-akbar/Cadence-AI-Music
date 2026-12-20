@@ -177,8 +177,10 @@ abstract final class ErrorHandler {
       return FailureCategory.rateLimit;
     }
     if (statusCode == 400 ||
+        statusCode == 409 ||
         statusCode == 422 ||
         lower.contains('validation') ||
+        lower.contains('conflict') ||
         lower.contains('bad_request')) {
       return FailureCategory.validation;
     }
@@ -190,9 +192,17 @@ abstract final class ErrorHandler {
         lower.contains('disk')) {
       return FailureCategory.storage;
     }
+    if (statusCode == null &&
+        (lower.contains('server_unavailable') ||
+            lower.contains('unavailable'))) {
+      return FailureCategory.server;
+    }
     if (statusCode == null ||
         statusCode == 408 ||
         lower.contains('network') ||
+        lower.contains('dns') ||
+        lower.contains('tls') ||
+        lower.contains('insecure_transport') ||
         lower.contains('timeout') ||
         lower.contains('offline')) {
       return FailureCategory.network;

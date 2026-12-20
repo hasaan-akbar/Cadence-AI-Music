@@ -8,6 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/widgets/app_error_widget.dart';
 import '../../authentication/providers/auth_provider.dart';
+import '../../local_music/providers/local_music_provider.dart';
 import '../../music_player/providers/player_provider.dart';
 import '../../music_player/providers/queue_provider.dart';
 import '../models/library_item_model.dart';
@@ -416,6 +417,27 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           ),
                         ),
                       ),
+
+                    // 1b. On-Device Local Music Vault Quick Entry (available signed in or out)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppDimensions.md,
+                        AppDimensions.xs,
+                        AppDimensions.md,
+                        AppDimensions.sm,
+                      ),
+                      child: _LocalMusicEntryCard(
+                        localCount:
+                            _maybeWatch<LocalMusicProvider>(
+                              context,
+                            )?.totalCount ??
+                            0,
+                        isDark: isDark,
+                        onOpenLocalMusic: () => Navigator.of(
+                          context,
+                        ).pushNamed(RouteNames.localMusic),
+                      ),
+                    ),
 
                     // 2. Auth Gate / Loading / Error / Empty / Full Library Vault
                     if (library.requiresAuth)
@@ -1925,6 +1947,120 @@ class _LibraryLoadingSkeleton extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _LocalMusicEntryCard extends StatelessWidget {
+  const _LocalMusicEntryCard({
+    required this.localCount,
+    required this.isDark,
+    required this.onOpenLocalMusic,
+  });
+
+  final int localCount;
+  final bool isDark;
+  final VoidCallback onOpenLocalMusic;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cardBg = isDark ? const Color(0xFF1F1F28) : AppColors.cardLight;
+    final borderColor = isDark ? const Color(0xFF28283F) : AppColors.borderLight;
+
+    return Material(
+      color: cardBg,
+      borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+      child: InkWell(
+        key: const Key('library_local_music_card'),
+        onTap: onOpenLocalMusic,
+        borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+            border: Border.all(color: borderColor),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFADC6FF).withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.smartphone_rounded,
+                  size: 22,
+                  color: Color(0xFFADC6FF),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            'Local Music',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFADC6FF).withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(
+                              AppDimensions.radiusFull,
+                            ),
+                          ),
+                          child: Text(
+                            'ON DEVICE',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: const Color(0xFFADC6FF),
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      localCount == 0
+                          ? 'Import MP3, M4A, WAV, FLAC, OGG & OPUS files'
+                          : '$localCount imported ${localCount == 1 ? 'song' : 'songs'} • Stored on device',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

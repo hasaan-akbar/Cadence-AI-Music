@@ -10,6 +10,7 @@ import 'package:cadence_ai/features/splash/models/splash_state.dart';
 import 'package:cadence_ai/features/splash/providers/splash_provider.dart';
 import 'package:cadence_ai/features/splash/repositories/splash_repository.dart';
 import 'package:cadence_ai/features/splash/screens/splash_screen.dart';
+import 'package:cadence_ai/features/splash/widgets/splash_ambient_background.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -126,6 +127,24 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('WELCOME PAGE'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'SplashAmbientBackground handles zero-size constraints without throwing',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.darkTheme,
+            home: const Scaffold(
+              body: SizedBox.shrink(child: SplashAmbientBackground()),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(tester.takeException(), isNull);
       },
     );
   });

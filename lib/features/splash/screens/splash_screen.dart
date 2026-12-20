@@ -157,6 +157,7 @@ class _TopTelemetryBar extends StatefulWidget {
 class _TopTelemetryBarState extends State<_TopTelemetryBar>
     with SingleTickerProviderStateMixin {
   late final AnimationController _dotPulse;
+  late final Animation<double> _dotOpacity;
 
   @override
   void initState() {
@@ -165,6 +166,7 @@ class _TopTelemetryBarState extends State<_TopTelemetryBar>
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     )..repeat(reverse: true);
+    _dotOpacity = Tween<double>(begin: 0.45, end: 1.0).animate(_dotPulse);
   }
 
   @override
@@ -202,10 +204,7 @@ class _TopTelemetryBarState extends State<_TopTelemetryBar>
             mainAxisSize: MainAxisSize.min,
             children: [
               FadeTransition(
-                opacity: Tween<double>(
-                  begin: 0.45,
-                  end: 1.0,
-                ).animate(_dotPulse),
+                opacity: _dotOpacity,
                 child: Container(
                   width: 6,
                   height: 6,
@@ -259,6 +258,7 @@ class _InitializationFooter extends StatefulWidget {
 class _InitializationFooterState extends State<_InitializationFooter>
     with SingleTickerProviderStateMixin {
   late final AnimationController _dotController;
+  late final Animation<double> _dotOpacity;
 
   @override
   void initState() {
@@ -267,6 +267,7 @@ class _InitializationFooterState extends State<_InitializationFooter>
       vsync: this,
       duration: const Duration(milliseconds: 1100),
     )..repeat(reverse: true);
+    _dotOpacity = Tween<double>(begin: 0.4, end: 1.0).animate(_dotController);
   }
 
   @override
@@ -283,6 +284,10 @@ class _InitializationFooterState extends State<_InitializationFooter>
     final metaColor = isDark
         ? const Color(0xFF958EA0)
         : AppColors.textSecondaryLight;
+
+    final safeProgress = widget.state.progress.isFinite
+        ? widget.state.progress.clamp(0.0, 1.0)
+        : 0.0;
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 320),
@@ -305,7 +310,7 @@ class _InitializationFooterState extends State<_InitializationFooter>
             const SizedBox(height: AppDimensions.sm),
             Semantics(
               label: 'Initialization progress',
-              value: '${(widget.state.progress * 100).round()}%',
+              value: '${(safeProgress * 100).round()}%',
               child: Container(
                 width: double.infinity,
                 height: 4,
@@ -319,7 +324,7 @@ class _InitializationFooterState extends State<_InitializationFooter>
                   child: AnimatedFractionallySizedBox(
                     duration: const Duration(milliseconds: 550),
                     curve: Curves.easeOutCubic,
-                    widthFactor: widget.state.progress.clamp(0.0, 1.0),
+                    widthFactor: safeProgress,
                     child: Container(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(
@@ -343,10 +348,7 @@ class _InitializationFooterState extends State<_InitializationFooter>
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 FadeTransition(
-                  opacity: Tween<double>(
-                    begin: 0.4,
-                    end: 1.0,
-                  ).animate(_dotController),
+                  opacity: _dotOpacity,
                   child: const _FrequencyDot(color: Color(0xFFA078FF)),
                 ),
                 const SizedBox(width: AppDimensions.sm),

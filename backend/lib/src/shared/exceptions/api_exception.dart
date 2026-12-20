@@ -58,6 +58,28 @@ class TooManyRequestsException extends ApiException {
   ]) : super(statusCode: 429, code: 'rate_limited', message: message);
 }
 
+class PayloadTooLargeException extends ApiException {
+  const PayloadTooLargeException([
+    String message = 'The request body is too large.',
+  ]) : super(statusCode: 413, code: 'payload_too_large', message: message);
+}
+
+class UnsupportedMediaTypeException extends ApiException {
+  const UnsupportedMediaTypeException([
+    String message = 'Content-Type must be application/json.',
+  ]) : super(
+         statusCode: 415,
+         code: 'unsupported_media_type',
+         message: message,
+       );
+}
+
+class MethodNotAllowedException extends ApiException {
+  const MethodNotAllowedException([
+    String message = 'This HTTP method is not allowed.',
+  ]) : super(statusCode: 405, code: 'method_not_allowed', message: message);
+}
+
 class ServiceUnavailableException extends ApiException {
   const ServiceUnavailableException([
     String message = 'The AI assistant service is temporarily unavailable.',

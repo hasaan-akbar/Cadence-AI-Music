@@ -94,6 +94,16 @@ class AuthController {
     return ApiResponse.ok(result.toJson());
   }
 
+  Future<Response> refresh(Request request) async {
+    final decoded = await _decodeJsonObject(request);
+    final rawToken = decoded['refreshToken'];
+    if (rawToken is! String || rawToken.trim().isEmpty) {
+      throw const BadRequestException('Field "refreshToken" is required.');
+    }
+    final result = await _loginService.refreshSession(rawToken);
+    return ApiResponse.ok(result.toJson());
+  }
+
   Future<Response> logout(Request request) async {
     final claims = request.context[authContextKey];
     if (claims is! Map<String, Object?>) {

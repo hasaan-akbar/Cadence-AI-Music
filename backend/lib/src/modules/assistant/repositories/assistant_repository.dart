@@ -2,6 +2,7 @@ import 'package:mongo_dart/mongo_dart.dart';
 
 import '../../../database/database_collections.dart';
 import '../../../database/mongo_connection.dart';
+import '../../../security/input_guard.dart';
 import '../models/assistant_message_model.dart';
 
 /// Repository contract for persisting owner-scoped AI assistant conversation
@@ -161,7 +162,7 @@ class MongoAssistantRepository implements AssistantRepository {
       final keywordClauses = <Map<String, Object?>>[];
       for (final keyword in cleanKeywords.take(5)) {
         final pattern = <String, Object?>{
-          r'$regex': RegExp.escape(keyword),
+          r'$regex': InputGuard.escapeRegexLiteral(keyword, maxLength: 60),
           r'$options': 'i',
         };
         keywordClauses.add(<String, Object?>{'title': pattern});
@@ -184,7 +185,10 @@ class MongoAssistantRepository implements AssistantRepository {
     if (language != null && language.trim().isNotEmpty) {
       filters.add(<String, Object?>{
         'language': <String, Object?>{
-          r'$regex': RegExp.escape(language.trim()),
+          r'$regex': InputGuard.escapeRegexLiteral(
+            language.trim(),
+            maxLength: 32,
+          ),
           r'$options': 'i',
         },
       });

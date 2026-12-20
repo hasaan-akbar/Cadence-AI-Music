@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show File, FileSystemException, Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
@@ -235,18 +235,26 @@ class AudioPlayerService {
   }
 
   /// Resolves relative backend media paths (e.g. `/api/v1/media/<id>/stream`),
-  /// absolute `http(s)://` URLs, and offline local `file://` / filesystem paths
-  /// into URIs for `just_audio` (SRS FR-PLAY-01, NFR-REL-03).
+  /// absolute `http(s)://` URLs, Android SAF `content://` URIs, and offline
+  /// local `file://` / filesystem paths into URIs for `just_audio`
+  /// (SRS FR-PLAY-01, NFR-REL-03).
   static Uri? resolveAudioUri(String rawUrl) {
     final trimmed = rawUrl.trim();
     if (trimmed.isEmpty) return null;
-    if (trimmed.startsWith('file://')) {
+    if (trimmed.startsWith('content://') || trimmed.startsWith('file://')) {
       return Uri.tryParse(trimmed);
     }
     if (trimmed.startsWith('/api/') ||
         trimmed.startsWith('/ai/') ||
         trimmed.startsWith('/health')) {
-      return Uri.tryParse('${ApiConstants.baseUrl}$trimmed');
+      var base = ApiConstants.baseUrl.trim();
+      while (base.endsWith('/')) {
+        base = base.substring(0, base.length - 1);
+      }
+      if (base.endsWith('/api/v1') && trimmed.startsWith('/api/v1/')) {
+        base = base.substring(0, base.length - '/api/v1'.length);
+      }
+      return Uri.tryParse('$base$trimmed');
     }
     if (trimmed.startsWith('/') ||
         RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(trimmed)) {
@@ -318,14 +326,29 @@ class AudioPlayerService {
   }) async {
     final uri = resolveAudioUri(track.audioUrl);
     if (uri == null) {
-      throw const FormatException('Track does not have a playable audio URL.');
+      throw FormatException(
+        track.isLocal
+            ? 'This local audio file reference is invalid.'
+            : 'Track does not have a playable audio URL.',
+      );
+    }
+
+    final isLocalUri = uri.scheme == 'file' || uri.scheme == 'content';
+    if (!kIsWeb && uri.scheme == 'file') {
+      final file = File.fromUri(uri);
+      if (!file.existsSync()) {
+        throw FileSystemException(
+          'Local audio file not found on device.',
+          file.path,
+        );
+      }
     }
 
     final engine = _ensureEngine();
     if (engine == null) return track.duration;
 
     try {
-      final effectiveHeaders = uri.scheme == 'file' ? null : headers;
+      final effectiveHeaders = (isLocalUri || track.isLocal) ? null : headers;
       final source = ja.AudioSource.uri(uri, headers: effectiveHeaders);
       final duration = await engine.setAudioSource(source);
       if (duration != null && !_durationController.isClosed) {

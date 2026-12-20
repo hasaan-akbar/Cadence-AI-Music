@@ -28,6 +28,7 @@ class RouteRegistry {
     this.subscriptionsRouter,
     this.sponsoredAudioRouter,
     this.socialSyncRouter,
+    this.musicRouter,
   });
 
   final HealthRoutes healthRoutes;
@@ -51,12 +52,18 @@ class RouteRegistry {
   final Router? subscriptionsRouter;
   final Router? sponsoredAudioRouter;
   final Router? socialSyncRouter;
+  final Router? musicRouter;
 
   Router buildRouter() {
     final root = Router();
     const prefix = BackendApiConstants.apiPrefix;
 
     root.mount('$prefix/health', healthRoutes.router.call);
+    // Platform-level probes (no API prefix) for Render/Railway/Cloud Run/k8s:
+    // `/health` = liveness (process up), `/ready` = readiness (MongoDB reachable).
+    root.get('/health', healthRoutes.liveness);
+    root.get('/ready', healthRoutes.readiness);
+    root.get('$prefix/ready', healthRoutes.readiness);
 
     if (authRouter != null) {
       root.mount('$prefix/auth', authRouter!.call);
@@ -117,6 +124,9 @@ class RouteRegistry {
     }
     if (socialSyncRouter != null) {
       root.mount('$prefix/social-sync', socialSyncRouter!.call);
+    }
+    if (musicRouter != null) {
+      root.mount('$prefix/music', musicRouter!.call);
     }
 
     root.all('/<ignored|.*>', (_) {

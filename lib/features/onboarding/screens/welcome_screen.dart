@@ -4,6 +4,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/widgets/cadence_logo_widget.dart';
 import '../widgets/onboarding_indicator.dart';
 import '../widgets/welcome_hero_showcase.dart';
 
@@ -184,7 +185,6 @@ class _TopBrandBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final badgeSurface = isDark ? const Color(0xFF292933) : AppColors.cardLight;
     final skipColor = isDark
         ? const Color(0xFF958EA0)
         : AppColors.textSecondaryLight;
@@ -195,26 +195,36 @@ class _TopBrandBar extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: badgeSurface,
-                borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
-              ),
-              child: const Icon(
-                Icons.graphic_eq,
-                size: 20,
-                color: Color(0xFFD0BCFF),
-              ),
+            const CadenceLogoWidget(
+              width: 52,
+              height: 52,
+              showFrame: true,
+              showGlow: true,
+              borderRadius: 14,
+              padding: EdgeInsets.all(2),
             ),
-            const SizedBox(width: AppDimensions.sm),
-            Text(
-              'CADENCE',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.6,
-              ),
+            const SizedBox(width: AppDimensions.sm + 2),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'CADENCE',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.6,
+                  ),
+                ),
+                Text(
+                  'AI MUSIC STREAMING',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: skipColor,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

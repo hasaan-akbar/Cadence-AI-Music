@@ -59,6 +59,36 @@ Middleware errorMiddleware({
         );
       } on HijackException {
         rethrow;
+      } on StateError catch (error) {
+        if (error.message.contains('MongoConnection is not open')) {
+          if (logSink != null) {
+            logSink(
+              '[${DateTime.now().toUtc().toIso8601String()}] [$requestId] '
+              'ERROR /${request.url.path} -> DatabaseUnavailable',
+            );
+          }
+          return ApiResponse.error(
+            statusCode: 503,
+            code: 'database_unavailable',
+            message:
+                'Database service is temporarily unavailable. Please try again in a moment.',
+            requestId: requestId,
+            retryable: true,
+          );
+        }
+        if (logSink != null) {
+          logSink(
+            '[${DateTime.now().toUtc().toIso8601String()}] [$requestId] '
+            'ERROR /${request.url.path} -> ${error.runtimeType}',
+          );
+        }
+        return ApiResponse.error(
+          statusCode: 500,
+          code: 'internal_server_error',
+          message: 'An unexpected server error occurred. Please try again.',
+          requestId: requestId,
+          retryable: true,
+        );
       } catch (error) {
         // Log only correlation ID, path, and exception runtimeType (never raw
         // secrets, database URIs, or user payload contents).

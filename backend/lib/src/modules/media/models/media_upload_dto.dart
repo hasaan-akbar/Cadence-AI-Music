@@ -2,9 +2,14 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../database/gridfs/gridfs_config.dart';
+import '../../../security/file_signature.dart';
 import '../../../shared/exceptions/api_exception.dart';
 
 /// Validated payload for `POST /api/v1/media/upload` (MongoDB GridFS).
+///
+/// Untrusted-input defenses: strict purpose/MIME allowlists, pre-decode size
+/// bound, real format verification via magic bytes, and file-name
+/// sanitization (no directories, traversal, or control characters).
 class MediaUploadDto {
   const MediaUploadDto({
     required this.fileName,
@@ -19,6 +24,14 @@ class MediaUploadDto {
     'image/webp',
   };
 
+  static const Set<String> allowedPurposes = <String>{
+    'playlist_cover',
+    'profile_avatar',
+    'general',
+    'lyrics_audio',
+    'studio_source',
+  };
+
   static const int maxCoverBytes = 5 * 1024 * 1024; // 5 MiB for artwork covers
 
   final String fileName;
@@ -26,19 +39,24 @@ class MediaUploadDto {
   final Uint8List bytes;
   final String purpose;
 
+  /// `true` when [purpose] holds publicly viewable artwork (avatars / covers).
+  static bool isPublicImagePurpose(String purpose) =>
+      purpose == 'playlist_cover' || purpose == 'profile_avatar';
+
   factory MediaUploadDto.fromJson(
     Map<String, dynamic> json, {
     GridFsConfig config = const GridFsConfig(),
   }) {
     final rawName = (json['fileName'] ?? json['filename'])?.toString().trim();
-    final fileName = (rawName != null && rawName.isNotEmpty)
-        ? rawName
-        : 'cover_artwork.png';
-    if (fileName.length > 180) {
+    if (rawName != null && rawName.length > 180) {
       throw const BadRequestException(
         'fileName must be 180 characters or fewer.',
       );
     }
+    final fileName = FileSignature.sanitizeFileName(
+      (rawName != null && rawName.isNotEmpty) ? rawName : 'cover_artwork.png',
+      fallback: 'upload',
+    );
 
     final mimeType =
         (json['mimeType'] ?? json['contentType'])
@@ -47,15 +65,17 @@ class MediaUploadDto {
             .toLowerCase() ??
         '';
     if (mimeType.isEmpty || !config.allowedMimeTypes.contains(mimeType)) {
-      throw BadRequestException(
-        'Unsupported mimeType "$mimeType". Allowed types include image/jpeg, image/png, image/webp.',
+      throw const BadRequestException(
+        'Unsupported mimeType. Allowed types include image/jpeg, image/png, image/webp.',
       );
     }
 
     final rawPurpose =
         (json['purpose']?.toString().trim().toLowerCase() ?? 'playlist_cover');
-    final isImagePurpose =
-        rawPurpose == 'playlist_cover' || rawPurpose == 'profile_avatar';
+    if (!allowedPurposes.contains(rawPurpose)) {
+      throw const BadRequestException('Unsupported media purpose.');
+    }
+    final isImagePurpose = isPublicImagePurpose(rawPurpose);
     if (isImagePurpose && !allowedImageMimeTypes.contains(mimeType)) {
       throw BadRequestException(
         rawPurpose == 'profile_avatar'
@@ -69,6 +89,14 @@ class MediaUploadDto {
       throw const BadRequestException('dataBase64 is required.');
     }
 
+    final maxAllowed = isImagePurpose ? maxCoverBytes : config.maxUploadBytes;
+    // Bound decoded size from the encoded length BEFORE allocating the buffer.
+    if (rawBase64.length > ((maxAllowed * 4) ~/ 3) + 8) {
+      throw BadRequestException(
+        'Media size must be between 1 byte and ${maxAllowed ~/ (1024 * 1024)} MB.',
+      );
+    }
+
     final Uint8List bytes;
     try {
       bytes = base64Decode(rawBase64);
@@ -76,10 +104,16 @@ class MediaUploadDto {
       throw const BadRequestException('dataBase64 must be valid base64 data.');
     }
 
-    final maxAllowed = isImagePurpose ? maxCoverBytes : config.maxUploadBytes;
     if (bytes.isEmpty || bytes.length > maxAllowed) {
       throw BadRequestException(
         'Media size must be between 1 byte and ${maxAllowed ~/ (1024 * 1024)} MB.',
+      );
+    }
+
+    if (!FileSignature.matchesMimeType(bytes, mimeType)) {
+      throw const BadRequestException(
+        'File contents do not match the declared media type.',
+        code: 'file_signature_mismatch',
       );
     }
 

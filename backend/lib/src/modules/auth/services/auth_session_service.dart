@@ -9,15 +9,38 @@ class AuthSessionService {
   const AuthSessionService({
     required this.tokenService,
     required this.sessionRepository,
+    this.verifyActiveSession = false,
   });
 
   final JwtTokenService tokenService;
   final SessionRepository sessionRepository;
 
-  /// Verifies [bearerToken] cryptographically for [authenticationMiddleware].
+  /// When `true` (always enabled in production `bin/server.dart`), verifies
+  /// every bearer token against the persisted session record so logged-out or
+  /// revoked sessions are rejected immediately rather than waiting for JWT exp.
+  final bool verifyActiveSession;
+
+  /// Verifies [bearerToken] cryptographically, and when [verifyActiveSession]
+  /// is enabled also verifies the persisted session has not been revoked or
+  /// expired.
   Future<Map<String, Object?>> verifyBearerToken(String bearerToken) async {
-    final claims = tokenService.verifyAccessToken(bearerToken);
-    return claims.toContextMap();
+    final claims = tokenService.verifyAccessToken(bearerToken).toContextMap();
+    if (!verifyActiveSession) {
+      return claims;
+    }
+    final sessionId = claims['sid'];
+    if (sessionId is! String || sessionId.isEmpty) {
+      throw const UnauthorizedException('Invalid session context.');
+    }
+    final session = await sessionRepository.findSessionById(sessionId);
+    final now = DateTime.now().toUtc();
+    if (session == null ||
+        session.userId != claims['sub'] ||
+        session.revoked ||
+        session.isExpiredAt(now)) {
+      throw const UnauthorizedException('Session has expired or been revoked.');
+    }
+    return claims;
   }
 
   /// Validates the session and user account referenced by verified JWT [claims].

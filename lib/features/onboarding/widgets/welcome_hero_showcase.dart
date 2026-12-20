@@ -206,7 +206,9 @@ class _ShowcaseArtCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            CustomPaint(painter: _AmbientCoverPainter(style: artwork)),
+            RepaintBoundary(
+              child: CustomPaint(painter: _AmbientCoverPainter(style: artwork)),
+            ),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -284,7 +286,9 @@ class _CenterVinylShowcaseCard extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const CustomPaint(painter: _MidnightVinylPainter()),
+          const RepaintBoundary(
+            child: CustomPaint(painter: _MidnightVinylPainter()),
+          ),
           // Subtle vinyl record sliver peeking in from right edge
           Positioned(
             right: -24,
@@ -498,6 +502,12 @@ class _MidnightVinylPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (!size.width.isFinite ||
+        !size.height.isFinite ||
+        size.width <= 0 ||
+        size.height <= 0) {
+      return;
+    }
     final rect = Offset.zero & size;
     final bgPaint = Paint()
       ..shader = const LinearGradient(
@@ -566,6 +576,12 @@ class _AmbientCoverPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (!size.width.isFinite ||
+        !size.height.isFinite ||
+        size.width <= 0 ||
+        size.height <= 0) {
+      return;
+    }
     final rect = Offset.zero & size;
     if (style == _ArtworkStyle.nebula) {
       canvas.drawRect(

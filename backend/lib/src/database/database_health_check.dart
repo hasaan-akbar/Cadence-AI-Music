@@ -29,6 +29,9 @@ class DatabaseHealthCheck {
     final stopwatch = Stopwatch()..start();
     try {
       if (!connection.isConnected) {
+        await connection.ensureConnected();
+      }
+      if (!connection.isConnected) {
         stopwatch.stop();
         return DatabaseHealthStatus(
           healthy: false,
@@ -45,12 +48,12 @@ class DatabaseHealthCheck {
         latencyMs: stopwatch.elapsedMilliseconds,
         error: ok ? null : 'MongoDB ping returned non-ok status.',
       );
-    } catch (e) {
+    } catch (_) {
       stopwatch.stop();
       return DatabaseHealthStatus(
         healthy: false,
         latencyMs: stopwatch.elapsedMilliseconds,
-        error: e.toString(),
+        error: 'Database connectivity check failed.',
       );
     }
   }

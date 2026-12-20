@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../../config/app_config.dart';
+import '../../../security/url_safety.dart';
 import '../../../shared/exceptions/api_exception.dart';
 
 /// Request dispatched from [StudioService] to the configured Python AI /
@@ -334,10 +335,22 @@ class ConfiguredStudioAiGateway implements StudioAiGateway {
     required Uri uri,
     Map<String, Object?>? payload,
   }) async {
+    final urlProblem = UrlSafety.validateOutboundUrl(
+      uri.toString(),
+      allowHttp: true,
+      allowPrivateNetwork: true,
+    );
+    if (urlProblem != null) {
+      throw const ServiceUnavailableException(
+        'Configured AI Studio provider endpoint is not permitted.',
+        'studio_provider_blocked',
+      );
+    }
     try {
       final httpRequest = method == 'GET'
           ? await _httpClient.getUrl(uri).timeout(_timeout)
           : await _httpClient.postUrl(uri).timeout(_timeout);
+      httpRequest.followRedirects = false;
       httpRequest.headers.contentType = ContentType.json;
       final token = config.pythonAgentServiceToken.trim();
       if (token.isNotEmpty) {

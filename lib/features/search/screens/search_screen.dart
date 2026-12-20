@@ -6,9 +6,14 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/app_error_widget.dart';
+import '../../../core/widgets/app_network_image.dart';
+import '../../../core/widgets/cadence_logo_widget.dart';
 import '../../authentication/providers/auth_provider.dart';
+import '../../music_player/models/track_model.dart';
 import '../../music_player/providers/player_provider.dart';
 import '../../music_player/providers/queue_provider.dart';
+import '../../online_music/models/online_track_model.dart';
+import '../../online_music/providers/online_music_provider.dart';
 import '../models/search_result_model.dart';
 import '../providers/search_provider.dart';
 import '../widgets/search_bar.dart';
@@ -82,7 +87,38 @@ class _SearchScreenState extends State<SearchScreen> {
     _controller.selection = TextSelection.fromPosition(
       TextPosition(offset: term.length),
     );
+    _maybeRead<OnlineMusicProvider>(context)?.search(term);
     await _activeProvider?.submitQuery(term, saveHistory: true);
+  }
+
+  Future<void> _triggerPashtoDiscovery() async {
+    _controller.text = 'Pashto';
+    _controller.selection = const TextSelection.collapsed(offset: 6);
+    final online = _maybeRead<OnlineMusicProvider>(context);
+    if (online != null) {
+      await online.discoverPashtoMusic();
+    }
+    await _activeProvider?.submitQuery('Pashto', saveHistory: false);
+  }
+
+  Future<void> _playOnlineTrack(
+    OnlineTrackModel track,
+    List<OnlineTrackModel> allTracks,
+  ) async {
+    final player = _maybeRead<PlayerProvider>(context);
+    if (player == null) return;
+    final playable = allTracks
+        .where((t) => t.isPlayable)
+        .map((t) => t.toTrackModel())
+        .toList(growable: false);
+    final selected = track.toTrackModel();
+    final idx = playable.indexWhere((t) => t.id == selected.id);
+    await player.playTrack(
+      selected,
+      queue: playable.isNotEmpty ? playable : <TrackModel>[selected],
+      queueIndex: idx >= 0 ? idx : 0,
+      contextLabel: 'Online Search • Jamendo',
+    );
   }
 
   Future<void> _handleResultTap(
@@ -178,22 +214,12 @@ class _SearchScreenState extends State<SearchScreen> {
           titleSpacing: AppDimensions.md,
           title: Row(
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: <Color>[Color(0xFFA078FF), Color(0xFF3C0091)],
-                  ),
-                ),
-                child: const Icon(
-                  Icons.graphic_eq,
-                  size: 17,
-                  color: Color(0xFFE9DDFF),
-                ),
+              const CadenceLogoWidget(
+                width: 34,
+                height: 34,
+                circular: true,
+                showFrame: true,
+                padding: EdgeInsets.all(1.5),
               ),
               const SizedBox(width: 10),
               Column(
@@ -269,25 +295,49 @@ class _SearchScreenState extends State<SearchScreen> {
                     controller: _controller,
                     hasText: search.hasActiveQuery,
                     activeFilterCount: search.activeFilterCount,
-                    onChanged: search.onQueryChanged,
-                    onSubmitted: (q) =>
-                        search.submitQuery(q, saveHistory: true),
+                    onChanged: (q) {
+                      search.onQueryChanged(q);
+                      _maybeRead<OnlineMusicProvider>(context)
+                          ?.onSearchQueryChanged(q);
+                    },
+                    onSubmitted: (q) {
+                      search.submitQuery(q, saveHistory: true);
+                      _maybeRead<OnlineMusicProvider>(context)?.search(q);
+                    },
                     onClear: () {
                       _controller.clear();
                       search.clearQuery();
+                      _maybeRead<OnlineMusicProvider>(context)?.clearSearch();
                     },
                     onVoiceTap: _showVoiceSearchNotice,
                     onFilterTap: () => _openFilterScreen(search),
                   ),
                   const SizedBox(height: AppDimensions.md),
-                  if (search.hasActiveSearchView)
+                  if (search.hasActiveSearchView) ...[
+                    _OnlineSearchResultsSection(
+                      onPlayTrack: _playOnlineTrack,
+                    ),
+                    const SizedBox(height: AppDimensions.md),
                     _ActiveSearchBody(
                       search: search,
                       onSuggestionTap: _applyQuickQuery,
                       onResultTap: (r) => _handleResultTap(r, search.results),
                       onOpenFilters: () => _openFilterScreen(search),
-                    )
-                  else
+                    ),
+                  ] else ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ActionChip(
+                        avatar: const Icon(
+                          Icons.language_rounded,
+                          size: 16,
+                          color: Color(0xFFD0BCFF),
+                        ),
+                        label: const Text('Discover Pashto Music (پښتو)'),
+                        onPressed: _triggerPashtoDiscovery,
+                      ),
+                    ),
+                    const SizedBox(height: AppDimensions.sm),
                     _ExploreModeBody(
                       search: search,
                       onPromptTap: _applyQuickQuery,
@@ -295,6 +345,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           Navigator.of(context)
                               .pushNamed(RouteNames.soundArchetypes),
                     ),
+                  ],
                 ],
               );
             },
@@ -1426,6 +1477,211 @@ class _CompactArchetypeCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _OnlineSearchResultsSection extends StatelessWidget {
+  const _OnlineSearchResultsSection({required this.onPlayTrack});
+
+  final Future<void> Function(
+    OnlineTrackModel track,
+    List<OnlineTrackModel> allTracks,
+  )
+  onPlayTrack;
+
+  @override
+  Widget build(BuildContext context) {
+    OnlineMusicProvider? provider;
+    try {
+      provider = Provider.of<OnlineMusicProvider>(context, listen: false);
+    } on ProviderNotFoundException {
+      return const SizedBox.shrink();
+    }
+    if (provider.searchQuery.trim().isEmpty &&
+        !provider.isSearching &&
+        provider.searchResults.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final cardSurface = isDark ? const Color(0xFF1F1F28) : AppColors.cardLight;
+
+    return Consumer<OnlineMusicProvider>(
+      builder: (context, online, _) {
+        if (online.searchQuery.trim().isEmpty &&
+            !online.isSearching &&
+            online.searchResults.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        final currentTrackId = context.select<PlayerProvider?, String?>(
+          (p) => p?.state.currentTrack?.id,
+        );
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    online.isPashtoDiscoveryMode
+                        ? 'Online Music • Pashto Discovery (Jamendo)'
+                        : 'Online Music • Jamendo',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (online.searchResults.isNotEmpty)
+                  Text(
+                    '${online.searchResults.length} tracks',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (online.isSearching)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(
+                  child: CircularProgressIndicator(color: Color(0xFFA078FF)),
+                ),
+              )
+            else if (online.searchFailure != null)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: cardSurface,
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.cloud_off_rounded,
+                      color: Color(0xFFD0BCFF),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        online.searchFailure!.message,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => online.search(online.searchQuery),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              )
+            else if (online.searchResults.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: cardSurface,
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+                ),
+                child: Text(
+                  online.isPashtoDiscoveryMode
+                      ? 'No suitable Pashto tracks were found in Jamendo for this query.'
+                      : 'No Jamendo tracks matched "${online.searchQuery.trim()}".',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else ...[
+              ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: online.searchResults.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final track = online.searchResults[index];
+                  final isActive = currentTrackId == 'jamendo_${track.id}';
+                  final subtitleParts = <String>[
+                    track.artistName,
+                    if (track.albumName != null && track.albumName!.isNotEmpty)
+                      track.albumName!,
+                    track.formattedDuration,
+                    if (online.isPashtoDiscoveryMode)
+                      track.isVerifiedPashto
+                          ? 'Verified Pashto (ps)'
+                          : 'Search match',
+                  ];
+                  return Material(
+                    color: isActive
+                        ? const Color(0xFFA078FF).withValues(alpha: 0.16)
+                        : cardSurface,
+                    borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+                    child: ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          AppDimensions.radiusMd,
+                        ),
+                      ),
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: AppNetworkImage(
+                          imageUrl: track.albumImage,
+                          width: 46,
+                          height: 46,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      title: Text(
+                        track.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: isActive ? const Color(0xFFD0BCFF) : null,
+                        ),
+                      ),
+                      subtitle: Text(
+                        subtitleParts.join(' • '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: Icon(
+                        isActive
+                            ? Icons.graphic_eq_rounded
+                            : Icons.play_circle_outline_rounded,
+                        color: const Color(0xFFD0BCFF),
+                      ),
+                      onTap: () => onPlayTrack(track, online.searchResults),
+                    ),
+                  );
+                },
+              ),
+              if (online.hasMoreSearch)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Center(
+                    child: OutlinedButton(
+                      onPressed: online.isLoadingMoreSearch
+                          ? null
+                          : online.loadMoreSearchResults,
+                      child: Text(
+                        online.isLoadingMoreSearch
+                            ? 'Loading...'
+                            : 'Load More Online Results',
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

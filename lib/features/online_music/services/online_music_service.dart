@@ -1,0 +1,123 @@
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_endpoints.dart';
+import '../models/online_track_model.dart';
+
+/// Client service communicating exclusively with the Cadence AI Dart backend's
+/// `/api/v1/music/online/*` Jamendo proxy endpoints.
+///
+/// Jamendo API credentials never exist in Flutter.
+class OnlineMusicService {
+  OnlineMusicService({ApiClient? apiClient})
+    : _apiClient = apiClient ?? ApiClient();
+
+  final ApiClient _apiClient;
+
+  /// `GET /api/v1/music/online/search?q=<query>&limit=<limit>&offset=<offset>`
+  Future<OnlineTrackPageResult> searchTracks({
+    required String query,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicSearch,
+      queryParameters: <String, String>{
+        'q': query.trim(),
+        'limit': '$limit',
+        'offset': '$offset',
+      },
+    );
+    return _parseTrackPage(response, limit: limit, offset: offset);
+  }
+
+  /// `GET /api/v1/music/online/trending?limit=<limit>&offset=<offset>`
+  Future<OnlineTrackPageResult> getTrendingTracks({
+    int limit = 20,
+    int offset = 0,
+    String order = 'popularity_week',
+  }) async {
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicTrending,
+      queryParameters: <String, String>{
+        'limit': '$limit',
+        'offset': '$offset',
+        'order': order,
+      },
+    );
+    return _parseTrackPage(response, limit: limit, offset: offset);
+  }
+
+  /// `GET /api/v1/music/online/track/<id>`
+  Future<OnlineTrackModel?> getTrackDetails(String trackId) async {
+    final cleaned = trackId.replaceFirst('jamendo_', '').trim();
+    if (cleaned.isEmpty) return null;
+    final response = await _apiClient.get(ApiEndpoints.onlineMusicTrack(cleaned));
+    final data = response['data'] is Map<String, dynamic>
+        ? response['data'] as Map<String, dynamic>
+        : response;
+    final rawTrack = data['track'];
+    if (rawTrack is! Map<String, dynamic>) return null;
+    final parsed = OnlineTrackModel.fromMap(rawTrack);
+    return parsed.id.isNotEmpty ? parsed : null;
+  }
+
+  /// `GET /api/v1/music/online/genres`
+  Future<List<OnlineGenreModel>> getGenres() async {
+    final response = await _apiClient.get(ApiEndpoints.onlineMusicGenres);
+    final data = response['data'] is Map<String, dynamic>
+        ? response['data'] as Map<String, dynamic>
+        : response;
+    final rawGenres = data['genres'];
+    if (rawGenres is! List) return const <OnlineGenreModel>[];
+    return rawGenres
+        .whereType<Map<String, dynamic>>()
+        .map(OnlineGenreModel.fromMap)
+        .where((g) => g.id.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  /// `GET /api/v1/music/online/genres?genre=<genre>&limit=<limit>&offset=<offset>`
+  Future<OnlineTrackPageResult> getTracksByGenre({
+    required String genre,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicGenres,
+      queryParameters: <String, String>{
+        'genre': genre.trim().toLowerCase(),
+        'limit': '$limit',
+        'offset': '$offset',
+      },
+    );
+    return _parseTrackPage(response, limit: limit, offset: offset);
+  }
+
+  static OnlineTrackPageResult _parseTrackPage(
+    Map<String, dynamic> response, {
+    required int limit,
+    required int offset,
+  }) {
+    final data = response['data'] is Map<String, dynamic>
+        ? response['data'] as Map<String, dynamic>
+        : response;
+    final rawTracks = data['tracks'];
+    final tracks = rawTracks is List
+        ? rawTracks
+              .whereType<Map<String, dynamic>>()
+              .map(OnlineTrackModel.fromMap)
+              .where((t) => t.id.isNotEmpty && t.isPlayable)
+              .toList(growable: false)
+        : const <OnlineTrackModel>[];
+
+    final pagination = data['pagination'] is Map<String, dynamic>
+        ? data['pagination'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+
+    return OnlineTrackPageResult(
+      tracks: tracks,
+      limit: (pagination['limit'] as num?)?.toInt() ?? limit,
+      offset: (pagination['offset'] as num?)?.toInt() ?? offset,
+      hasMore: pagination['hasMore'] as bool? ?? false,
+    );
+  }
+}

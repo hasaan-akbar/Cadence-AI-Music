@@ -5,6 +5,7 @@ import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/cadence_logo_widget.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/auth_header.dart';
 import '../widgets/auth_text_field.dart';
@@ -334,11 +335,6 @@ class _RecoveryHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final outerCircle = isDark ? const Color(0xFF1F1F28) : AppColors.cardLight;
-    final innerCircle = isDark
-        ? const Color(0xFF292933)
-        : AppColors.surfaceLight;
 
     return Column(
       children: [
@@ -365,29 +361,14 @@ class _RecoveryHero extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 80,
-                      height: 80,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: outerCircle,
-                      ),
-                      child: Center(
-                        child: Container(
-                          width: 56,
-                          height: 56,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: innerCircle,
-                          ),
-                          child: const Icon(
-                            Icons.lock_reset,
-                            size: 30,
-                            color: Color(0xFFD0BCFF),
-                          ),
-                        ),
-                      ),
+                  const Center(
+                    child: CadenceLogoWidget(
+                      width: 78,
+                      height: 78,
+                      circular: true,
+                      showFrame: true,
+                      showGlow: true,
+                      padding: EdgeInsets.all(2),
                     ),
                   ),
                   Positioned(
@@ -396,14 +377,18 @@ class _RecoveryHero extends StatelessWidget {
                     child: Container(
                       width: 28,
                       height: 28,
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Color(0xFF00A74B),
+                        color: const Color(0xFFA078FF),
+                        border: Border.all(
+                          color: const Color(0xFF13121C),
+                          width: 2,
+                        ),
                       ),
                       child: const Icon(
-                        Icons.graphic_eq,
+                        Icons.lock_reset,
                         size: 16,
-                        color: Color(0xFF003111),
+                        color: Color(0xFF23005C),
                       ),
                     ),
                   ),
@@ -851,7 +836,24 @@ class _TokenResetCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Complete Password Reset', style: theme.textTheme.titleMedium),
+            Row(
+              children: [
+                const CadenceLogoWidget(
+                  width: 28,
+                  height: 28,
+                  showFrame: true,
+                  borderRadius: 8,
+                  padding: EdgeInsets.all(1),
+                ),
+                const SizedBox(width: AppDimensions.sm),
+                Expanded(
+                  child: Text(
+                    'Complete Password Reset',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: AppDimensions.xs),
             Text(
               'Paste the recovery token from your email and choose a new '
