@@ -1,20 +1,24 @@
 import 'dart:async';
-import 'dart:io' show FileSystemException;
+import 'dart:io' show File, FileSystemException, HttpException, SocketException;
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/services/connectivity_service.dart';
 import '../../../core/utils/logger.dart';
 import '../../../shared/enums/playback_status.dart';
 import '../../../shared/enums/repeat_mode.dart';
 import '../../audio_settings/models/audio_settings_model.dart';
 import '../../audio_settings/providers/audio_settings_provider.dart';
 import '../../lyrics/providers/lyrics_provider.dart';
+import '../../online_music/services/online_music_service.dart';
 import '../models/playback_state_model.dart';
 import '../models/track_model.dart';
 import '../repositories/player_repository.dart';
 import '../services/audio_player_service.dart';
 import '../services/cadence_audio_handler.dart';
 import '../services/media_artwork_cache_service.dart';
+import '../services/playback_session_storage_service.dart';
+import '../services/stream_security_policy.dart';
 import 'queue_provider.dart';
 
 /// Manages active track playback state, real audio engine streams, queue
@@ -29,6 +33,9 @@ class PlayerProvider extends ChangeNotifier {
     AudioSettingsProvider? audioSettingsProvider,
     BackgroundMediaBridge? mediaBridge,
     MediaArtworkCacheService? artworkCacheService,
+    OnlineMusicService? onlineMusicService,
+    ConnectivityService? connectivityService,
+    PlaybackSessionStorageService? sessionStorage,
     this.readAccessToken,
     this.verifyLocalTrackAccessible,
     this.onLocalDurationDecoded,
@@ -37,9 +44,15 @@ class PlayerProvider extends ChangeNotifier {
        _queueProvider = queueProvider,
        _lyricsProvider = lyricsProvider,
        _mediaBridge = mediaBridge,
-       _artworkCache = artworkCacheService ?? MediaArtworkCacheService() {
+       _artworkCache = artworkCacheService ?? MediaArtworkCacheService(),
+       _onlineMusicService = onlineMusicService ?? OnlineMusicService(),
+       _ownsConnectivityService = connectivityService == null,
+       _connectivityService = connectivityService ?? ConnectivityService(),
+       _sessionStorage = sessionStorage ?? PlaybackSessionStorageService() {
     _bindEngineStreams();
     _bindMediaBridge();
+    _bindConnectivityEvents();
+    _bindQueueListener();
     if (audioSettingsProvider != null) {
       attachAudioSettings(audioSettingsProvider);
     }
@@ -51,6 +64,10 @@ class PlayerProvider extends ChangeNotifier {
   AudioSettingsProvider? _audioSettingsProvider;
   BackgroundMediaBridge? _mediaBridge;
   final MediaArtworkCacheService _artworkCache;
+  final OnlineMusicService _onlineMusicService;
+  final bool _ownsConnectivityService;
+  final ConnectivityService _connectivityService;
+  final PlaybackSessionStorageService _sessionStorage;
   final Future<String?> Function()? readAccessToken;
   final Future<bool> Function(String trackId)? verifyLocalTrackAccessible;
   final Future<void> Function(String trackId, Duration duration)?
@@ -67,15 +84,35 @@ class PlayerProvider extends ChangeNotifier {
   bool _isDisposed = false;
   bool _isCrossfadeAdvancing = false;
   bool _isEqualizerAbBypassed = false;
+  bool _manuallyPaused = false;
+  bool _isRecoveringNetwork = false;
+  bool _isRestoringSession = false;
+  bool _hasRestoredSession = false;
+  bool _restoredAwaitingEngineLoad = false;
+  bool _wasPlayingBeforeRestore = false;
+  bool _suppressQueuePersist = false;
+  TrackModel? _pendingNetworkRecoveryTrack;
+  Duration _pendingRecoveryPosition = Duration.zero;
   int _loadToken = 0;
+  Timer? _persistDebounce;
+  DateTime? _lastPositionPersistedAt;
 
   static const double _normalizedGainCeiling = 0.88;
+  static const Duration _persistDebounceDelay = Duration(milliseconds: 400);
+  static const Duration _positionPersistInterval = Duration(seconds: 5);
+
+  /// Whether the restored session was actively playing when last saved.
+  bool get wasPlayingBeforeRestore => _wasPlayingBeforeRestore;
+
+  /// Whether cold-start session restoration has already run.
+  bool get hasRestoredSession => _hasRestoredSession;
 
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration>? _bufferedSub;
   StreamSubscription<Duration>? _durationSub;
   StreamSubscription<PlaybackStatus>? _statusSub;
   StreamSubscription<void>? _completedSub;
+  StreamSubscription<bool>? _connectivitySub;
 
   PlaybackStateModel get state => _state;
   QueueProvider? get queueProvider => _queueProvider;
@@ -183,7 +220,11 @@ class PlayerProvider extends ChangeNotifier {
     QueueProvider? queueProvider,
     LyricsProvider? lyricsProvider,
   }) {
-    if (queueProvider != null) _queueProvider = queueProvider;
+    if (queueProvider != null && !identical(_queueProvider, queueProvider)) {
+      _queueProvider?.removeListener(_onQueueChanged);
+      _queueProvider = queueProvider;
+      _bindQueueListener();
+    }
     if (lyricsProvider != null) _lyricsProvider = lyricsProvider;
   }
 
@@ -237,7 +278,241 @@ class PlayerProvider extends ChangeNotifier {
 
     _requestNotificationPermissionOnce();
 
+    // Flush current position before switching to a new track.
+    if (_state.currentTrack != null && _state.currentTrack!.id != track.id) {
+      unawaited(persistSessionNow());
+    }
+    _restoredAwaitingEngineLoad = false;
+    _manuallyPaused = false;
+    _clearPendingNetworkRecovery();
     _isCrossfadeAdvancing = false;
+    _schedulePersistSession();
+    await _startTrackWithRecovery(
+      track: track,
+      loadToken: token,
+      resumePosition: Duration.zero,
+      allowUrlRefresh: track.isJamendo,
+    );
+  }
+
+  void _bindQueueListener() {
+    _queueProvider?.removeListener(_onQueueChanged);
+    _queueProvider?.addListener(_onQueueChanged);
+  }
+
+  void _onQueueChanged() {
+    if (_isDisposed || _suppressQueuePersist || _isRestoringSession) return;
+    _schedulePersistSession();
+  }
+
+  /// Schedules a debounced local persistence write so rapid queue or settings
+  /// edits batch cleanly without excessive disk I/O.
+  void _schedulePersistSession() {
+    if (_isDisposed) return;
+    _persistDebounce?.cancel();
+    _persistDebounce = Timer(_persistDebounceDelay, () {
+      unawaited(persistSessionNow());
+    });
+  }
+
+  /// Immediately persists the authoritative queue and playback snapshot on
+  /// device (called on pause, track switch, stop, and app backgrounding).
+  Future<void> persistSessionNow() async {
+    _persistDebounce?.cancel();
+    if (_isDisposed) return;
+    final active = _state.currentTrack;
+    final queueTracks = _queueProvider?.queue ??
+        (active != null ? <TrackModel>[active] : const <TrackModel>[]);
+
+    if (queueTracks.isEmpty || active == null) {
+      await _sessionStorage.clearSession();
+      return;
+    }
+
+    final originalTracks = _queueProvider?.originalQueue ?? queueTracks;
+    final rawIndex = _queueProvider?.currentIndex ?? 0;
+    final clampedIndex = rawIndex.clamp(0, queueTracks.length - 1);
+    final posMs = _state.position.inMilliseconds < 0
+        ? 0
+        : _state.position.inMilliseconds;
+
+    final snapshot = PersistedPlaybackSession(
+      queue: queueTracks,
+      originalQueue: originalTracks.isNotEmpty ? originalTracks : queueTracks,
+      currentIndex: clampedIndex,
+      currentTrackId: active.id,
+      positionMs: posMs,
+      isShuffleEnabled: _state.isShuffleEnabled,
+      repeatMode: _state.repeatMode,
+      wasPlaying: _state.status == PlaybackStatus.playing && !_manuallyPaused,
+      contextLabel: _state.contextLabel,
+      savedAt: DateTime.now().toUtc(),
+    );
+    _lastPositionPersistedAt = DateTime.now().toUtc();
+    await _sessionStorage.saveSession(snapshot);
+  }
+
+  /// Restores the last persisted queue, track, position, shuffle, and repeat
+  /// state on cold start.
+  ///
+  /// By default (`autoResumeIfWasPlaying: false`), restores the session cleanly
+  /// in a paused state so audio never blasts unexpectedly during app startup.
+  /// When the user taps Play/Resume (or when `autoResumeIfWasPlaying: true` and
+  /// `session.wasPlaying == true`), loads the audio source (refreshing Jamendo
+  /// URLs if needed) and seeks to the saved playback position.
+  Future<bool> restorePersistedSession({
+    bool autoResumeIfWasPlaying = false,
+  }) async {
+    if (_isDisposed || _isRestoringSession || _hasRestoredSession) return false;
+    // Never overwrite an active track the user already started before restore.
+    if (_state.currentTrack != null) {
+      _hasRestoredSession = true;
+      return false;
+    }
+
+    _isRestoringSession = true;
+    final restoreToken = ++_loadToken;
+    try {
+      final session = await _sessionStorage.loadSession();
+      if (_isDisposed || restoreToken != _loadToken || session == null || session.isEmpty) {
+        _hasRestoredSession = true;
+        return false;
+      }
+
+      // Validate local files gracefully: if the saved current local track was
+      // deleted/moved, advance to the next accessible track without losing the
+      // rest of the queue.
+      var targetIndex = session.currentIndex.clamp(0, session.queue.length - 1);
+      var targetTrack = session.queue[targetIndex];
+      var restoredPosition = session.position;
+
+      if (targetTrack.isLocal && !(await _isLocalTrackAccessible(targetTrack))) {
+        final fallbackIdx = await _findNextAccessibleIndex(
+          session.queue,
+          startIndex: targetIndex,
+        );
+        if (_isDisposed || restoreToken != _loadToken) return false;
+        if (fallbackIdx == null) {
+          await _sessionStorage.clearSession();
+          _hasRestoredSession = true;
+          return false;
+        }
+        targetIndex = fallbackIdx;
+        targetTrack = session.queue[fallbackIdx];
+        restoredPosition = Duration.zero;
+      }
+
+      if (_isDisposed || restoreToken != _loadToken) return false;
+
+      _suppressQueuePersist = true;
+      try {
+        _queueProvider?.restoreQueueState(
+          queue: session.queue,
+          originalQueue: session.originalQueue,
+          currentIndex: targetIndex,
+          isShuffleEnabled: session.isShuffleEnabled,
+        );
+      } finally {
+        _suppressQueuePersist = false;
+      }
+
+      final clampedPos =
+          (targetTrack.duration > Duration.zero &&
+              restoredPosition > targetTrack.duration)
+          ? targetTrack.duration
+          : restoredPosition;
+
+      _wasPlayingBeforeRestore = session.wasPlaying;
+      _manuallyPaused = !session.wasPlaying;
+      _restoredAwaitingEngineLoad = true;
+      _activeMediaTrackId = targetTrack.id;
+      _activeMediaArtUri = null;
+
+      _state = _state.copyWith(
+        currentTrack: targetTrack,
+        status: PlaybackStatus.paused,
+        position: clampedPos,
+        bufferedPosition: Duration.zero,
+        duration: targetTrack.duration,
+        isShuffleEnabled: session.isShuffleEnabled,
+        repeatMode: session.repeatMode,
+        contextLabel: session.contextLabel,
+        clearError: true,
+      );
+      unawaited(_repository.setRepeatMode(session.repeatMode));
+      _syncLyricsPosition(clampedPos);
+      _syncMediaSessionItem(targetTrack, artUri: null);
+      _syncMediaSessionState();
+      _safeNotify();
+      _hasRestoredSession = true;
+
+      if (autoResumeIfWasPlaying && session.wasPlaying && !_manuallyPaused) {
+        _restoredAwaitingEngineLoad = false;
+        _state = _state.copyWith(
+          status: PlaybackStatus.loading,
+          clearError: true,
+        );
+        _syncMediaSessionState();
+        _safeNotify();
+        await _startTrackWithRecovery(
+          track: targetTrack,
+          loadToken: restoreToken,
+          resumePosition: clampedPos,
+          allowUrlRefresh: targetTrack.isJamendo,
+        );
+      }
+      return true;
+    } catch (e) {
+      AppLogger.warning(
+        'Playback session restoration failed safely: ${e.runtimeType}',
+        tag: 'PlayerProvider',
+      );
+      _hasRestoredSession = true;
+      return false;
+    } finally {
+      _isRestoringSession = false;
+    }
+  }
+
+  Future<bool> _isLocalTrackAccessible(TrackModel track) async {
+    if (!track.isLocal) return true;
+    if (verifyLocalTrackAccessible != null) {
+      try {
+        return await verifyLocalTrackAccessible!(track.id);
+      } catch (_) {
+        return false;
+      }
+    }
+    final uri = AudioPlayerService.resolveAudioUri(track.audioUrl);
+    if (uri == null) return false;
+    if (uri.scheme == 'file') {
+      return File.fromUri(uri).existsSync();
+    }
+    return uri.scheme == 'content';
+  }
+
+  Future<int?> _findNextAccessibleIndex(
+    List<TrackModel> queue, {
+    required int startIndex,
+  }) async {
+    for (var offset = 1; offset < queue.length; offset++) {
+      final idx = (startIndex + offset) % queue.length;
+      if (await _isLocalTrackAccessible(queue[idx])) {
+        return idx;
+      }
+    }
+    return null;
+  }
+
+  /// Starts playback of [track] with controlled single-retry recovery for
+  /// expired Jamendo stream URLs (`GET /api/v1/music/online/track/<id>`) and
+  /// network-interruption state preservation.
+  Future<void> _startTrackWithRecovery({
+    required TrackModel track,
+    required int loadToken,
+    required Duration resumePosition,
+    required bool allowUrlRefresh,
+  }) async {
     try {
       if (track.isLocal && verifyLocalTrackAccessible != null) {
         final readable = await verifyLocalTrackAccessible!(track.id);
@@ -249,10 +524,12 @@ class PlayerProvider extends ChangeNotifier {
       }
 
       final accessToken = track.isLocal ? null : await _readTokenSafely();
+      if (loadToken != _loadToken || _isDisposed) return;
+
       unawaited(
         _resolveAndPublishArtwork(
           track: track,
-          loadToken: token,
+          loadToken: loadToken,
           accessToken: accessToken,
         ),
       );
@@ -265,19 +542,45 @@ class PlayerProvider extends ChangeNotifier {
         volume: effectiveEngineVolume,
         repeatMode: _state.repeatMode,
       );
-      if (token != _loadToken || _isDisposed) return;
+      if (loadToken != _loadToken || _isDisposed) return;
+
+      // Respect manual pause if the user paused while loading/recovering.
+      if (_manuallyPaused) {
+        await _repository.pausePlayback();
+        return;
+      }
+
       unawaited(_syncEqualizerToEngine());
 
       final effectiveDuration =
           (decodedDuration != null && decodedDuration > Duration.zero)
           ? decodedDuration
           : track.duration;
+      var effectivePosition = Duration.zero;
+      if (resumePosition > Duration.zero) {
+        final clampedSeek =
+            (effectiveDuration > Duration.zero &&
+                resumePosition > effectiveDuration)
+            ? effectiveDuration
+            : resumePosition;
+        try {
+          await _repository.seekTo(clampedSeek);
+          effectivePosition = clampedSeek;
+        } catch (_) {
+          // Best-effort position restore; keep playback alive.
+        }
+        if (loadToken != _loadToken || _isDisposed) return;
+      }
+
+      _clearPendingNetworkRecovery();
       _state = _state.copyWith(
+        currentTrack: track,
         status: PlaybackStatus.playing,
+        position: effectivePosition,
         duration: effectiveDuration,
         clearError: true,
       );
-      _syncLyricsPosition(Duration.zero);
+      _syncLyricsPosition(effectivePosition);
       _syncMediaSessionItem(
         track,
         artUri: _activeMediaArtUri,
@@ -289,6 +592,7 @@ class PlayerProvider extends ChangeNotifier {
         tag: 'PlayerProvider',
       );
       _safeNotify();
+      _schedulePersistSession();
 
       if (track.isLocal &&
           effectiveDuration > Duration.zero &&
@@ -302,7 +606,58 @@ class PlayerProvider extends ChangeNotifier {
         );
       }
     } catch (e) {
-      if (token != _loadToken || _isDisposed) return;
+      if (loadToken != _loadToken || _isDisposed) return;
+
+      // 1. Controlled single-retry recovery for expired/invalid Jamendo URLs.
+      if (allowUrlRefresh &&
+          track.isJamendo &&
+          !_manuallyPaused &&
+          _isRecoverableExpiredUrlError(e)) {
+        final refreshedTrack = await _refreshJamendoTrack(
+          track: track,
+          loadToken: loadToken,
+        );
+        if (loadToken != _loadToken || _isDisposed || _manuallyPaused) return;
+        if (refreshedTrack != null) {
+          _state = _state.copyWith(
+            currentTrack: refreshedTrack,
+            status: PlaybackStatus.loading,
+            clearError: true,
+          );
+          _syncMediaSessionState();
+          _safeNotify();
+          await _startTrackWithRecovery(
+            track: refreshedTrack,
+            loadToken: loadToken,
+            resumePosition: resumePosition,
+            allowUrlRefresh: false,
+          );
+          return;
+        }
+      }
+
+      // 2. Network disconnect preservation for online tracks only (never local).
+      if (!track.isLocal && !_manuallyPaused && _isNetworkInterruptionError(e)) {
+        _pendingNetworkRecoveryTrack = track;
+        _pendingRecoveryPosition = resumePosition > Duration.zero
+            ? resumePosition
+            : _state.position;
+        const offlineMsg =
+            'Connection lost. Playback will resume when internet returns, or tap Retry.';
+        AppLogger.warning(
+          'Online playback interrupted by network loss (trackId=${track.id}, '
+          'savedPos=${_pendingRecoveryPosition.inSeconds}s)',
+          tag: 'PlayerProvider',
+        );
+        _state = _state.copyWith(
+          status: PlaybackStatus.error,
+          errorMessage: offlineMsg,
+        );
+        _syncMediaSessionState();
+        _safeNotify();
+        return;
+      }
+
       final friendly = _friendlyErrorMessage(e, isLocal: track.isLocal);
       AppLogger.error(
         'Playback failed for trackId=${track.id} (source=${track.sourceType.code}): $friendly',
@@ -318,14 +673,181 @@ class PlayerProvider extends ChangeNotifier {
     }
   }
 
+  /// Fetches fresh track metadata via `GET /api/v1/music/online/track/<id>` and
+  /// validates track ID, source, and HTTPS Jamendo stream URL before returning
+  /// an updated [TrackModel].
+  Future<TrackModel?> _refreshJamendoTrack({
+    required TrackModel track,
+    required int loadToken,
+  }) async {
+    try {
+      final rawId = track.id.replaceFirst('jamendo_', '').trim();
+      if (rawId.isEmpty) return null;
+      final fresh = await _onlineMusicService.getTrackDetails(rawId);
+      if (loadToken != _loadToken || _isDisposed || fresh == null) return null;
+      if (fresh.id != rawId || fresh.source.toLowerCase() != 'jamendo') {
+        return null;
+      }
+      final uri = Uri.tryParse(fresh.audioUrl.trim());
+      if (uri == null || !StreamSecurityPolicy.isValidJamendoStreamUri(uri)) {
+        return null;
+      }
+      return TrackModel(
+        id: track.id,
+        title: track.title,
+        artistId: track.artistId,
+        artistName: track.artistName,
+        albumId: track.albumId,
+        albumTitle: track.albumTitle,
+        audioUrl: fresh.audioUrl.trim(),
+        artworkUrl: (fresh.albumImage != null && fresh.albumImage!.isNotEmpty)
+            ? fresh.albumImage
+            : track.artworkUrl,
+        durationSeconds: track.durationSeconds > 0
+            ? track.durationSeconds
+            : fresh.durationSeconds,
+        language: track.language,
+        sourceType: track.sourceType,
+        sourceTrackId: track.sourceTrackId ?? fresh.effectiveSourceTrackId,
+        genre: track.genre ?? fresh.genre,
+        releaseDate: track.releaseDate ?? fresh.releaseDate,
+        licenseName: track.licenseName ?? fresh.licenseName,
+        licenseUrl: track.licenseUrl ?? fresh.licenseUrl,
+        shareUrl: track.shareUrl ?? fresh.shareUrl,
+        attributionText: track.attributionText ?? fresh.attributionText,
+        trackNumber: track.trackNumber,
+        importedAt: track.importedAt,
+      );
+    } catch (e) {
+      AppLogger.warning(
+        'Expired Jamendo URL refresh failed for trackId=${track.id}: ${e.runtimeType}',
+        tag: 'PlayerProvider',
+      );
+      return null;
+    }
+  }
+
+  static bool _isRecoverableExpiredUrlError(Object error) {
+    final text = error.toString().toLowerCase();
+    return text.contains('403') ||
+        text.contains('404') ||
+        text.contains('410') ||
+        text.contains('expired') ||
+        text.contains('source error') ||
+        text.contains('invalid response code');
+  }
+
+  static bool _isNetworkInterruptionError(Object error) {
+    if (error is SocketException ||
+        error is TimeoutException ||
+        error is HttpException) {
+      return true;
+    }
+    final text = error.toString().toLowerCase();
+    return text.contains('socketexception') ||
+        text.contains('failed host lookup') ||
+        text.contains('network is unreachable') ||
+        text.contains('connection closed') ||
+        text.contains('connection reset') ||
+        text.contains('connection aborted') ||
+        text.contains('timed out') ||
+        text.contains('no internet') ||
+        text.contains('offline');
+  }
+
+  void _clearPendingNetworkRecovery() {
+    _pendingNetworkRecoveryTrack = null;
+    _pendingRecoveryPosition = Duration.zero;
+  }
+
+  void _bindConnectivityEvents() {
+    _connectivitySub = _connectivityService.onConnectivityChanged.listen((
+      isOnline,
+    ) {
+      if (isOnline) {
+        unawaited(_recoverPendingOnlineTrack());
+      }
+    });
+  }
+
+  /// Called on app resume (or explicit connectivity signal) to check whether
+  /// connectivity has returned and recover an interrupted online stream.
+  Future<void> onNetworkPossiblyRestored() async {
+    if (_isDisposed ||
+        _manuallyPaused ||
+        _pendingNetworkRecoveryTrack == null) {
+      return;
+    }
+    final online = await _connectivityService.checkAndNotify();
+    if (online) {
+      await _recoverPendingOnlineTrack();
+    }
+  }
+
+  Future<void> _recoverPendingOnlineTrack() async {
+    if (_isDisposed || _manuallyPaused || _isRecoveringNetwork) return;
+    final pending = _pendingNetworkRecoveryTrack;
+    final active = _state.currentTrack;
+    if (pending == null ||
+        pending.isLocal ||
+        active == null ||
+        active.id != pending.id) {
+      _clearPendingNetworkRecovery();
+      return;
+    }
+
+    _isRecoveringNetwork = true;
+    final resumePos = _pendingRecoveryPosition;
+    final token = ++_loadToken;
+    _state = _state.copyWith(
+      status: PlaybackStatus.loading,
+      clearError: true,
+    );
+    _syncMediaSessionState();
+    _safeNotify();
+
+    try {
+      await _startTrackWithRecovery(
+        track: pending,
+        loadToken: token,
+        resumePosition: resumePos,
+        allowUrlRefresh: pending.isJamendo,
+      );
+    } finally {
+      _isRecoveringNetwork = false;
+    }
+  }
+
   /// Resumes the paused track (or replays the active track if idle/completed).
   Future<void> resume() async {
     final track = _state.currentTrack;
     if (track == null) return;
-    if (_state.status == PlaybackStatus.completed ||
+    _manuallyPaused = false;
+    if (_restoredAwaitingEngineLoad ||
+        _state.status == PlaybackStatus.completed ||
         _state.status == PlaybackStatus.error ||
         _state.status == PlaybackStatus.idle) {
-      await playTrack(track);
+      final wasRestored = _restoredAwaitingEngineLoad;
+      _restoredAwaitingEngineLoad = false;
+      final resumePos = (wasRestored || _state.status == PlaybackStatus.error)
+          ? (_pendingRecoveryPosition > Duration.zero
+                ? _pendingRecoveryPosition
+                : _state.position)
+          : Duration.zero;
+      final token = ++_loadToken;
+      _clearPendingNetworkRecovery();
+      _state = _state.copyWith(
+        status: PlaybackStatus.loading,
+        clearError: true,
+      );
+      _syncMediaSessionState();
+      _safeNotify();
+      await _startTrackWithRecovery(
+        track: track,
+        loadToken: token,
+        resumePosition: resumePos,
+        allowUrlRefresh: track.isJamendo,
+      );
       return;
     }
     try {
@@ -347,11 +869,14 @@ class PlayerProvider extends ChangeNotifier {
   }
 
   Future<void> pause() async {
+    _manuallyPaused = true;
+    _clearPendingNetworkRecovery();
     try {
       await _repository.pausePlayback();
       _state = _state.copyWith(status: PlaybackStatus.paused);
       _syncMediaSessionState();
       _safeNotify();
+      unawaited(persistSessionNow());
     } catch (e) {
       _state = _state.copyWith(
         status: PlaybackStatus.error,
@@ -443,6 +968,7 @@ class PlayerProvider extends ChangeNotifier {
     _queueProvider?.setShuffle(enabled);
     _syncMediaSessionState();
     _safeNotify();
+    _schedulePersistSession();
   }
 
   /// Cycles repeat mode (`off -> all -> one -> off`) and configures engine loop.
@@ -456,6 +982,7 @@ class PlayerProvider extends ChangeNotifier {
     _state = _state.copyWith(repeatMode: mode);
     _syncMediaSessionState();
     _safeNotify();
+    _schedulePersistSession();
     await _repository.setRepeatMode(mode);
   }
 
@@ -478,8 +1005,13 @@ class PlayerProvider extends ChangeNotifier {
       _queueProvider?.clearUpcoming();
       return;
     }
+    _loadToken++;
+    _manuallyPaused = false;
+    _restoredAwaitingEngineLoad = false;
+    _clearPendingNetworkRecovery();
     _queueProvider?.clearQueue();
     await _repository.stopPlayback();
+    unawaited(_sessionStorage.clearSession());
     _activeMediaTrackId = null;
     _activeMediaArtUri = null;
     _mediaBridge?.clearSession();
@@ -585,6 +1117,7 @@ class PlayerProvider extends ChangeNotifier {
       _state = _state.copyWith(position: position);
       _syncLyricsPosition(position);
       _applyCrossfadeWindowIfNeeded(position);
+      _persistPositionThrottled();
       _safeNotify();
     });
 
@@ -812,9 +1345,21 @@ class PlayerProvider extends ChangeNotifier {
     }
   }
 
+  void _persistPositionThrottled() {
+    if (_isDisposed || _state.status != PlaybackStatus.playing) return;
+    final now = DateTime.now().toUtc();
+    final last = _lastPositionPersistedAt;
+    if (last == null || now.difference(last) >= _positionPersistInterval) {
+      _lastPositionPersistedAt = now;
+      unawaited(persistSessionNow());
+    }
+  }
+
   @override
   void dispose() {
     _isDisposed = true;
+    _persistDebounce?.cancel();
+    _queueProvider?.removeListener(_onQueueChanged);
     _mediaBridge?.unbindCallbacks();
     _audioSettingsProvider?.removeListener(_onAudioSettingsChanged);
     unawaited(_positionSub?.cancel());
@@ -822,6 +1367,10 @@ class PlayerProvider extends ChangeNotifier {
     unawaited(_durationSub?.cancel());
     unawaited(_statusSub?.cancel());
     unawaited(_completedSub?.cancel());
+    unawaited(_connectivitySub?.cancel());
+    if (_ownsConnectivityService) {
+      unawaited(_connectivityService.dispose());
+    }
     unawaited(_repository.dispose());
     super.dispose();
   }

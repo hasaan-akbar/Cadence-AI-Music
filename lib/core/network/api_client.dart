@@ -28,15 +28,51 @@ class ApiClient {
        ),
        _connectTimeout = connectTimeout ?? ApiConstants.connectTimeout,
        _receiveTimeout = receiveTimeout ?? ApiConstants.receiveTimeout,
-       _httpClient = httpClient ?? HttpClient() {
+       _ownsHttpClient = httpClient == null && _isTestRuntime,
+       _httpClient =
+           httpClient ??
+           (_isTestRuntime
+               ? (HttpClient()
+                 ..connectionTimeout =
+                     connectTimeout ?? ApiConstants.connectTimeout)
+               : _acquireSharedHttpClient(
+                   connectTimeout ?? ApiConstants.connectTimeout,
+                 )) {
     _httpClient.connectionTimeout = _connectTimeout;
+  }
+
+  static bool get _isTestRuntime =>
+      Platform.environment.containsKey('FLUTTER_TEST');
+
+  static HttpClient? _sharedHttpClient;
+
+  /// Shares a single keep-alive TLS connection pool across all feature API
+  /// services in production/development, reducing TLS handshakes, latency,
+  /// battery drain, and idle socket memory.
+  static HttpClient _acquireSharedHttpClient(Duration connectTimeout) {
+    final existing = _sharedHttpClient;
+    if (existing != null) return existing;
+    final created = HttpClient()
+      ..connectionTimeout = connectTimeout
+      ..idleTimeout = const Duration(seconds: 15)
+      ..maxConnectionsPerHost = 6;
+    _sharedHttpClient = created;
+    return created;
   }
 
   final AppEnvironment _environment;
   final String _baseUrl;
   final Duration _connectTimeout;
   final Duration _receiveTimeout;
+  final bool _ownsHttpClient;
   final HttpClient _httpClient;
+
+  /// Closes the underlying [HttpClient] if owned exclusively by this instance.
+  void close({bool force = false}) {
+    if (_ownsHttpClient) {
+      _httpClient.close(force: force);
+    }
+  }
 
   String get baseUrl => _baseUrl;
 
@@ -406,6 +442,21 @@ class ApiClient {
       fallbackMessage =
           'Access denied. You do not have permission to perform this action.';
       fallbackCode = 'forbidden';
+    } else if (response.statusCode == HttpStatus.notFound) {
+      fallbackMessage = 'The requested resource could not be found.';
+      fallbackCode = 'not_found';
+    } else if (response.statusCode == HttpStatus.conflict) {
+      fallbackMessage =
+          'This action conflicts with existing data. Please review and try again.';
+      fallbackCode = 'conflict';
+    } else if (response.statusCode == HttpStatus.unprocessableEntity) {
+      fallbackMessage =
+          'Some submitted fields are invalid. Please check your input and try again.';
+      fallbackCode = 'validation_error';
+    } else if (response.statusCode == HttpStatus.tooManyRequests) {
+      fallbackMessage =
+          'Too many requests. Please wait a moment and try again.';
+      fallbackCode = 'rate_limited';
     } else if (isGatewayUnavailable) {
       fallbackMessage =
           'Cadence AI servers are temporarily unavailable. Please try again shortly.';

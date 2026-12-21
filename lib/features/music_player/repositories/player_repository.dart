@@ -1,4 +1,3 @@
-import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../shared/enums/playback_status.dart';
@@ -6,6 +5,7 @@ import '../../../shared/enums/repeat_mode.dart';
 import '../models/track_model.dart';
 import '../services/audio_player_service.dart';
 import '../services/playback_service.dart';
+import '../services/stream_security_policy.dart';
 
 /// Repository abstracting real audio playback commands, live engine streams,
 /// and authenticated backend playback persistence (`POST /api/v1/home/recently-played`).
@@ -33,10 +33,19 @@ class PlayerRepository {
     double volume = 1.0,
     PlayerRepeatMode repeatMode = PlayerRepeatMode.off,
   }) async {
-    // Only attach Cadence Bearer JWT and quality headers when streaming from
-    // our own backend. Never leak credentials to external CDNs such as Jamendo.
-    final shouldAttachBackendHeaders = _isCadenceBackendAudioUrl(track);
-    final headers = shouldAttachBackendHeaders
+    // Only attach Cadence Bearer JWT and quality headers when the resolved
+    // stream URI strictly matches the trusted Cadence backend origin. Never
+    // leak credentials to external CDNs such as *.jamendo.com.
+    final resolvedUri = AudioPlayerService.resolveAudioUri(track.audioUrl);
+    final shouldAttachBackendHeaders =
+        !track.isLocal &&
+        !track.isJamendo &&
+        resolvedUri != null &&
+        StreamSecurityPolicy.isTrustedBackendOrigin(
+          resolvedUri,
+          backendBaseUrl: _apiClient.baseUrl,
+        );
+    final rawHeaders = shouldAttachBackendHeaders
         ? <String, String>{
             if (accessToken != null && accessToken.isNotEmpty)
               ...ApiClient.bearerHeaders(accessToken),
@@ -44,21 +53,19 @@ class PlayerRepository {
               'X-Cadence-Audio-Quality': audioQuality.trim(),
           }
         : const <String, String>{};
+    final headers = resolvedUri == null
+        ? null
+        : StreamSecurityPolicy.filterHeadersForUri(
+            resolvedUri,
+            rawHeaders,
+            backendBaseUrl: _apiClient.baseUrl,
+          );
     return _playbackService.loadAndPlay(
       track,
-      headers: headers.isEmpty ? null : headers,
+      headers: headers,
       volume: volume,
       repeatMode: repeatMode,
     );
-  }
-
-  static bool _isCadenceBackendAudioUrl(TrackModel track) {
-    if (track.isLocal || track.isJamendo) return false;
-    final raw = track.audioUrl.trim();
-    if (raw.isEmpty) return false;
-    if (raw.startsWith('/api/') || raw.startsWith('/ai/')) return true;
-    final base = ApiConstants.baseUrl.trim();
-    return base.isNotEmpty && raw.startsWith(base);
   }
 
   Future<void> resumePlayback() => _playbackService.resume();

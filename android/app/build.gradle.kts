@@ -35,10 +35,27 @@ android {
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreProperties.getProperty("storePassword")
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
+                val rawStoreFile = keystoreProperties.getProperty("storeFile")?.trim().orEmpty()
+                val rawStorePassword = keystoreProperties.getProperty("storePassword")?.trim().orEmpty()
+                val rawKeyAlias = keystoreProperties.getProperty("keyAlias")?.trim().orEmpty()
+                val rawKeyPassword = keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
+
+                require(rawStoreFile.isNotEmpty()) { "storeFile is missing in android/key.properties" }
+                require(rawStorePassword.isNotEmpty()) { "storePassword is missing in android/key.properties" }
+                require(rawKeyAlias.isNotEmpty()) { "keyAlias is missing in android/key.properties" }
+                require(rawKeyPassword.isNotEmpty()) { "keyPassword is missing in android/key.properties" }
+
+                val resolvedStoreFile = rootProject.file(rawStoreFile).let { candidate ->
+                    if (candidate.exists()) candidate else file(rawStoreFile)
+                }
+                require(resolvedStoreFile.exists()) {
+                    "Release keystore not found at ${resolvedStoreFile.path}"
+                }
+
+                storeFile = resolvedStoreFile
+                storePassword = rawStorePassword
+                keyAlias = rawKeyAlias
+                keyPassword = rawKeyPassword
             }
         }
     }

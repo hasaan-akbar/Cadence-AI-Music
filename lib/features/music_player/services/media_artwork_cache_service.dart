@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../../../core/constants/api_constants.dart';
+import 'stream_security_policy.dart';
 import '../../../core/utils/logger.dart';
 import '../models/track_model.dart';
 
@@ -160,8 +161,9 @@ class MediaArtworkCacheService {
   }
 
   bool _shouldAttachAuth(String url) {
-    final base = ApiConstants.baseUrl.trim();
-    return base.isNotEmpty && url.startsWith(base);
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    return StreamSecurityPolicy.isTrustedBackendOrigin(uri);
   }
 
   Future<Directory> _ensureCacheDirectory() async {
@@ -186,12 +188,47 @@ class MediaArtworkCacheService {
 
     final client = HttpClient()..connectionTimeout = _downloadTimeout;
     try {
-      final request = await client.getUrl(uri).timeout(_downloadTimeout);
-      if (accessToken != null && accessToken.isNotEmpty) {
-        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $accessToken');
+      var currentUri = uri;
+      var sendAuth =
+          accessToken != null &&
+          accessToken.isNotEmpty &&
+          StreamSecurityPolicy.isTrustedBackendOrigin(currentUri);
+      HttpClientResponse? response;
+
+      for (var hop = 0; hop < 4; hop++) {
+        final request = await client
+            .getUrl(currentUri)
+            .timeout(_downloadTimeout);
+        request.followRedirects = false;
+        if (sendAuth) {
+          request.headers.set(
+            HttpHeaders.authorizationHeader,
+            'Bearer $accessToken',
+          );
+        }
+        final candidate = await request.close().timeout(_downloadTimeout);
+        if (candidate.isRedirect) {
+          final location = candidate.headers.value(HttpHeaders.locationHeader);
+          await candidate.drain<void>();
+          if (location == null || location.trim().isEmpty) return null;
+          final nextUri = currentUri.resolve(location.trim());
+          // Never forward Cadence Authorization across origins on redirect.
+          sendAuth =
+              sendAuth &&
+              StreamSecurityPolicy.shouldPreserveAuthOnRedirect(
+                currentUri,
+                nextUri,
+              );
+          currentUri = nextUri;
+          continue;
+        }
+        response = candidate;
+        break;
       }
-      final response = await request.close().timeout(_downloadTimeout);
-      if (response.statusCode < 200 || response.statusCode >= 300) {
+
+      if (response == null ||
+          response.statusCode < 200 ||
+          response.statusCode >= 300) {
         return null;
       }
 

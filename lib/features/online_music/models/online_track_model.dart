@@ -9,6 +9,7 @@ class OnlineTrackModel {
     required this.name,
     required this.artistName,
     required this.audioUrl,
+    this.sourceTrackId,
     this.artistId,
     this.albumId,
     this.albumName,
@@ -19,12 +20,15 @@ class OnlineTrackModel {
     this.language,
     this.releaseDate,
     this.audioDownloadAllowed = false,
+    this.licenseName,
     this.licenseUrl,
     this.shareUrl,
+    this.attributionText,
     this.source = 'jamendo',
   });
 
   final String id;
+  final String? sourceTrackId;
   final String name;
   final String? artistId;
   final String artistName;
@@ -38,9 +42,17 @@ class OnlineTrackModel {
   final String? language;
   final String? releaseDate;
   final bool audioDownloadAllowed;
+  final String? licenseName;
   final String? licenseUrl;
   final String? shareUrl;
+  final String? attributionText;
   final String source;
+
+  /// Canonical provider-specific track identifier (defaults to [id]).
+  String get effectiveSourceTrackId =>
+      (sourceTrackId != null && sourceTrackId!.trim().isNotEmpty)
+      ? sourceTrackId!.trim()
+      : id;
 
   /// True only when Jamendo's `musicinfo.lang` explicitly reports Pashto (`ps`).
   bool get isVerifiedPashto => language?.trim().toLowerCase() == 'ps';
@@ -60,9 +72,46 @@ class OnlineTrackModel {
     return '$m:${s.toString().padLeft(2, '0')}';
   }
 
+  /// Derives a Creative Commons license identifier (e.g. `CC BY-NC-SA 3.0`)
+  /// strictly from a validated `creativecommons.org/licenses/...` URL.
+  /// Returns `null` when absent or unrecognized — never fabricates a license.
+  static String? deriveLicenseName(String? rawUrl) {
+    final safe = _cleanHttpUrl(rawUrl);
+    if (safe == null) return null;
+    final uri = Uri.tryParse(safe);
+    if (uri == null) return null;
+    final host = uri.host.toLowerCase();
+    if (host != 'creativecommons.org' && !host.endsWith('.creativecommons.org')) {
+      return null;
+    }
+    final segments = uri.pathSegments
+        .map((s) => s.trim().toLowerCase())
+        .where((s) => s.isNotEmpty)
+        .toList(growable: false);
+    if (segments.length >= 2 &&
+        segments[0] == 'publicdomain' &&
+        segments[1] == 'zero') {
+      final ver = segments.length >= 3 ? segments[2] : '';
+      return ver.isNotEmpty ? 'CC0 $ver' : 'CC0';
+    }
+    if (segments.length >= 2 && segments[0] == 'licenses') {
+      final code = segments[1].toUpperCase();
+      if (!RegExp(r'^[A-Z0-9\-]+$').hasMatch(code)) return null;
+      final version =
+          segments.length >= 3 &&
+              RegExp(r'^\d+(\.\d+)?$').hasMatch(segments[2])
+          ? ' ${segments[2]}'
+          : '';
+      return 'CC $code$version';
+    }
+    return null;
+  }
+
   /// Maps this Jamendo track into the unified [TrackModel] consumed by
-  /// `PlayerProvider`, `QueueProvider`, `MiniPlayer`, and `FullPlayerScreen`.
+  /// `PlayerProvider`, `QueueProvider`, `MiniPlayer`, and `FullPlayerScreen`,
+  /// preserving source identity, genre, release date, and licensing metadata.
   TrackModel toTrackModel() {
+    final resolvedLicenseName = licenseName ?? deriveLicenseName(licenseUrl);
     return TrackModel(
       id: 'jamendo_$id',
       title: name,
@@ -73,33 +122,81 @@ class OnlineTrackModel {
       audioUrl: audioUrl,
       artworkUrl: albumImage,
       durationSeconds: durationSeconds,
-      sourceType: AudioSourceType.jamendo,
+      sourceType: AudioSourceType.fromCode(source),
+      sourceTrackId: effectiveSourceTrackId,
+      genre: genre ?? (genres.isNotEmpty ? genres.first : null),
+      releaseDate: releaseDate,
+      licenseName: resolvedLicenseName,
+      licenseUrl: licenseUrl,
+      shareUrl: shareUrl,
+      attributionText: attributionText,
     );
+  }
+
+  static String? _cleanOptional(Object? raw) {
+    if (raw == null) return null;
+    final text = raw
+        .toString()
+        .replaceAll(RegExp(r'[\x00-\x1F\x7F]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (text.isEmpty) return null;
+    final lower = text.toLowerCase();
+    if (lower == 'null' || lower == 'undefined' || lower == 'n/a') return null;
+    return text;
+  }
+
+  static String? _cleanHttpUrl(Object? raw) {
+    final text = _cleanOptional(raw);
+    if (text == null) return null;
+    final uri = Uri.tryParse(text);
+    if (uri == null || !uri.hasScheme || uri.host.trim().isEmpty) return null;
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme != 'https' && scheme != 'http') return null;
+    return uri.toString();
   }
 
   factory OnlineTrackModel.fromMap(Map<String, dynamic> map) {
     final rawGenres = map['genres'];
     final genres = rawGenres is List
-        ? rawGenres.whereType<String>().where((g) => g.trim().isNotEmpty).toList(growable: false)
+        ? rawGenres
+              .whereType<String>()
+              .map(_cleanOptional)
+              .whereType<String>()
+              .toList(growable: false)
         : const <String>[];
+    final id = _cleanOptional(map['id']) ?? '';
+    final safeLicenseUrl = _cleanHttpUrl(map['licenseUrl']);
+    final resolvedLicenseName =
+        _cleanOptional(map['licenseName']) ?? deriveLicenseName(safeLicenseUrl);
+    final rawDuration = map['durationSeconds'] ?? map['duration'];
+    final parsedDuration = rawDuration is num
+        ? rawDuration.toInt()
+        : (int.tryParse(rawDuration?.toString() ?? '') ?? 0);
+
     return OnlineTrackModel(
-      id: (map['id'] ?? '').toString().trim(),
-      name: (map['name'] ?? map['title'] ?? 'Untitled Track').toString().trim(),
-      artistId: (map['artistId'] as String?)?.trim(),
-      artistName: (map['artistName'] ?? 'Unknown Artist').toString().trim(),
-      albumId: (map['albumId'] as String?)?.trim(),
-      albumName: (map['albumName'] as String?)?.trim(),
-      albumImage: (map['albumImage'] ?? map['artworkUrl'])?.toString().trim(),
-      audioUrl: (map['audioUrl'] ?? '').toString().trim(),
-      durationSeconds: (map['durationSeconds'] ?? map['duration'] as num?)?.toInt() ?? 0,
-      genre: (map['genre'] as String?)?.trim() ?? (genres.isNotEmpty ? genres.first : null),
+      id: id,
+      sourceTrackId: _cleanOptional(map['sourceTrackId']) ??
+          (id.isNotEmpty ? id : null),
+      name: _cleanOptional(map['name'] ?? map['title']) ?? 'Untitled Track',
+      artistId: _cleanOptional(map['artistId']),
+      artistName: _cleanOptional(map['artistName']) ?? 'Unknown Artist',
+      albumId: _cleanOptional(map['albumId']),
+      albumName: _cleanOptional(map['albumName'] ?? map['albumTitle']),
+      albumImage: _cleanHttpUrl(map['albumImage'] ?? map['artworkUrl']),
+      audioUrl: _cleanOptional(map['audioUrl']) ?? '',
+      durationSeconds: parsedDuration < 0 ? 0 : parsedDuration,
+      genre: _cleanOptional(map['genre']) ??
+          (genres.isNotEmpty ? genres.first : null),
       genres: genres,
-      language: (map['language'] as String?)?.trim().toLowerCase(),
-      releaseDate: (map['releaseDate'] as String?)?.trim(),
+      language: _cleanOptional(map['language'])?.toLowerCase(),
+      releaseDate: _cleanOptional(map['releaseDate']),
       audioDownloadAllowed: map['audioDownloadAllowed'] as bool? ?? false,
-      licenseUrl: (map['licenseUrl'] as String?)?.trim(),
-      shareUrl: (map['shareUrl'] as String?)?.trim(),
-      source: (map['source'] as String?)?.trim() ?? 'jamendo',
+      licenseName: resolvedLicenseName,
+      licenseUrl: safeLicenseUrl,
+      shareUrl: _cleanHttpUrl(map['shareUrl']),
+      attributionText: _cleanOptional(map['attributionText']),
+      source: _cleanOptional(map['source'])?.toLowerCase() ?? 'jamendo',
     );
   }
 }
@@ -138,6 +235,110 @@ class OnlineTrackPageResult {
   });
 
   final List<OnlineTrackModel> tracks;
+  final int limit;
+  final int offset;
+  final bool hasMore;
+}
+
+/// Represents an online Jamendo artist returned by `/api/v1/music/online/artists`.
+class OnlineArtistModel {
+  const OnlineArtistModel({
+    required this.id,
+    required this.name,
+    this.image,
+    this.joinDate,
+    this.website,
+    this.shareUrl,
+    this.source = 'jamendo',
+  });
+
+  final String id;
+  final String name;
+  final String? image;
+  final String? joinDate;
+  final String? website;
+  final String? shareUrl;
+  final String source;
+
+  factory OnlineArtistModel.fromMap(Map<String, dynamic> map) {
+    return OnlineArtistModel(
+      id: OnlineTrackModel._cleanOptional(map['id']) ?? '',
+      name: OnlineTrackModel._cleanOptional(map['name']) ?? 'Unknown Artist',
+      image: OnlineTrackModel._cleanHttpUrl(map['image']),
+      joinDate: OnlineTrackModel._cleanOptional(map['joinDate']),
+      website: OnlineTrackModel._cleanHttpUrl(map['website']),
+      shareUrl: OnlineTrackModel._cleanHttpUrl(map['shareUrl']),
+      source:
+          OnlineTrackModel._cleanOptional(map['source'])?.toLowerCase() ??
+          'jamendo',
+    );
+  }
+}
+
+/// Paginated artist list payload returned by `/api/v1/music/online/artists`.
+class OnlineArtistPageResult {
+  const OnlineArtistPageResult({
+    this.artists = const <OnlineArtistModel>[],
+    this.limit = 20,
+    this.offset = 0,
+    this.hasMore = false,
+  });
+
+  final List<OnlineArtistModel> artists;
+  final int limit;
+  final int offset;
+  final bool hasMore;
+}
+
+/// Represents an online Jamendo album returned by `/api/v1/music/online/albums`.
+class OnlineAlbumModel {
+  const OnlineAlbumModel({
+    required this.id,
+    required this.name,
+    required this.artistName,
+    this.artistId,
+    this.releaseDate,
+    this.image,
+    this.shareUrl,
+    this.source = 'jamendo',
+  });
+
+  final String id;
+  final String name;
+  final String? artistId;
+  final String artistName;
+  final String? releaseDate;
+  final String? image;
+  final String? shareUrl;
+  final String source;
+
+  factory OnlineAlbumModel.fromMap(Map<String, dynamic> map) {
+    return OnlineAlbumModel(
+      id: OnlineTrackModel._cleanOptional(map['id']) ?? '',
+      name: OnlineTrackModel._cleanOptional(map['name']) ?? 'Untitled Album',
+      artistId: OnlineTrackModel._cleanOptional(map['artistId']),
+      artistName:
+          OnlineTrackModel._cleanOptional(map['artistName']) ?? 'Unknown Artist',
+      releaseDate: OnlineTrackModel._cleanOptional(map['releaseDate']),
+      image: OnlineTrackModel._cleanHttpUrl(map['image']),
+      shareUrl: OnlineTrackModel._cleanHttpUrl(map['shareUrl']),
+      source:
+          OnlineTrackModel._cleanOptional(map['source'])?.toLowerCase() ??
+          'jamendo',
+    );
+  }
+}
+
+/// Paginated album list payload returned by `/api/v1/music/online/albums`.
+class OnlineAlbumPageResult {
+  const OnlineAlbumPageResult({
+    this.albums = const <OnlineAlbumModel>[],
+    this.limit = 20,
+    this.offset = 0,
+    this.hasMore = false,
+  });
+
+  final List<OnlineAlbumModel> albums;
   final int limit;
   final int offset;
   final bool hasMore;

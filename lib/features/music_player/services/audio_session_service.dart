@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 /// Platform audio focus interruption kinds surfaced to [PlaybackService].
-enum AudioFocusInterruption { pause, duck, resume }
+enum AudioFocusInterruption { pause, permanentPause, duck, resume }
 
 /// Configures platform audio session focus and interruption handling via
 /// `audio_session` (SRS FR-PLAY-07).
@@ -67,8 +67,11 @@ class AudioSessionService {
               case AudioInterruptionType.duck:
                 _interruptionController.add(AudioFocusInterruption.duck);
               case AudioInterruptionType.pause:
-              case AudioInterruptionType.unknown:
                 _interruptionController.add(AudioFocusInterruption.pause);
+              case AudioInterruptionType.unknown:
+                _interruptionController.add(
+                  AudioFocusInterruption.permanentPause,
+                );
             }
           } else {
             _interruptionController.add(AudioFocusInterruption.resume);

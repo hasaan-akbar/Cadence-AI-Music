@@ -25,8 +25,21 @@ class HomeProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isRefreshing = false;
   bool _hasLoadedOnce = false;
+  bool _disposed = false;
   Failure? _failure;
   bool _sessionExpired = false;
+
+  @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   HomeFeedModel? get feed => _feed;
   List<HomeSectionModel> get sections =>

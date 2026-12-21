@@ -159,6 +159,16 @@ abstract final class ApiEndpoints {
   static const String onlineMusicTrending = '/api/v1/music/online/trending';
   static String onlineMusicTrack(String id) => '/api/v1/music/online/track/$id';
   static const String onlineMusicGenres = '/api/v1/music/online/genres';
+  static const String onlineMusicArtists = '/api/v1/music/online/artists';
+  static String onlineMusicArtist(String id) =>
+      '/api/v1/music/online/artists/$id';
+  static String onlineMusicArtistTracks(String id) =>
+      '/api/v1/music/online/artists/$id/tracks';
+  static const String onlineMusicAlbums = '/api/v1/music/online/albums';
+  static String onlineMusicAlbum(String id) =>
+      '/api/v1/music/online/albums/$id';
+  static String onlineMusicAlbumTracks(String id) =>
+      '/api/v1/music/online/albums/$id/tracks';
 
   // AI Services
   static const String assistantChat = '/api/v1/assistant/messages';

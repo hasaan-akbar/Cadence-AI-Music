@@ -26,6 +26,7 @@ class AuthProvider extends ChangeNotifier {
   UserModel? _user;
   bool _isLoading = false;
   bool _isInitialized = false;
+  bool _disposed = false;
   Failure? _failure;
 
   UserModel? get user => _user;
@@ -239,7 +240,14 @@ class AuthProvider extends ChangeNotifier {
   }
 
   @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
+
+  @override
   void dispose() {
+    _disposed = true;
     _authSubscription?.cancel();
     _signOutListeners.clear();
     super.dispose();

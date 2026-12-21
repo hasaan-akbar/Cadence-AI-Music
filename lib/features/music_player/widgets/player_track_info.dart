@@ -10,13 +10,17 @@ class PlayerTrackInfo extends StatelessWidget {
     required this.title,
     required this.artistName,
     this.albumTitle,
+    this.attributionLabel,
     this.onArtistTap,
+    this.onAttributionTap,
   });
 
   final String title;
   final String artistName;
   final String? albumTitle;
+  final String? attributionLabel;
   final VoidCallback? onArtistTap;
+  final VoidCallback? onAttributionTap;
 
   static const Color _textPrimary = Color(0xFFE4E1EE);
   static const Color _textSecondary = Color(0xFFCBC3D7);
@@ -96,6 +100,41 @@ class PlayerTrackInfo extends StatelessWidget {
                   ),
           ),
         ),
+        if (attributionLabel != null && attributionLabel!.trim().isNotEmpty) ...[
+          const SizedBox(height: 4),
+          InkWell(
+            key: const Key('player_track_attribution_badge'),
+            borderRadius: BorderRadius.circular(6),
+            onTap: onAttributionTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.verified_outlined,
+                    size: 12,
+                    color: _outline,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      attributionLabel!.trim(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _outline,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: 0.2,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

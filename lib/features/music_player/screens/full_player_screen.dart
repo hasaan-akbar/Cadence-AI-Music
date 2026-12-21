@@ -289,6 +289,10 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                   title: track.title,
                   artistName: track.artistName,
                   albumTitle: track.albumTitle,
+                  attributionLabel: track.sourceAttributionBadge,
+                  onAttributionTap: track.sourceAttributionBadge != null
+                      ? () => _openTrackCreditsSheet(context, track)
+                      : null,
                   onArtistTap: track.artistId.isNotEmpty
                       ? () => Navigator.of(context).pushNamed(
                           RouteNames.artistProfile,
@@ -875,6 +879,132 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
     _showSnack(context, 'Copied track details to clipboard.');
   }
 
+  Future<void> _openTrackCreditsSheet(
+    BuildContext context,
+    TrackModel track,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _surfaceContainer,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: _outlineMuted,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Track Credits & License',
+                  style: TextStyle(
+                    fontFamily: AppFonts.display,
+                    color: _textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _buildCreditRow('Title', track.title),
+                _buildCreditRow('Artist', track.artistName),
+                if (track.albumTitle != null &&
+                    track.albumTitle!.trim().isNotEmpty)
+                  _buildCreditRow('Album', track.albumTitle!.trim()),
+                if (track.genre != null && track.genre!.trim().isNotEmpty)
+                  _buildCreditRow('Genre', track.genre!.trim()),
+                if (track.releaseDate != null &&
+                    track.releaseDate!.trim().isNotEmpty)
+                  _buildCreditRow('Release Date', track.releaseDate!.trim()),
+                _buildCreditRow('Source', track.sourceType.label),
+                if (track.sourceTrackId != null &&
+                    track.sourceTrackId!.trim().isNotEmpty)
+                  _buildCreditRow('Source Track ID', track.sourceTrackId!.trim()),
+                if (track.licenseName != null &&
+                    track.licenseName!.trim().isNotEmpty)
+                  _buildCreditRow('License', track.licenseName!.trim()),
+                if (track.licenseUrl != null &&
+                    track.licenseUrl!.trim().isNotEmpty)
+                  _buildCreditRow('License URL', track.licenseUrl!.trim()),
+                if (track.shareUrl != null &&
+                    track.shareUrl!.trim().isNotEmpty)
+                  _buildCreditRow('Source Link', track.shareUrl!.trim()),
+                const SizedBox(height: 12),
+                Text(
+                  track.plainAttributionSummary,
+                  key: const Key('track_credits_attribution_summary'),
+                  style: const TextStyle(color: _textSecondary, fontSize: 12),
+                ),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  key: const Key('track_credits_copy_button'),
+                  onPressed: () async {
+                    final lines = <String>[
+                      track.plainAttributionSummary,
+                      if (track.licenseUrl != null)
+                        'License: ${track.licenseUrl}',
+                      if (track.shareUrl != null) 'Source: ${track.shareUrl}',
+                    ];
+                    await Clipboard.setData(
+                      ClipboardData(text: lines.join('\n')),
+                    );
+                    if (!sheetContext.mounted) return;
+                    Navigator.of(sheetContext).pop();
+                    if (!context.mounted) return;
+                    _showSnack(context, 'Copied attribution details.');
+                  },
+                  icon: const Icon(Icons.copy_rounded, size: 16),
+                  label: const Text('Copy Attribution'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCreditRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 112,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: _outline,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(color: _textPrimary, fontSize: 12.5),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _openMoreOptionsSheet(
     BuildContext context,
     PlayerProvider playerProvider,
@@ -905,6 +1035,22 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                   ),
                 ),
                 const SizedBox(height: 14),
+                ListTile(
+                  key: const Key('full_player_option_credits'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.info_outline_rounded,
+                    color: _primaryViolet,
+                  ),
+                  title: const Text(
+                    'Track Credits & License',
+                    style: TextStyle(color: _textPrimary),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _openTrackCreditsSheet(context, track);
+                  },
+                ),
                 ListTile(
                   key: const Key('full_player_option_add_playlist'),
                   contentPadding: EdgeInsets.zero,

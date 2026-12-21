@@ -215,6 +215,9 @@ class _CadenceLifecycleShellState extends State<_CadenceLifecycleShell>
     _boundAuth = auth;
     _signOutCleanup = _clearAllUserSessionState;
     auth.addSignOutListener(_signOutCleanup!);
+    // Restore the user's last persisted queue & playback position cleanly
+    // in paused state (never blasting audio unexpectedly on cold start).
+    unawaited(context.read<PlayerProvider>().restorePersistedSession());
   }
 
   Future<void> _clearAllUserSessionState() async {
@@ -245,10 +248,14 @@ class _CadenceLifecycleShellState extends State<_CadenceLifecycleShell>
       case AppLifecycleState.paused:
       case AppLifecycleState.hidden:
         // Never pause music when minimizing or locking the screen: push an
-        // exact MediaSession snapshot so notification & lock screen stay live.
-        context.read<PlayerProvider>().syncMediaSessionNow();
+        // exact MediaSession snapshot and flush current playback position.
+        final player = context.read<PlayerProvider>();
+        player.syncMediaSessionNow();
+        unawaited(player.persistSessionNow());
       case AppLifecycleState.resumed:
-        context.read<PlayerProvider>().syncMediaSessionNow();
+        final player = context.read<PlayerProvider>();
+        player.syncMediaSessionNow();
+        unawaited(player.onNetworkPossiblyRestored());
         unawaited(_revalidateOfflineSessionOnResume());
       case AppLifecycleState.detached:
         break;

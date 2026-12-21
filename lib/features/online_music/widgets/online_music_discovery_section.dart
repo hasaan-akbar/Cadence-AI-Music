@@ -9,6 +9,8 @@ import '../../music_player/providers/player_provider.dart';
 import '../../music_player/providers/queue_provider.dart';
 import '../models/online_track_model.dart';
 import '../providers/online_music_provider.dart';
+import '../screens/online_album_detail_screen.dart';
+import '../screens/online_artist_detail_screen.dart';
 
 /// Online Jamendo Music Discovery section embedded into the Home screen:
 /// - Trending online tracks (artwork, title, artist, play via unified PlayerProvider)
@@ -164,8 +166,66 @@ class _OnlineMusicDiscoverySectionState
                           ? 'Download Permitted'
                           : 'Stream Only',
                     ),
+                    if (detailed.licenseName != null &&
+                        detailed.licenseName!.isNotEmpty)
+                      _MetaPill(label: detailed.licenseName!),
                   ],
                 ),
+                if (detailed.attributionText != null &&
+                    detailed.attributionText!.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    detailed.attributionText!,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                if ((detailed.artistId != null &&
+                        detailed.artistId!.isNotEmpty) ||
+                    (detailed.albumId != null &&
+                        detailed.albumId!.isNotEmpty)) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      if (detailed.artistId != null &&
+                          detailed.artistId!.isNotEmpty)
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => OnlineArtistDetailScreen(
+                                  artistId: detailed.artistId!,
+                                  initialArtistName: detailed.artistName,
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.person_rounded, size: 16),
+                          label: const Text('View Artist'),
+                        ),
+                      if (detailed.albumId != null &&
+                          detailed.albumId!.isNotEmpty)
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => OnlineAlbumDetailScreen(
+                                  albumId: detailed.albumId!,
+                                  initialAlbumName: detailed.albumName,
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.album_rounded, size: 16),
+                          label: const Text('View Album'),
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Row(
                   children: [
@@ -224,6 +284,9 @@ class _OnlineMusicDiscoverySectionState
         final activeTracks = online.selectedGenre != null
             ? online.genreTracks
             : online.trendingTracks;
+        final currentTrackId = context.select<PlayerProvider?, String?>(
+          (p) => p?.state.currentTrack?.id,
+        );
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -273,7 +336,7 @@ class _OnlineMusicDiscoverySectionState
                     horizontal: AppDimensions.md,
                   ),
                   itemCount: online.genres.take(12).length + 1,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
                   itemBuilder: (context, index) {
                     if (index == 0) {
                       final selected = online.selectedGenre == null;
@@ -302,7 +365,11 @@ class _OnlineMusicDiscoverySectionState
                   child: CircularProgressIndicator(color: Color(0xFFA078FF)),
                 ),
               )
-            else if (online.discoveryFailure != null && activeTracks.isEmpty)
+            else if ((online.selectedGenre != null
+                    ? online.genreFailure
+                    : online.discoveryFailure) !=
+                null &&
+                activeTracks.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppDimensions.md,
@@ -322,12 +389,23 @@ class _OnlineMusicDiscoverySectionState
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          online.discoveryFailure!.message,
+                          (online.selectedGenre != null
+                                  ? online.genreFailure
+                                  : online.discoveryFailure)!
+                              .message,
                           style: theme.textTheme.bodySmall,
                         ),
                       ),
                       TextButton(
-                        onPressed: () => online.loadDiscovery(refresh: true),
+                        onPressed: () {
+                          if (online.selectedGenre != null) {
+                            final genre = online.selectedGenre!;
+                            online.selectGenre(null);
+                            online.selectGenre(genre);
+                          } else {
+                            online.loadDiscovery(refresh: true);
+                          }
+                        },
                         child: const Text('Retry'),
                       ),
                     ],
@@ -355,12 +433,9 @@ class _OnlineMusicDiscoverySectionState
                   horizontal: AppDimensions.md,
                 ),
                 itemCount: activeTracks.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final track = activeTracks[index];
-                  final currentTrackId = context.select<PlayerProvider?, String?>(
-                    (p) => p?.state.currentTrack?.id,
-                  );
                   final isActive = currentTrackId == 'jamendo_${track.id}';
                   return Material(
                     color: isActive
@@ -436,6 +511,185 @@ class _OnlineMusicDiscoverySectionState
                     ),
                   ),
                 ),
+            if (online.popularArtists.isNotEmpty || online.isLoadingArtists) ...[
+              const SizedBox(height: 20),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppDimensions.md),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Popular Artists',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (online.hasMoreArtists)
+                      TextButton(
+                        onPressed: online.isLoadingMoreArtists
+                            ? null
+                            : online.loadMoreArtists,
+                        child: Text(
+                          online.isLoadingMoreArtists ? 'Loading...' : 'More',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 118,
+                child: online.isLoadingArtists && online.popularArtists.isEmpty
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          color: Color(0xFFA078FF),
+                        ),
+                      )
+                    : ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppDimensions.md,
+                        ),
+                        itemCount: online.popularArtists.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 12),
+                        itemBuilder: (context, index) {
+                          final artist = online.popularArtists[index];
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => OnlineArtistDetailScreen(
+                                    artistId: artist.id,
+                                    initialArtist: artist,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: SizedBox(
+                              width: 84,
+                              child: Column(
+                                children: [
+                                  ClipOval(
+                                    child: AppNetworkImage(
+                                      imageUrl: artist.image,
+                                      width: 72,
+                                      height: 72,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    artist.name,
+                                    maxLines: 2,
+                                    textAlign: TextAlign.center,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+            if (online.featuredAlbums.isNotEmpty || online.isLoadingAlbums) ...[
+              const SizedBox(height: 20),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppDimensions.md),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Featured Albums',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (online.hasMoreAlbums)
+                      TextButton(
+                        onPressed: online.isLoadingMoreAlbums
+                            ? null
+                            : online.loadMoreAlbums,
+                        child: Text(
+                          online.isLoadingMoreAlbums ? 'Loading...' : 'More',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 162,
+                child: online.isLoadingAlbums && online.featuredAlbums.isEmpty
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          color: Color(0xFFA078FF),
+                        ),
+                      )
+                    : ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppDimensions.md,
+                        ),
+                        itemCount: online.featuredAlbums.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 12),
+                        itemBuilder: (context, index) {
+                          final album = online.featuredAlbums[index];
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => OnlineAlbumDetailScreen(
+                                    albumId: album.id,
+                                    initialAlbum: album,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: SizedBox(
+                              width: 112,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: AppNetworkImage(
+                                      imageUrl: album.image,
+                                      width: 112,
+                                      height: 112,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    album.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    album.artistName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ],
         );
       },

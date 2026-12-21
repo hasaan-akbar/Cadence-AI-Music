@@ -92,6 +92,150 @@ class OnlineMusicService {
     return _parseTrackPage(response, limit: limit, offset: offset);
   }
 
+  /// `GET /api/v1/music/online/artists?limit=<limit>&offset=<offset>&order=<order>`
+  Future<OnlineArtistPageResult> getPopularArtists({
+    int limit = 12,
+    int offset = 0,
+    String order = 'popularity_week',
+  }) async {
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicArtists,
+      queryParameters: <String, String>{
+        'limit': '$limit',
+        'offset': '$offset',
+        'order': order,
+      },
+    );
+    final data = response['data'] is Map<String, dynamic>
+        ? response['data'] as Map<String, dynamic>
+        : response;
+    final rawArtists = data['artists'];
+    final artists = rawArtists is List
+        ? rawArtists
+              .whereType<Map<String, dynamic>>()
+              .map(OnlineArtistModel.fromMap)
+              .where((a) => a.id.isNotEmpty)
+              .toList(growable: false)
+        : const <OnlineArtistModel>[];
+    final pagination = data['pagination'] is Map<String, dynamic>
+        ? data['pagination'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    return OnlineArtistPageResult(
+      artists: artists,
+      limit: (pagination['limit'] as num?)?.toInt() ?? limit,
+      offset: (pagination['offset'] as num?)?.toInt() ?? offset,
+      hasMore: pagination['hasMore'] as bool? ?? false,
+    );
+  }
+
+  /// `GET /api/v1/music/online/artists/<id>`
+  Future<OnlineArtistModel?> getArtistDetails(String artistId) async {
+    final cleaned = artistId.replaceFirst('jamendo_artist_', '').trim();
+    if (cleaned.isEmpty) return null;
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicArtist(cleaned),
+    );
+    final data = response['data'] is Map<String, dynamic>
+        ? response['data'] as Map<String, dynamic>
+        : response;
+    final rawArtist = data['artist'];
+    if (rawArtist is! Map<String, dynamic>) return null;
+    final parsed = OnlineArtistModel.fromMap(rawArtist);
+    return parsed.id.isNotEmpty ? parsed : null;
+  }
+
+  /// `GET /api/v1/music/online/artists/<id>/tracks?limit=<limit>&offset=<offset>`
+  Future<OnlineTrackPageResult> getArtistTracks({
+    required String artistId,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final cleaned = artistId.replaceFirst('jamendo_artist_', '').trim();
+    if (cleaned.isEmpty) {
+      return OnlineTrackPageResult(limit: limit, offset: offset);
+    }
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicArtistTracks(cleaned),
+      queryParameters: <String, String>{
+        'limit': '$limit',
+        'offset': '$offset',
+      },
+    );
+    return _parseTrackPage(response, limit: limit, offset: offset);
+  }
+
+  /// `GET /api/v1/music/online/albums?limit=<limit>&offset=<offset>&order=<order>`
+  Future<OnlineAlbumPageResult> getFeaturedAlbums({
+    int limit = 12,
+    int offset = 0,
+    String order = 'popularity_week',
+  }) async {
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicAlbums,
+      queryParameters: <String, String>{
+        'limit': '$limit',
+        'offset': '$offset',
+        'order': order,
+      },
+    );
+    final data = response['data'] is Map<String, dynamic>
+        ? response['data'] as Map<String, dynamic>
+        : response;
+    final rawAlbums = data['albums'];
+    final albums = rawAlbums is List
+        ? rawAlbums
+              .whereType<Map<String, dynamic>>()
+              .map(OnlineAlbumModel.fromMap)
+              .where((a) => a.id.isNotEmpty)
+              .toList(growable: false)
+        : const <OnlineAlbumModel>[];
+    final pagination = data['pagination'] is Map<String, dynamic>
+        ? data['pagination'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    return OnlineAlbumPageResult(
+      albums: albums,
+      limit: (pagination['limit'] as num?)?.toInt() ?? limit,
+      offset: (pagination['offset'] as num?)?.toInt() ?? offset,
+      hasMore: pagination['hasMore'] as bool? ?? false,
+    );
+  }
+
+  /// `GET /api/v1/music/online/albums/<id>`
+  Future<OnlineAlbumModel?> getAlbumDetails(String albumId) async {
+    final cleaned = albumId.replaceFirst('jamendo_album_', '').trim();
+    if (cleaned.isEmpty) return null;
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicAlbum(cleaned),
+    );
+    final data = response['data'] is Map<String, dynamic>
+        ? response['data'] as Map<String, dynamic>
+        : response;
+    final rawAlbum = data['album'];
+    if (rawAlbum is! Map<String, dynamic>) return null;
+    final parsed = OnlineAlbumModel.fromMap(rawAlbum);
+    return parsed.id.isNotEmpty ? parsed : null;
+  }
+
+  /// `GET /api/v1/music/online/albums/<id>/tracks?limit=<limit>&offset=<offset>`
+  Future<OnlineTrackPageResult> getAlbumTracks({
+    required String albumId,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final cleaned = albumId.replaceFirst('jamendo_album_', '').trim();
+    if (cleaned.isEmpty) {
+      return OnlineTrackPageResult(limit: limit, offset: offset);
+    }
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicAlbumTracks(cleaned),
+      queryParameters: <String, String>{
+        'limit': '$limit',
+        'offset': '$offset',
+      },
+    );
+    return _parseTrackPage(response, limit: limit, offset: offset);
+  }
+
   static OnlineTrackPageResult _parseTrackPage(
     Map<String, dynamic> response, {
     required int limit,

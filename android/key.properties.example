@@ -2,5 +2,5 @@
 # release upload keystore values. NEVER commit android/key.properties or *.jks.
 storePassword=REPLACE_WITH_KEYSTORE_PASSWORD
 keyPassword=REPLACE_WITH_KEY_PASSWORD
-keyAlias=upload
-storeFile=../upload-keystore.jks
+keyAlias=cadence
+storeFile=cadence-release.jks

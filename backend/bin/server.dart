@@ -387,6 +387,11 @@ Future<void> main() async {
       stderr.writeln('Error while closing HTTP server: ${e.runtimeType}');
     }
     try {
+      jamendoService.close(force: false);
+    } catch (e) {
+      stderr.writeln('Error while closing Jamendo HTTP client: ${e.runtimeType}');
+    }
+    try {
       await mongoConnection.close().timeout(const Duration(seconds: 5));
     } catch (e) {
       code = 1;

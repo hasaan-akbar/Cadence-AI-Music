@@ -22,20 +22,31 @@ class OnlineMusicProvider extends ChangeNotifier {
   int _searchSequence = 0;
   bool _isDisposed = false;
 
-  // Discovery (Trending + Genres)
+  // Discovery (Trending + Genres + Popular Artists + Featured Albums)
   List<OnlineTrackModel> _trendingTracks = const <OnlineTrackModel>[];
+  String _trendingOrder = 'popularity_week';
   List<OnlineGenreModel> _genres = const <OnlineGenreModel>[];
   String? _selectedGenre;
   List<OnlineTrackModel> _genreTracks = const <OnlineTrackModel>[];
+  List<OnlineArtistModel> _popularArtists = const <OnlineArtistModel>[];
+  List<OnlineAlbumModel> _featuredAlbums = const <OnlineAlbumModel>[];
   bool _isLoadingDiscovery = false;
   bool _isLoadingMoreTrending = false;
   bool _hasMoreTrending = false;
   bool _isLoadingGenreTracks = false;
   bool _isLoadingMoreGenreTracks = false;
   bool _hasMoreGenreTracks = false;
+  bool _isLoadingArtists = false;
+  bool _isLoadingMoreArtists = false;
+  bool _hasMoreArtists = false;
+  bool _isLoadingAlbums = false;
+  bool _isLoadingMoreAlbums = false;
+  bool _hasMoreAlbums = false;
   bool _hasLoadedDiscovery = false;
   Failure? _discoveryFailure;
   Failure? _genreFailure;
+  Failure? _artistsFailure;
+  Failure? _albumsFailure;
 
   // Search & Multilingual Pashto Discovery
   String _searchQuery = '';
@@ -47,18 +58,29 @@ class OnlineMusicProvider extends ChangeNotifier {
   Failure? _searchFailure;
 
   List<OnlineTrackModel> get trendingTracks => _trendingTracks;
+  String get trendingOrder => _trendingOrder;
   List<OnlineGenreModel> get genres => _genres;
   String? get selectedGenre => _selectedGenre;
   List<OnlineTrackModel> get genreTracks => _genreTracks;
+  List<OnlineArtistModel> get popularArtists => _popularArtists;
+  List<OnlineAlbumModel> get featuredAlbums => _featuredAlbums;
   bool get isLoadingDiscovery => _isLoadingDiscovery;
   bool get isLoadingMoreTrending => _isLoadingMoreTrending;
   bool get hasMoreTrending => _hasMoreTrending;
   bool get isLoadingGenreTracks => _isLoadingGenreTracks;
   bool get isLoadingMoreGenreTracks => _isLoadingMoreGenreTracks;
   bool get hasMoreGenreTracks => _hasMoreGenreTracks;
+  bool get isLoadingArtists => _isLoadingArtists;
+  bool get isLoadingMoreArtists => _isLoadingMoreArtists;
+  bool get hasMoreArtists => _hasMoreArtists;
+  bool get isLoadingAlbums => _isLoadingAlbums;
+  bool get isLoadingMoreAlbums => _isLoadingMoreAlbums;
+  bool get hasMoreAlbums => _hasMoreAlbums;
   bool get hasLoadedDiscovery => _hasLoadedDiscovery;
   Failure? get discoveryFailure => _discoveryFailure;
   Failure? get genreFailure => _genreFailure;
+  Failure? get artistsFailure => _artistsFailure;
+  Failure? get albumsFailure => _albumsFailure;
 
   String get searchQuery => _searchQuery;
   List<OnlineTrackModel> get searchResults => _searchResults;
@@ -68,7 +90,9 @@ class OnlineMusicProvider extends ChangeNotifier {
   bool get isPashtoDiscoveryMode => _isPashtoDiscoveryMode;
   Failure? get searchFailure => _searchFailure;
 
-  /// Loads trending Jamendo tracks and real Jamendo genres in parallel.
+  /// Loads trending Jamendo tracks, genres, popular artists, and featured albums.
+  /// Artists and albums load sequentially with isolated failures so an upstream
+  /// error in one section never blocks trending tracks or triggers rate-limit bursts.
   Future<void> loadDiscovery({bool refresh = false}) async {
     if (_isLoadingDiscovery) return;
     if (_hasLoadedDiscovery && !refresh && _trendingTracks.isNotEmpty) return;
@@ -79,7 +103,7 @@ class OnlineMusicProvider extends ChangeNotifier {
 
     try {
       final results = await Future.wait<Object>(<Future<Object>>[
-        _service.getTrendingTracks(limit: 12),
+        _service.getTrendingTracks(limit: 12, order: _trendingOrder),
         _service.getGenres(),
       ]);
       final trendingPage = results[0] as OnlineTrackPageResult;
@@ -94,9 +118,171 @@ class OnlineMusicProvider extends ChangeNotifier {
       _isLoadingDiscovery = false;
       _safeNotify();
     }
+
+    // Load artists & albums after primary tracks/genres without failing discovery.
+    await loadPopularArtists(refresh: refresh);
+    await loadFeaturedAlbums(refresh: refresh);
   }
 
-  /// Loads the next page of weekly trending tracks, deduplicating by track ID.
+  /// Switches the Jamendo popularity chart window (`popularity_week`,
+  /// `popularity_month`, or `popularity_total`) and reloads trending tracks.
+  Future<void> setTrendingOrder(String order) async {
+    final normalized = order.trim().toLowerCase();
+    if (normalized == _trendingOrder && _trendingTracks.isNotEmpty) return;
+    _trendingOrder = normalized;
+    _isLoadingDiscovery = true;
+    _discoveryFailure = null;
+    _safeNotify();
+    try {
+      final page = await _service.getTrendingTracks(
+        limit: 12,
+        order: _trendingOrder,
+      );
+      _trendingTracks = page.tracks;
+      _hasMoreTrending = page.hasMore;
+    } catch (e) {
+      _discoveryFailure = ErrorHandler.handle(e, tag: 'OnlineMusicProvider');
+    } finally {
+      _isLoadingDiscovery = false;
+      _safeNotify();
+    }
+  }
+
+  /// Loads popular Jamendo artists.
+  Future<void> loadPopularArtists({bool refresh = false}) async {
+    if (_isLoadingArtists) return;
+    if (!refresh && _popularArtists.isNotEmpty) return;
+    _isLoadingArtists = true;
+    _artistsFailure = null;
+    _safeNotify();
+    try {
+      final page = await _service.getPopularArtists(limit: 12);
+      _popularArtists = page.artists;
+      _hasMoreArtists = page.hasMore;
+    } catch (e) {
+      _artistsFailure = ErrorHandler.handle(e, tag: 'OnlineMusicProvider');
+    } finally {
+      _isLoadingArtists = false;
+      _safeNotify();
+    }
+  }
+
+  /// Loads the next page of popular artists, deduplicating by artist ID.
+  Future<void> loadMoreArtists() async {
+    if (_isLoadingArtists || _isLoadingMoreArtists || !_hasMoreArtists) return;
+    _isLoadingMoreArtists = true;
+    _safeNotify();
+    try {
+      final page = await _service.getPopularArtists(
+        limit: 12,
+        offset: _popularArtists.length,
+      );
+      final seen = _popularArtists.map((a) => a.id).toSet();
+      _popularArtists = List<OnlineArtistModel>.unmodifiable(<OnlineArtistModel>[
+        ..._popularArtists,
+        for (final item in page.artists)
+          if (seen.add(item.id)) item,
+      ]);
+      _hasMoreArtists = page.hasMore;
+    } catch (e) {
+      _artistsFailure = ErrorHandler.handle(e, tag: 'OnlineMusicProvider');
+    } finally {
+      _isLoadingMoreArtists = false;
+      _safeNotify();
+    }
+  }
+
+  /// Loads featured Jamendo albums.
+  Future<void> loadFeaturedAlbums({bool refresh = false}) async {
+    if (_isLoadingAlbums) return;
+    if (!refresh && _featuredAlbums.isNotEmpty) return;
+    _isLoadingAlbums = true;
+    _albumsFailure = null;
+    _safeNotify();
+    try {
+      final page = await _service.getFeaturedAlbums(limit: 12);
+      _featuredAlbums = page.albums;
+      _hasMoreAlbums = page.hasMore;
+    } catch (e) {
+      _albumsFailure = ErrorHandler.handle(e, tag: 'OnlineMusicProvider');
+    } finally {
+      _isLoadingAlbums = false;
+      _safeNotify();
+    }
+  }
+
+  /// Loads the next page of featured albums, deduplicating by album ID.
+  Future<void> loadMoreAlbums() async {
+    if (_isLoadingAlbums || _isLoadingMoreAlbums || !_hasMoreAlbums) return;
+    _isLoadingMoreAlbums = true;
+    _safeNotify();
+    try {
+      final page = await _service.getFeaturedAlbums(
+        limit: 12,
+        offset: _featuredAlbums.length,
+      );
+      final seen = _featuredAlbums.map((a) => a.id).toSet();
+      _featuredAlbums = List<OnlineAlbumModel>.unmodifiable(<OnlineAlbumModel>[
+        ..._featuredAlbums,
+        for (final item in page.albums)
+          if (seen.add(item.id)) item,
+      ]);
+      _hasMoreAlbums = page.hasMore;
+    } catch (e) {
+      _albumsFailure = ErrorHandler.handle(e, tag: 'OnlineMusicProvider');
+    } finally {
+      _isLoadingMoreAlbums = false;
+      _safeNotify();
+    }
+  }
+
+  /// Fetches artist metadata from `GET /api/v1/music/online/artists/:id`.
+  Future<OnlineArtistModel?> fetchArtistDetails(String artistId) async {
+    try {
+      return await _service.getArtistDetails(artistId);
+    } catch (e) {
+      ErrorHandler.handle(e, tag: 'OnlineMusicProvider');
+      return null;
+    }
+  }
+
+  /// Fetches paginated tracks for a specific Jamendo artist.
+  Future<OnlineTrackPageResult> fetchArtistTracks(
+    String artistId, {
+    int limit = 20,
+    int offset = 0,
+  }) {
+    return _service.getArtistTracks(
+      artistId: artistId,
+      limit: limit,
+      offset: offset,
+    );
+  }
+
+  /// Fetches album metadata from `GET /api/v1/music/online/albums/:id`.
+  Future<OnlineAlbumModel?> fetchAlbumDetails(String albumId) async {
+    try {
+      return await _service.getAlbumDetails(albumId);
+    } catch (e) {
+      ErrorHandler.handle(e, tag: 'OnlineMusicProvider');
+      return null;
+    }
+  }
+
+  /// Fetches paginated tracks for a specific Jamendo album.
+  Future<OnlineTrackPageResult> fetchAlbumTracks(
+    String albumId, {
+    int limit = 20,
+    int offset = 0,
+  }) {
+    return _service.getAlbumTracks(
+      albumId: albumId,
+      limit: limit,
+      offset: offset,
+    );
+  }
+
+  /// Loads the next page of trending tracks, deduplicating by track ID.
   Future<void> loadMoreTrending() async {
     if (_isLoadingDiscovery || _isLoadingMoreTrending || !_hasMoreTrending) {
       return;
@@ -107,6 +293,7 @@ class OnlineMusicProvider extends ChangeNotifier {
       final page = await _service.getTrendingTracks(
         limit: 12,
         offset: _trendingTracks.length,
+        order: _trendingOrder,
       );
       _trendingTracks = _appendUnique(_trendingTracks, page.tracks);
       _hasMoreTrending = page.hasMore;

@@ -23,7 +23,9 @@ class PlaybackService {
 
   StreamSubscription<void>? _noisySub;
   StreamSubscription<AudioFocusInterruption>? _interruptionSub;
+  StreamSubscription<PlaybackStatus>? _statusSub;
   double _lastVolume = 1.0;
+  bool _isPlaying = false;
   bool _wasDucked = false;
   bool _pausedByInterruption = false;
 
@@ -53,18 +55,21 @@ class PlaybackService {
     );
     await _audioPlayerService.setVolume(_lastVolume);
     await _audioPlayerService.setLoopMode(repeatMode);
+    _isPlaying = true;
     await _audioPlayerService.play();
     return duration;
   }
 
   Future<void> resume() async {
     _pausedByInterruption = false;
+    _isPlaying = true;
     await _audioSessionService.configureAudioSession();
     await _audioPlayerService.play();
   }
 
   Future<void> pause() async {
     _pausedByInterruption = false;
+    _isPlaying = false;
     await _audioPlayerService.pause();
   }
 
@@ -108,16 +113,30 @@ class PlaybackService {
   }
 
   Future<void> stop() async {
+    _pausedByInterruption = false;
+    _isPlaying = false;
     await _audioPlayerService.stop();
     await _audioSessionService.deactivateAudioSession();
   }
 
   void _bindSessionEvents() {
+    _statusSub = _audioPlayerService.statusStream.listen((status) {
+      if (status == PlaybackStatus.playing) {
+        _isPlaying = true;
+      } else if (status == PlaybackStatus.paused ||
+          status == PlaybackStatus.idle ||
+          status == PlaybackStatus.completed ||
+          status == PlaybackStatus.error) {
+        _isPlaying = false;
+      }
+    });
     _noisySub = _audioSessionService.becomingNoisyStream.listen((_) {
       AppLogger.warning(
         'Audio output became noisy (device disconnected); pausing playback',
         tag: 'AudioSession',
       );
+      _pausedByInterruption = false;
+      _isPlaying = false;
       unawaited(_audioPlayerService.pause());
     });
     _interruptionSub = _audioSessionService.interruptionStream.listen((event) {
@@ -127,7 +146,18 @@ class PlaybackService {
       );
       switch (event) {
         case AudioFocusInterruption.pause:
-          _pausedByInterruption = true;
+          // Only remember to auto-resume if playback was actually active when
+          // the transient interruption (e.g. phone call) began.
+          if (_isPlaying) {
+            _pausedByInterruption = true;
+            _isPlaying = false;
+            unawaited(_audioPlayerService.pause());
+          }
+        case AudioFocusInterruption.permanentPause:
+          // Permanent focus loss (e.g. another media app started): pause and
+          // never auto-resume on its own.
+          _pausedByInterruption = false;
+          _isPlaying = false;
           unawaited(_audioPlayerService.pause());
         case AudioFocusInterruption.duck:
           _wasDucked = true;
@@ -141,6 +171,7 @@ class PlaybackService {
           }
           if (_pausedByInterruption) {
             _pausedByInterruption = false;
+            _isPlaying = true;
             unawaited(_audioPlayerService.play());
           }
       }
@@ -148,6 +179,7 @@ class PlaybackService {
   }
 
   Future<void> dispose() async {
+    await _statusSub?.cancel();
     await _noisySub?.cancel();
     await _interruptionSub?.cancel();
     await _audioPlayerService.dispose();

@@ -12,8 +12,10 @@ class QueueProvider extends ChangeNotifier {
   final List<TrackModel> _queue = <TrackModel>[];
   int _currentIndex = 0;
   bool _isShuffleEnabled = false;
+  bool _isDisposed = false;
 
   List<TrackModel> get queue => List.unmodifiable(_queue);
+  List<TrackModel> get originalQueue => List.unmodifiable(_originalQueue);
   int get currentIndex => _currentIndex;
   bool get isShuffleEnabled => _isShuffleEnabled;
   bool get isEmpty => _queue.isEmpty;
@@ -168,10 +170,44 @@ class QueueProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Restores an exact persisted queue snapshot (order, original pre-shuffle
+  /// order, index, and shuffle flag) in a single atomic update.
+  void restoreQueueState({
+    required List<TrackModel> queue,
+    List<TrackModel>? originalQueue,
+    required int currentIndex,
+    required bool isShuffleEnabled,
+  }) {
+    _queue
+      ..clear()
+      ..addAll(queue);
+    _originalQueue
+      ..clear()
+      ..addAll(
+        (originalQueue != null && originalQueue.isNotEmpty)
+            ? originalQueue
+            : queue,
+      );
+    _currentIndex = queue.isEmpty ? 0 : currentIndex.clamp(0, queue.length - 1);
+    _isShuffleEnabled = isShuffleEnabled;
+    notifyListeners();
+  }
+
   void removeAt(int index) {
     if (index < 0 || index >= _queue.length) return;
     final removed = _queue.removeAt(index);
-    _originalQueue.removeWhere((t) => t.id == removed.id);
+    // Remove only the targeted occurrence so duplicate tracks keep their
+    // exact remaining positions intact.
+    if (!_isShuffleEnabled &&
+        index < _originalQueue.length &&
+        _originalQueue[index].id == removed.id) {
+      _originalQueue.removeAt(index);
+    } else {
+      final origIdx = _originalQueue.indexWhere((t) => t.id == removed.id);
+      if (origIdx != -1) {
+        _originalQueue.removeAt(origIdx);
+      }
+    }
     if (_queue.isEmpty) {
       _currentIndex = 0;
     } else if (index < _currentIndex) {
@@ -251,6 +287,18 @@ class QueueProvider extends ChangeNotifier {
     _queue.clear();
     _currentIndex = 0;
     notifyListeners();
+  }
+
+  @override
+  void notifyListeners() {
+    if (_isDisposed) return;
+    super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
   }
 
   void _applyShufflePreservingCurrent({Random? random}) {

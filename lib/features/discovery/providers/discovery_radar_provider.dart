@@ -32,8 +32,21 @@ class DiscoveryRadarProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isSavingPreferences = false;
   bool _hasLoadedOnce = false;
+  bool _disposed = false;
   bool _sessionExpired = false;
   Failure? _failure;
+
+  @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   DiscoveryRadarPayload get payload => _payload;
   List<RadarModeOption> get availableModes => _payload.availableModes;

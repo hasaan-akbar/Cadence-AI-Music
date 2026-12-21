@@ -9,6 +9,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../shared/enums/playback_status.dart';
 import '../../../shared/enums/repeat_mode.dart';
 import '../models/track_model.dart';
+import 'stream_security_policy.dart';
 
 /// Capability snapshot describing the real platform DSP equalizer attached to
 /// [AudioPlayerService] (SRS FR-AUDIO-02, Screen 15, §12.48).
@@ -334,6 +335,12 @@ class AudioPlayerService {
     }
 
     final isLocalUri = uri.scheme == 'file' || uri.scheme == 'content';
+    StreamSecurityPolicy.validateStreamUri(
+      uri,
+      isLocal: track.isLocal || isLocalUri,
+      isJamendo: track.isJamendo,
+    );
+
     if (!kIsWeb && uri.scheme == 'file') {
       final file = File.fromUri(uri);
       if (!file.existsSync()) {
@@ -348,7 +355,11 @@ class AudioPlayerService {
     if (engine == null) return track.duration;
 
     try {
-      final effectiveHeaders = (isLocalUri || track.isLocal) ? null : headers;
+      // Defense-in-depth: strip any private auth headers for local URIs and
+      // any external host not strictly matching the trusted Cadence backend.
+      final effectiveHeaders = (isLocalUri || track.isLocal)
+          ? null
+          : StreamSecurityPolicy.filterHeadersForUri(uri, headers);
       final source = ja.AudioSource.uri(uri, headers: effectiveHeaders);
       final duration = await engine.setAudioSource(source);
       if (duration != null && !_durationController.isClosed) {

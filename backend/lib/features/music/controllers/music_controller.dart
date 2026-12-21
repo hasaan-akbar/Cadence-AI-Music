@@ -15,10 +15,10 @@ class MusicController {
 
   final JamendoService _jamendoService;
 
-  /// `GET /api/v1/music/online/search?q=<query>&limit=20&offset=0`
+  /// `GET /api/v1/music/online/search?q=<query>&field=all|title|artist|album&limit=20&offset=0`
   Future<Response> searchOnlineMusic(Request request) async {
     final params = request.url.queryParameters;
-    final query = (params['q'] ?? '').trim();
+    final query = JamendoService.normalizeSearchQuery(params['q'] ?? '');
     if (query.isEmpty) {
       throw const BadRequestException(
         'Query parameter "q" is required and cannot be empty.',
@@ -32,11 +32,21 @@ class MusicController {
       );
     }
 
+    final field = (params['field'] ?? 'all').trim().toLowerCase();
+    if (!JamendoService.supportedSearchFields.contains(field)) {
+      throw BadRequestException(
+        'Unsupported search field "$field". Allowed values: '
+        '${JamendoService.supportedSearchFields.join(', ')}.',
+        code: 'invalid_search_field',
+      );
+    }
+
     final limit = _parseLimit(params['limit']);
     final offset = _parseOffset(params['offset']);
 
     final page = await _jamendoService.searchTracks(
       query: query,
+      field: field,
       limit: limit,
       offset: offset,
     );
@@ -44,6 +54,7 @@ class MusicController {
     return ApiResponse.ok(<String, Object?>{
       'provider': 'jamendo',
       'query': query,
+      if (field != 'all') 'field': field,
       'tracks': page.tracks.map((t) => t.toJson()).toList(growable: false),
       'pagination': <String, Object?>{
         'limit': page.limit,
@@ -155,6 +166,163 @@ class MusicController {
         'hasMore': page.hasMore,
       },
     });
+  }
+
+  /// `GET /api/v1/music/online/artists?limit=20&offset=0&order=popularity_week`
+  Future<Response> getPopularOnlineArtists(Request request) async {
+    final params = request.url.queryParameters;
+    final limit = _parseLimit(params['limit']);
+    final offset = _parseOffset(params['offset']);
+    final rawOrder = (params['order'] ?? 'popularity_week').trim().toLowerCase();
+
+    if (!JamendoService.supportedTrendingOrders.contains(rawOrder)) {
+      throw BadRequestException(
+        'Unsupported order "$rawOrder". Allowed values: '
+        '${JamendoService.supportedTrendingOrders.join(', ')}.',
+        code: 'invalid_order',
+      );
+    }
+
+    final page = await _jamendoService.getPopularArtists(
+      order: rawOrder,
+      limit: limit,
+      offset: offset,
+    );
+
+    return ApiResponse.ok(<String, Object?>{
+      'provider': 'jamendo',
+      'sortBy': rawOrder,
+      'rankingSource': 'jamendo',
+      'artists': page.artists.map((a) => a.toJson()).toList(growable: false),
+      'pagination': <String, Object?>{
+        'limit': page.limit,
+        'offset': page.offset,
+        'count': page.artists.length,
+        'hasMore': page.hasMore,
+      },
+    });
+  }
+
+  /// `GET /api/v1/music/online/artists/<id>`
+  Future<Response> getOnlineArtistDetails(Request request, String id) async {
+    final trimmedId = _validateNumericId(id, label: 'Artist', code: 'invalid_artist_id');
+    final artist = await _jamendoService.getArtistById(trimmedId);
+    return ApiResponse.ok(<String, Object?>{
+      'provider': 'jamendo',
+      'artist': artist.toJson(),
+    });
+  }
+
+  /// `GET /api/v1/music/online/artists/<id>/tracks?limit=20&offset=0`
+  Future<Response> getOnlineArtistTracks(Request request, String id) async {
+    final trimmedId = _validateNumericId(id, label: 'Artist', code: 'invalid_artist_id');
+    final params = request.url.queryParameters;
+    final limit = _parseLimit(params['limit']);
+    final offset = _parseOffset(params['offset']);
+
+    final page = await _jamendoService.getArtistTracks(
+      artistId: trimmedId,
+      limit: limit,
+      offset: offset,
+    );
+
+    return ApiResponse.ok(<String, Object?>{
+      'provider': 'jamendo',
+      'artistId': trimmedId,
+      'tracks': page.tracks.map((t) => t.toJson()).toList(growable: false),
+      'pagination': <String, Object?>{
+        'limit': page.limit,
+        'offset': page.offset,
+        'count': page.tracks.length,
+        'hasMore': page.hasMore,
+      },
+    });
+  }
+
+  /// `GET /api/v1/music/online/albums?limit=20&offset=0&order=popularity_week`
+  Future<Response> getFeaturedOnlineAlbums(Request request) async {
+    final params = request.url.queryParameters;
+    final limit = _parseLimit(params['limit']);
+    final offset = _parseOffset(params['offset']);
+    final rawOrder = (params['order'] ?? 'popularity_week').trim().toLowerCase();
+
+    if (!JamendoService.supportedAlbumOrders.contains(rawOrder)) {
+      throw BadRequestException(
+        'Unsupported order "$rawOrder". Allowed values: '
+        '${JamendoService.supportedAlbumOrders.join(', ')}.',
+        code: 'invalid_order',
+      );
+    }
+
+    final page = await _jamendoService.getFeaturedAlbums(
+      order: rawOrder,
+      limit: limit,
+      offset: offset,
+    );
+
+    return ApiResponse.ok(<String, Object?>{
+      'provider': 'jamendo',
+      'sortBy': rawOrder,
+      'rankingSource': 'jamendo',
+      'albums': page.albums.map((a) => a.toJson()).toList(growable: false),
+      'pagination': <String, Object?>{
+        'limit': page.limit,
+        'offset': page.offset,
+        'count': page.albums.length,
+        'hasMore': page.hasMore,
+      },
+    });
+  }
+
+  /// `GET /api/v1/music/online/albums/<id>`
+  Future<Response> getOnlineAlbumDetails(Request request, String id) async {
+    final trimmedId = _validateNumericId(id, label: 'Album', code: 'invalid_album_id');
+    final album = await _jamendoService.getAlbumById(trimmedId);
+    return ApiResponse.ok(<String, Object?>{
+      'provider': 'jamendo',
+      'album': album.toJson(),
+    });
+  }
+
+  /// `GET /api/v1/music/online/albums/<id>/tracks?limit=20&offset=0`
+  Future<Response> getOnlineAlbumTracks(Request request, String id) async {
+    final trimmedId = _validateNumericId(id, label: 'Album', code: 'invalid_album_id');
+    final params = request.url.queryParameters;
+    final limit = _parseLimit(params['limit']);
+    final offset = _parseOffset(params['offset']);
+
+    final page = await _jamendoService.getAlbumTracks(
+      albumId: trimmedId,
+      limit: limit,
+      offset: offset,
+    );
+
+    return ApiResponse.ok(<String, Object?>{
+      'provider': 'jamendo',
+      'albumId': trimmedId,
+      'tracks': page.tracks.map((t) => t.toJson()).toList(growable: false),
+      'pagination': <String, Object?>{
+        'limit': page.limit,
+        'offset': page.offset,
+        'count': page.tracks.length,
+        'hasMore': page.hasMore,
+      },
+    });
+  }
+
+  String _validateNumericId(
+    String raw, {
+    required String label,
+    required String code,
+  }) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty || !RegExp(r'^\d{1,12}$').hasMatch(trimmed)) {
+      throw BadRequestException(
+        '$label ID must be a valid numeric Jamendo identifier.',
+        code: code,
+      );
+    }
+    return trimmed;
   }
 
   int _parseLimit(String? raw) {

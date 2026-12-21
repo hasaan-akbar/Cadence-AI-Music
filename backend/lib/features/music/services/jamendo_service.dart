@@ -34,6 +34,40 @@ class JamendoTrackPage {
   final int resultsCount;
 }
 
+/// Paginated result returned by [JamendoService] artist discovery queries.
+class JamendoArtistPage {
+  const JamendoArtistPage({
+    required this.artists,
+    required this.limit,
+    required this.offset,
+    required this.hasMore,
+    this.resultsCount = 0,
+  });
+
+  final List<OnlineArtist> artists;
+  final int limit;
+  final int offset;
+  final bool hasMore;
+  final int resultsCount;
+}
+
+/// Paginated result returned by [JamendoService] album discovery queries.
+class JamendoAlbumPage {
+  const JamendoAlbumPage({
+    required this.albums,
+    required this.limit,
+    required this.offset,
+    required this.hasMore,
+    this.resultsCount = 0,
+  });
+
+  final List<OnlineAlbum> albums;
+  final int limit;
+  final int offset;
+  final bool hasMore;
+  final int resultsCount;
+}
+
 class _CacheEntry<T> {
   const _CacheEntry({required this.value, required this.expiresAt});
 
@@ -55,21 +89,40 @@ class JamendoService {
     JamendoHttpFetcher? fetcher,
     HttpClient? httpClient,
     Duration cacheTtl = const Duration(minutes: 5),
+    Duration searchCacheTtl = const Duration(minutes: 2),
     Duration genresCacheTtl = const Duration(minutes: 15),
   }) : _environment = environment,
        _fetcher = fetcher,
        _httpClient = httpClient,
        _cacheTtl = cacheTtl,
+       _searchCacheTtl = searchCacheTtl,
        _genresCacheTtl = genresCacheTtl;
 
   static const int defaultLimit = 20;
   static const int maxLimit = 50;
   static const int _maxTransientRetries = 2;
+  static const int _maxPageCacheEntries = 64;
   static const Set<String> supportedTrendingOrders = <String>{
     'popularity_week',
     'popularity_month',
     'popularity_total',
   };
+  static const Set<String> supportedAlbumOrders = <String>{
+    'popularity_week',
+    'popularity_month',
+    'popularity_total',
+    'releasedate_desc',
+  };
+  static const Set<String> supportedSearchFields = <String>{
+    'all',
+    'title',
+    'artist',
+    'album',
+  };
+
+  /// Normalizes a user search string by trimming and collapsing whitespace.
+  static String normalizeSearchQuery(String raw) =>
+      raw.trim().replaceAll(RegExp(r'\s+'), ' ');
 
   /// Validates that [rawUrl] is a well-formed HTTPS streaming URL hosted on
   /// an official Jamendo domain (`jamendo.com` or `*.jamendo.com`).
@@ -89,42 +142,167 @@ class JamendoService {
   final JamendoHttpFetcher? _fetcher;
   final HttpClient? _httpClient;
   final Duration _cacheTtl;
+  final Duration _searchCacheTtl;
   final Duration _genresCacheTtl;
+  HttpClient? _ownedHttpClient;
 
   final Map<String, _CacheEntry<JamendoTrackPage>> _pageCache =
       <String, _CacheEntry<JamendoTrackPage>>{};
+  final Map<String, _CacheEntry<JamendoArtistPage>> _artistPageCache =
+      <String, _CacheEntry<JamendoArtistPage>>{};
+  final Map<String, _CacheEntry<JamendoAlbumPage>> _albumPageCache =
+      <String, _CacheEntry<JamendoAlbumPage>>{};
   final Map<String, _CacheEntry<OnlineTrack>> _trackCache =
       <String, _CacheEntry<OnlineTrack>>{};
+  final Map<String, _CacheEntry<OnlineArtist>> _artistCache =
+      <String, _CacheEntry<OnlineArtist>>{};
+  final Map<String, _CacheEntry<OnlineAlbum>> _albumCache =
+      <String, _CacheEntry<OnlineAlbum>>{};
   _CacheEntry<List<OnlineGenre>>? _genresCache;
 
   bool get isConfigured => _environment.isConfigured;
 
-  /// Searches streamable Jamendo tracks matching [query] (track title, artist,
-  /// album, or tags).
+  /// Closes the internally owned reusable [HttpClient] (if created).
+  /// Never closes an externally injected `httpClient`.
+  void close({bool force = false}) {
+    final owned = _ownedHttpClient;
+    if (owned != null) {
+      owned.close(force: force);
+      _ownedHttpClient = null;
+    }
+  }
+
+  /// Searches streamable Jamendo tracks matching [query] across title, artist,
+  /// album, and genres (or a specific [field]: `title`, `artist`, `album`).
+  ///
+  /// Applies token-level relevance validation to reject Jamendo's loose
+  /// `search=` OR-tokenization false positives (e.g., alphanumeric gibberish
+  /// matching only its numeric suffix) and caches successful pages with a short
+  /// TTL ([_searchCacheTtl]).
   Future<JamendoTrackPage> searchTracks({
     required String query,
+    String field = 'all',
     int limit = defaultLimit,
     int offset = 0,
   }) async {
-    final trimmed = query.trim();
-    if (trimmed.isEmpty) {
+    final normalizedDisplay = normalizeSearchQuery(query);
+    if (normalizedDisplay.isEmpty) {
       throw const BadRequestException(
         'Search query parameter "q" must not be empty.',
         code: 'invalid_query',
       );
     }
 
+    final normalizedField = field.trim().toLowerCase();
+    if (!supportedSearchFields.contains(normalizedField)) {
+      throw BadRequestException(
+        'Unsupported search field "$normalizedField". Allowed values: '
+        '${supportedSearchFields.join(', ')}.',
+        code: 'invalid_search_field',
+      );
+    }
+
     final safeLimit = limit.clamp(1, maxLimit);
     final safeOffset = offset < 0 ? 0 : offset;
+    final normalizedLower = normalizedDisplay.toLowerCase();
 
-    final uri = _buildTracksUri(<String, String>{
-      'search': trimmed,
-      'order': 'relevance',
+    final cacheKey =
+        'search:$normalizedField:$normalizedLower:$safeLimit:$safeOffset';
+    final cached = _pageCache[cacheKey];
+    if (cached != null && cached.isFresh) {
+      return cached.value;
+    }
+
+    final queryParams = <String, String>{
       'limit': '$safeLimit',
       'offset': '$safeOffset',
-    });
+    };
+    switch (normalizedField) {
+      case 'title':
+        queryParams['namesearch'] = normalizedDisplay;
+        queryParams['order'] = 'popularity_total';
+      case 'artist':
+        queryParams['artist_name'] = normalizedDisplay;
+        queryParams['order'] = 'popularity_total';
+      case 'album':
+        queryParams['album_name'] = normalizedDisplay;
+        queryParams['order'] = 'popularity_total';
+      default:
+        queryParams['search'] = normalizedDisplay;
+        queryParams['order'] = 'relevance';
+    }
 
-    return _fetchTrackPage(uri, limit: safeLimit, offset: safeOffset);
+    final uri = _buildTracksUri(queryParams);
+    final rawPage = await _fetchTrackPage(
+      uri,
+      limit: safeLimit,
+      offset: safeOffset,
+    );
+
+    final validated = rawPage.tracks
+        .where(
+          (track) => _matchesSearchQuery(
+            track,
+            normalizedQueryLower: normalizedLower,
+            field: normalizedField,
+          ),
+        )
+        .toList(growable: false);
+
+    final filteredPage = JamendoTrackPage(
+      tracks: List<OnlineTrack>.unmodifiable(validated),
+      limit: rawPage.limit,
+      offset: rawPage.offset,
+      hasMore: validated.isNotEmpty && rawPage.hasMore,
+      resultsCount: validated.length,
+    );
+
+    _storePageCache(cacheKey, filteredPage, ttl: _searchCacheTtl);
+    return filteredPage;
+  }
+
+  static bool _matchesSearchQuery(
+    OnlineTrack track, {
+    required String normalizedQueryLower,
+    required String field,
+  }) {
+    final tokens = normalizedQueryLower
+        .split(' ')
+        .map((t) => t.trim())
+        .where((t) => t.isNotEmpty)
+        .toList(growable: false);
+    if (tokens.isEmpty) return false;
+
+    final String haystack;
+    switch (field) {
+      case 'title':
+        haystack = track.name.toLowerCase();
+      case 'artist':
+        haystack = track.artistName.toLowerCase();
+      case 'album':
+        haystack = (track.albumName ?? '').toLowerCase();
+      default:
+        haystack = <String>[
+          track.name,
+          track.artistName,
+          if (track.albumName != null) track.albumName!,
+          if (track.genre != null) track.genre!,
+          ...track.genres,
+        ].join(' ').toLowerCase();
+    }
+
+    if (haystack.trim().isEmpty) return false;
+    final compactHaystack = haystack.replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+    for (final token in tokens) {
+      if (haystack.contains(token)) continue;
+      final compactToken = token.replaceAll(RegExp(r'[^a-z0-9]'), '');
+      if (compactToken.isNotEmpty && compactHaystack.contains(compactToken)) {
+        continue;
+      }
+      return false;
+    }
+    return true;
   }
 
   /// Fetches popular tracks using Jamendo's documented `order` parameter
@@ -306,7 +484,259 @@ class JamendoService {
     return page;
   }
 
-  Uri _buildTracksUri(Map<String, String> params) {
+  /// Fetches popular artists from Jamendo's `/artists/` endpoint ordered by
+  /// source-provided popularity (`popularity_week`, `popularity_month`, or
+  /// `popularity_total`).
+  Future<JamendoArtistPage> getPopularArtists({
+    String order = 'popularity_week',
+    int limit = defaultLimit,
+    int offset = 0,
+  }) async {
+    final normalizedOrder = supportedTrendingOrders.contains(order)
+        ? order
+        : 'popularity_week';
+    final safeLimit = limit.clamp(1, maxLimit);
+    final safeOffset = offset < 0 ? 0 : offset;
+
+    final cacheKey = 'artists:$normalizedOrder:$safeLimit:$safeOffset';
+    final cached = _artistPageCache[cacheKey];
+    if (cached != null && cached.isFresh) {
+      return cached.value;
+    }
+
+    final uri = _buildEndpointUri('/artists/', <String, String>{
+      'order': normalizedOrder,
+      'limit': '$safeLimit',
+      'offset': '$safeOffset',
+      'hasimage': 'true',
+    });
+
+    final payload = await _getJson(uri);
+    final rawResults = payload['results'];
+    final headers = payload['headers'];
+    final resultsList = rawResults is List ? rawResults : const <dynamic>[];
+    final seenIds = <String>{};
+    final artists = <OnlineArtist>[];
+    for (final item in resultsList) {
+      if (item is Map<String, dynamic>) {
+        final artist = OnlineArtist.fromJamendoJson(item);
+        if (artist.id.isNotEmpty && seenIds.add(artist.id)) {
+          artists.add(artist);
+        }
+      }
+    }
+
+    final rawCount = headers is Map ? headers['results_count'] : null;
+    final resultsCount = rawCount is num ? rawCount.toInt() : resultsList.length;
+    final page = JamendoArtistPage(
+      artists: List<OnlineArtist>.unmodifiable(artists),
+      limit: safeLimit,
+      offset: safeOffset,
+      hasMore: resultsList.length >= safeLimit,
+      resultsCount: resultsCount,
+    );
+    _storeBoundedCache(_artistPageCache, cacheKey, page);
+    return page;
+  }
+
+  /// Fetches a single Jamendo artist by numeric [artistId].
+  Future<OnlineArtist> getArtistById(String artistId) async {
+    final trimmed = artistId.trim();
+    if (trimmed.isEmpty || !RegExp(r'^\d{1,12}$').hasMatch(trimmed)) {
+      throw const BadRequestException(
+        'Artist ID must be a valid numeric Jamendo identifier.',
+        code: 'invalid_artist_id',
+      );
+    }
+
+    final cached = _artistCache[trimmed];
+    if (cached != null && cached.isFresh) {
+      return cached.value;
+    }
+
+    final uri = _buildEndpointUri('/artists/', <String, String>{
+      'id': trimmed,
+      'limit': '1',
+    });
+    final payload = await _getJson(uri);
+    final results = payload['results'];
+    if (results is! List || results.isEmpty || results.first is! Map<String, dynamic>) {
+      throw NotFoundException('Online artist "$trimmed" was not found.');
+    }
+
+    final artist = OnlineArtist.fromJamendoJson(results.first as Map<String, dynamic>);
+    if (artist.id.isEmpty) {
+      throw NotFoundException('Online artist "$trimmed" was not found.');
+    }
+
+    _storeBoundedCache(_artistCache, trimmed, artist);
+    return artist;
+  }
+
+  /// Fetches streamable Jamendo tracks for a specific numeric [artistId].
+  Future<JamendoTrackPage> getArtistTracks({
+    required String artistId,
+    int limit = defaultLimit,
+    int offset = 0,
+  }) async {
+    final trimmed = artistId.trim();
+    if (trimmed.isEmpty || !RegExp(r'^\d{1,12}$').hasMatch(trimmed)) {
+      throw const BadRequestException(
+        'Artist ID must be a valid numeric Jamendo identifier.',
+        code: 'invalid_artist_id',
+      );
+    }
+
+    final safeLimit = limit.clamp(1, maxLimit);
+    final safeOffset = offset < 0 ? 0 : offset;
+    final cacheKey = 'artist_tracks:$trimmed:$safeLimit:$safeOffset';
+    final cached = _pageCache[cacheKey];
+    if (cached != null && cached.isFresh) {
+      return cached.value;
+    }
+
+    final uri = _buildTracksUri(<String, String>{
+      'artist_id': trimmed,
+      'order': 'popularity_total',
+      'limit': '$safeLimit',
+      'offset': '$safeOffset',
+    });
+
+    final page = await _fetchTrackPage(
+      uri,
+      limit: safeLimit,
+      offset: safeOffset,
+    );
+    _storePageCache(cacheKey, page);
+    return page;
+  }
+
+  /// Fetches featured/popular albums from Jamendo's `/albums/` endpoint.
+  Future<JamendoAlbumPage> getFeaturedAlbums({
+    String order = 'popularity_week',
+    int limit = defaultLimit,
+    int offset = 0,
+  }) async {
+    final normalizedOrder = supportedAlbumOrders.contains(order)
+        ? order
+        : 'popularity_week';
+    final safeLimit = limit.clamp(1, maxLimit);
+    final safeOffset = offset < 0 ? 0 : offset;
+
+    final cacheKey = 'albums:$normalizedOrder:$safeLimit:$safeOffset';
+    final cached = _albumPageCache[cacheKey];
+    if (cached != null && cached.isFresh) {
+      return cached.value;
+    }
+
+    final uri = _buildEndpointUri('/albums/', <String, String>{
+      'order': normalizedOrder,
+      'limit': '$safeLimit',
+      'offset': '$safeOffset',
+      'imagesize': '400',
+    });
+
+    final payload = await _getJson(uri);
+    final rawResults = payload['results'];
+    final headers = payload['headers'];
+    final resultsList = rawResults is List ? rawResults : const <dynamic>[];
+    final seenIds = <String>{};
+    final albums = <OnlineAlbum>[];
+    for (final item in resultsList) {
+      if (item is Map<String, dynamic>) {
+        final album = OnlineAlbum.fromJamendoJson(item);
+        if (album.id.isNotEmpty && seenIds.add(album.id)) {
+          albums.add(album);
+        }
+      }
+    }
+
+    final rawCount = headers is Map ? headers['results_count'] : null;
+    final resultsCount = rawCount is num ? rawCount.toInt() : resultsList.length;
+    final page = JamendoAlbumPage(
+      albums: List<OnlineAlbum>.unmodifiable(albums),
+      limit: safeLimit,
+      offset: safeOffset,
+      hasMore: resultsList.length >= safeLimit,
+      resultsCount: resultsCount,
+    );
+    _storeBoundedCache(_albumPageCache, cacheKey, page);
+    return page;
+  }
+
+  /// Fetches a single Jamendo album by numeric [albumId].
+  Future<OnlineAlbum> getAlbumById(String albumId) async {
+    final trimmed = albumId.trim();
+    if (trimmed.isEmpty || !RegExp(r'^\d{1,12}$').hasMatch(trimmed)) {
+      throw const BadRequestException(
+        'Album ID must be a valid numeric Jamendo identifier.',
+        code: 'invalid_album_id',
+      );
+    }
+
+    final cached = _albumCache[trimmed];
+    if (cached != null && cached.isFresh) {
+      return cached.value;
+    }
+
+    final uri = _buildEndpointUri('/albums/', <String, String>{
+      'id': trimmed,
+      'limit': '1',
+      'imagesize': '400',
+    });
+    final payload = await _getJson(uri);
+    final results = payload['results'];
+    if (results is! List || results.isEmpty || results.first is! Map<String, dynamic>) {
+      throw NotFoundException('Online album "$trimmed" was not found.');
+    }
+
+    final album = OnlineAlbum.fromJamendoJson(results.first as Map<String, dynamic>);
+    if (album.id.isEmpty) {
+      throw NotFoundException('Online album "$trimmed" was not found.');
+    }
+
+    _storeBoundedCache(_albumCache, trimmed, album);
+    return album;
+  }
+
+  /// Fetches streamable Jamendo tracks belonging to a specific numeric [albumId].
+  Future<JamendoTrackPage> getAlbumTracks({
+    required String albumId,
+    int limit = defaultLimit,
+    int offset = 0,
+  }) async {
+    final trimmed = albumId.trim();
+    if (trimmed.isEmpty || !RegExp(r'^\d{1,12}$').hasMatch(trimmed)) {
+      throw const BadRequestException(
+        'Album ID must be a valid numeric Jamendo identifier.',
+        code: 'invalid_album_id',
+      );
+    }
+
+    final safeLimit = limit.clamp(1, maxLimit);
+    final safeOffset = offset < 0 ? 0 : offset;
+    final cacheKey = 'album_tracks:$trimmed:$safeLimit:$safeOffset';
+    final cached = _pageCache[cacheKey];
+    if (cached != null && cached.isFresh) {
+      return cached.value;
+    }
+
+    final uri = _buildTracksUri(<String, String>{
+      'album_id': trimmed,
+      'limit': '$safeLimit',
+      'offset': '$safeOffset',
+    });
+
+    final page = await _fetchTrackPage(
+      uri,
+      limit: safeLimit,
+      offset: safeOffset,
+    );
+    _storePageCache(cacheKey, page);
+    return page;
+  }
+
+  Uri _buildEndpointUri(String endpointPath, Map<String, String> params) {
     if (!_environment.isConfigured) {
       throw const ServiceUnavailableException(
         'Online music service is not configured on the server.',
@@ -317,14 +747,20 @@ class JamendoService {
     final merged = <String, String>{
       'client_id': _environment.clientId,
       'format': 'json',
+      ...params,
+    };
+
+    final base = Uri.parse('${_environment.apiBaseUrl}$endpointPath');
+    return base.replace(queryParameters: merged);
+  }
+
+  Uri _buildTracksUri(Map<String, String> params) {
+    return _buildEndpointUri('/tracks/', <String, String>{
       'audioformat': 'mp32',
       'imagesize': '400',
       'include': 'musicinfo',
       ...params,
-    };
-
-    final base = Uri.parse('${_environment.apiBaseUrl}/tracks/');
-    return base.replace(queryParameters: merged);
+    });
   }
 
   Future<JamendoTrackPage> _fetchTrackPage(
@@ -337,13 +773,15 @@ class JamendoService {
     final headers = payload['headers'];
 
     final resultsList = rawResults is List ? rawResults : const <dynamic>[];
+    final seenIds = <String>{};
     final tracks = <OnlineTrack>[];
     for (final item in resultsList) {
       if (item is Map<String, dynamic>) {
         final track = OnlineTrack.fromJamendoJson(item);
         if (track.id.isNotEmpty &&
             track.isStreamable &&
-            isValidJamendoStreamUrl(track.audioUrl)) {
+            isValidJamendoStreamUrl(track.audioUrl) &&
+            seenIds.add(track.id)) {
           tracks.add(track);
         }
       }
@@ -478,37 +916,62 @@ class JamendoService {
     return decoded;
   }
 
-  Future<JamendoRawResponse> _defaultFetch(Uri uri) async {
-    final ownedClient = _httpClient == null;
-    final client = _httpClient ?? HttpClient();
-    client.connectionTimeout = _environment.requestTimeout;
-    try {
-      final request = await client
-          .getUrl(uri)
-          .timeout(_environment.requestTimeout);
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      final response = await request.close().timeout(
-        _environment.requestTimeout,
-      );
-      final body = await response
-          .transform(utf8.decoder)
-          .join()
-          .timeout(_environment.requestTimeout);
-      return JamendoRawResponse(statusCode: response.statusCode, body: body);
-    } finally {
-      if (ownedClient) {
-        client.close(force: true);
-      }
+  HttpClient _acquireHttpClient() {
+    final injected = _httpClient;
+    if (injected != null) {
+      injected.connectionTimeout = _environment.requestTimeout;
+      return injected;
     }
+    final existing = _ownedHttpClient;
+    if (existing != null) return existing;
+    final created = HttpClient()
+      ..connectionTimeout = _environment.requestTimeout
+      ..idleTimeout = const Duration(seconds: 15)
+      ..maxConnectionsPerHost = 6;
+    _ownedHttpClient = created;
+    return created;
   }
 
-  void _storePageCache(String key, JamendoTrackPage page) {
-    if (_pageCache.length >= 64) {
-      _pageCache.remove(_pageCache.keys.first);
+  Future<JamendoRawResponse> _defaultFetch(Uri uri) async {
+    final client = _acquireHttpClient();
+    final request = await client
+        .getUrl(uri)
+        .timeout(_environment.requestTimeout);
+    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    final response = await request.close().timeout(
+      _environment.requestTimeout,
+    );
+    final body = await response
+        .transform(utf8.decoder)
+        .join()
+        .timeout(_environment.requestTimeout);
+    return JamendoRawResponse(statusCode: response.statusCode, body: body);
+  }
+
+  void _storePageCache(
+    String key,
+    JamendoTrackPage page, {
+    Duration? ttl,
+  }) {
+    _storeBoundedCache(_pageCache, key, page, ttl: ttl);
+  }
+
+  void _storeBoundedCache<T>(
+    Map<String, _CacheEntry<T>> cache,
+    String key,
+    T value, {
+    Duration? ttl,
+  }) {
+    // Evict expired entries first, then oldest entry if still at capacity.
+    if (cache.length >= _maxPageCacheEntries) {
+      cache.removeWhere((_, entry) => !entry.isFresh);
     }
-    _pageCache[key] = _CacheEntry<JamendoTrackPage>(
-      value: page,
-      expiresAt: DateTime.now().toUtc().add(_cacheTtl),
+    if (cache.length >= _maxPageCacheEntries) {
+      cache.remove(cache.keys.first);
+    }
+    cache[key] = _CacheEntry<T>(
+      value: value,
+      expiresAt: DateTime.now().toUtc().add(ttl ?? _cacheTtl),
     );
   }
 

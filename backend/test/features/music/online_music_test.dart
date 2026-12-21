@@ -119,6 +119,47 @@ void main() {
       );
       expect(restricted.audioDownloadAllowed, isFalse);
       expect(restricted.audioDownloadUrl, isNull);
+      expect(allowed.sourceTrackId, '123456');
+      expect(allowed.licenseName, 'CC BY-NC-SA 3.0');
+      expect(
+        allowed.attributionText,
+        '"Midnight Love" by Nova Echo — CC BY-NC-SA 3.0 — via Jamendo',
+      );
+      final json = allowed.toJson();
+      expect(json['sourceTrackId'], '123456');
+      expect(json['licenseName'], 'CC BY-NC-SA 3.0');
+      expect(json['attributionText'], contains('CC BY-NC-SA 3.0'));
+      final roundTrip = OnlineTrack.fromJson(Map<String, dynamic>.from(json));
+      expect(roundTrip.licenseName, 'CC BY-NC-SA 3.0');
+      expect(roundTrip.sourceTrackId, '123456');
+    });
+
+    test('normalizes missing/placeholder metadata, rejects unsafe URLs, and never fabricates licenses', () {
+      final dirty = OnlineTrack.fromJamendoJson(<String, dynamic>{
+        'id': '98765',
+        'name': '  Solar\n\tPulse  ',
+        'artist_name': 'null',
+        'album_name': 'undefined',
+        'releasedate': 'N/A',
+        'album_image': 'javascript:alert(1)',
+        'audio': 'https://prod-1.storage.jamendo.com/?trackid=98765&format=mp32',
+        'duration': -5,
+        'license_ccurl': 'javascript:evil()',
+        'shareurl': 'data:text/html,<script>x</script>',
+      });
+
+      expect(dirty.id, '98765');
+      expect(dirty.sourceTrackId, '98765');
+      expect(dirty.name, 'Solar Pulse');
+      expect(dirty.artistName, 'Unknown Artist');
+      expect(dirty.albumName, isNull);
+      expect(dirty.releaseDate, isNull);
+      expect(dirty.albumImage, isNull);
+      expect(dirty.durationSeconds, 0);
+      expect(dirty.licenseUrl, isNull);
+      expect(dirty.licenseName, isNull);
+      expect(dirty.shareUrl, isNull);
+      expect(dirty.attributionText, '"Solar Pulse" by Unknown Artist — via Jamendo');
     });
   });
 
@@ -336,6 +377,205 @@ void main() {
         Request('GET', Uri.parse('http://localhost/api/v1/music/online/trending')),
       );
       expect(socketRes.statusCode, 503);
+    });
+
+    test('filters out unrelated Jamendo OR-tokenization results for gibberish queries', () async {
+      final service = JamendoService(
+        environment: const JamendoEnvironment(clientId: 'secret_client_id'),
+        fetcher: (_) async => JamendoRawResponse(
+          statusCode: 200,
+          body: _jamendoPayload(<Map<String, Object?>>[
+            _sampleJamendoTrack(
+              id: '901',
+              name: 'VDenV999 - Brainwashing',
+              artistName: 'VDenV999',
+            ),
+            _sampleJamendoTrack(
+              id: '902',
+              name: '999',
+              artistName: 'iib Karadesh',
+            ),
+          ]),
+        ),
+      );
+      final handler = _buildTestHandler(service);
+
+      final response = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost/api/v1/music/online/search?q=zzzznonexistenttrackxyz999&limit=2',
+          ),
+        ),
+      );
+      expect(response.statusCode, 200);
+      final data =
+          (jsonDecode(await response.readAsString())
+                  as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
+      expect(data['tracks'], isEmpty);
+      final pagination = data['pagination'] as Map<String, dynamic>;
+      expect(pagination['count'], 0);
+      expect(pagination['hasMore'], isFalse);
+    });
+
+    test('supports title, artist, and album field-specific searches and rejects invalid field', () async {
+      final uris = <Uri>[];
+      final service = JamendoService(
+        environment: const JamendoEnvironment(clientId: 'secret_client_id'),
+        fetcher: (uri) async {
+          uris.add(uri);
+          return JamendoRawResponse(
+            statusCode: 200,
+            body: _jamendoPayload(<Map<String, Object?>>[
+              _sampleJamendoTrack(
+                id: '501',
+                name: 'Midnight Love',
+                artistName: 'Nova Echo',
+              ),
+            ]),
+          );
+        },
+      );
+      final handler = _buildTestHandler(service);
+
+      final titleRes = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost/api/v1/music/online/search?q=Midnight+Love&field=title',
+          ),
+        ),
+      );
+      expect(titleRes.statusCode, 200);
+      expect(uris.last.queryParameters['namesearch'], 'Midnight Love');
+
+      final artistRes = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost/api/v1/music/online/search?q=Nova+Echo&field=artist',
+          ),
+        ),
+      );
+      expect(artistRes.statusCode, 200);
+      expect(uris.last.queryParameters['artist_name'], 'Nova Echo');
+
+      final albumRes = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost/api/v1/music/online/search?q=Neon+Horizons&field=album',
+          ),
+        ),
+      );
+      expect(albumRes.statusCode, 200);
+      expect(uris.last.queryParameters['album_name'], 'Neon Horizons');
+
+      final invalidFieldRes = await handler(
+        Request(
+          'GET',
+          Uri.parse(
+            'http://localhost/api/v1/music/online/search?q=love&field=unknown',
+          ),
+        ),
+      );
+      expect(invalidFieldRes.statusCode, 400);
+    });
+
+    test('normalizes whitespace/case, caches identical searches, separates pagination/queries, and never caches failures', () async {
+      var upstreamCalls = 0;
+      var failNext = false;
+      final service = JamendoService(
+        environment: const JamendoEnvironment(clientId: 'secret_client_id'),
+        fetcher: (uri) async {
+          upstreamCalls++;
+          if (failNext) {
+            throw TimeoutException('temporary upstream timeout');
+          }
+          final q = (uri.queryParameters['search'] ?? '').toLowerCase();
+          if (q.contains('nova')) {
+            return JamendoRawResponse(
+              statusCode: 200,
+              body: _jamendoPayload(<Map<String, Object?>>[
+                _sampleJamendoTrack(id: '601', artistName: 'Nova Echo'),
+              ]),
+            );
+          }
+          return JamendoRawResponse(
+            statusCode: 200,
+            body: _jamendoPayload(<Map<String, Object?>>[
+              _sampleJamendoTrack(id: '602', name: 'Midnight Love'),
+            ]),
+          );
+        },
+      );
+
+      // 1. Whitespace + case normalization share the exact same cache entry.
+      final p1 = await service.searchTracks(query: '  MIDNIGHT   Love  ', limit: 10, offset: 0);
+      expect(p1.tracks, hasLength(1));
+      expect(upstreamCalls, 1);
+
+      final p1Cached = await service.searchTracks(query: 'midnight love', limit: 10, offset: 0);
+      expect(p1Cached.tracks.first.id, '602');
+      expect(upstreamCalls, 1);
+
+      // 2. Different query does not collide.
+      final p2 = await service.searchTracks(query: 'Nova Echo', limit: 10, offset: 0);
+      expect(p2.tracks.first.id, '601');
+      expect(upstreamCalls, 2);
+
+      // 3. Different pagination (offset/limit) does not collide.
+      await service.searchTracks(query: 'midnight love', limit: 10, offset: 10);
+      expect(upstreamCalls, 3);
+
+      // 4. Failed upstream call is NOT cached as empty; subsequent retry succeeds.
+      failNext = true;
+      await expectLater(
+        service.searchTracks(query: 'Midnight', limit: 5, offset: 0),
+        throwsA(isA<ServiceUnavailableException>()),
+      );
+      final callsAfterFailure = upstreamCalls;
+      failNext = false;
+      final recovered = await service.searchTracks(query: 'Midnight', limit: 5, offset: 0);
+      expect(recovered.tracks, hasLength(1));
+      expect(upstreamCalls, callsAfterFailure + 1);
+    });
+
+    test('reuses owned HttpClient across requests and closes cleanly on shutdown', () async {
+      var requestCount = 0;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((HttpRequest req) async {
+        requestCount++;
+        req.response.statusCode = 200;
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(
+          _jamendoPayload(<Map<String, Object?>>[
+            _sampleJamendoTrack(id: '70$requestCount', name: 'Loopback Signal'),
+          ]),
+        );
+        await req.response.close();
+      });
+
+      final service = JamendoService(
+        environment: JamendoEnvironment(
+          clientId: 'secret_client_id',
+          apiBaseUrl: 'http://127.0.0.1:${server.port}',
+        ),
+        cacheTtl: Duration.zero,
+        searchCacheTtl: Duration.zero,
+      );
+
+      try {
+        final r1 = await service.searchTracks(query: 'Loopback');
+        final r2 = await service.searchTracks(query: 'Signal');
+        expect(r1.tracks, hasLength(1));
+        expect(r2.tracks, hasLength(1));
+        expect(requestCount, 2);
+      } finally {
+        service.close(force: true);
+        await server.close(force: true);
+      }
     });
   });
 }
