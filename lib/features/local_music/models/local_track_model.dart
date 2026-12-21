@@ -4,14 +4,39 @@ import '../../playlists/models/playlist_model.dart';
 
 /// Sort orders supported by the Cadence AI Local Music Library.
 enum LocalMusicSortOption {
-  recentlyAdded('recently_added', 'Recently Added'),
   title('title', 'Title (A–Z)'),
+  recentlyAdded('recently_added', 'Recently Added'),
   artist('artist', 'Artist (A–Z)'),
   album('album', 'Album (A–Z)');
 
   const LocalMusicSortOption(this.id, this.label);
 
   final String id;
+  final String label;
+
+  /// Resolves a persisted sort ID safely, defaulting to [title] (A–Z) for
+  /// backward compatibility with snapshots saved before Stage 2.
+  static LocalMusicSortOption fromId(String? raw) {
+    final cleaned = raw?.trim().toLowerCase();
+    for (final option in LocalMusicSortOption.values) {
+      if (option.id == cleaned) return option;
+    }
+    return LocalMusicSortOption.title;
+  }
+}
+
+/// Top-level browsing categories in the Local Music Library.
+enum LocalLibraryCategory {
+  allSongs('All Songs'),
+  favorites('Favorites'),
+  recentlyPlayed('Recently Played'),
+  albums('Albums'),
+  artists('Artists'),
+  folders('Folders'),
+  recentlyAdded('Recently Added');
+
+  const LocalLibraryCategory(this.label);
+
   final String label;
 }
 
@@ -172,6 +197,7 @@ class LocalTrackModel {
     this.sourceType = AudioSourceType.local,
     this.isAccessible = true,
     this.mediaStoreId,
+    this.albumId,
     this.relativePath,
   });
 
@@ -200,6 +226,9 @@ class LocalTrackModel {
 
   /// Stable Android MediaStore `_ID` when discovered via MediaStore scanning.
   final int? mediaStoreId;
+
+  /// Stable Android MediaStore `ALBUM_ID` used for album-level artwork caching.
+  final int? albumId;
 
   /// Relative storage folder reported by MediaStore (e.g. `Music/`, `Download/`).
   final String? relativePath;
@@ -240,6 +269,7 @@ class LocalTrackModel {
     bool? isAccessible,
     int? trackNumber,
     int? mediaStoreId,
+    int? albumId,
     String? relativePath,
     int? sizeBytes,
     String? mimeType,
@@ -260,6 +290,7 @@ class LocalTrackModel {
       sourceType: sourceType,
       isAccessible: isAccessible ?? this.isAccessible,
       mediaStoreId: mediaStoreId ?? this.mediaStoreId,
+      albumId: albumId ?? this.albumId,
       relativePath: relativePath ?? this.relativePath,
     );
   }
@@ -272,7 +303,7 @@ class LocalTrackModel {
       title: title,
       artistId: '',
       artistName: artist.trim().isNotEmpty ? artist.trim() : 'Unknown Artist',
-      albumId: null,
+      albumId: albumId != null && albumId! > 0 ? 'local_album_$albumId' : null,
       albumTitle: (album != null && album!.trim().isNotEmpty)
           ? album!.trim()
           : 'Local Device',
@@ -341,6 +372,7 @@ class LocalTrackModel {
       sourceType: AudioSourceType.local,
       isAccessible: (map['isAccessible'] as bool?) ?? true,
       mediaStoreId: (map['mediaStoreId'] as num?)?.toInt(),
+      albumId: (map['albumId'] as num?)?.toInt(),
       relativePath: (map['relativePath'] as String?)?.trim(),
     );
   }
@@ -361,6 +393,7 @@ class LocalTrackModel {
       'importedAt': importedAt.toUtc().toIso8601String(),
       'sourceType': AudioSourceType.local.code,
       if (mediaStoreId != null) 'mediaStoreId': mediaStoreId,
+      if (albumId != null && albumId! > 0) 'albumId': albumId,
       if (relativePath != null && relativePath!.isNotEmpty)
         'relativePath': relativePath,
     };
@@ -585,4 +618,93 @@ class LocalImportResult {
     }
     return '${parts.join(' • ')}.';
   }
+}
+
+/// Immutable grouped local album built from on-device [LocalTrackModel]s.
+class LocalAlbumGroup {
+  const LocalAlbumGroup({
+    required this.id,
+    required this.title,
+    required this.artistDisplay,
+    this.albumId,
+    this.artworkPath,
+    required this.tracks,
+  });
+
+  final String id;
+  final String title;
+  final String artistDisplay;
+  final int? albumId;
+  final String? artworkPath;
+  final List<LocalTrackModel> tracks;
+
+  int get trackCount => tracks.length;
+  Duration get totalDuration => Duration(
+    milliseconds: tracks.fold<int>(0, (acc, t) => acc + t.durationMs),
+  );
+}
+
+/// Immutable grouped local artist built from normalized artist names.
+class LocalArtistGroup {
+  const LocalArtistGroup({
+    required this.id,
+    required this.name,
+    this.artworkPath,
+    required this.tracks,
+    required this.albumCount,
+  });
+
+  final String id;
+  final String name;
+  final String? artworkPath;
+  final List<LocalTrackModel> tracks;
+  final int albumCount;
+
+  int get trackCount => tracks.length;
+}
+
+/// Immutable grouped device folder built from MediaStore `relativePath`.
+class LocalFolderGroup {
+  const LocalFolderGroup({
+    required this.id,
+    required this.name,
+    required this.fullPath,
+    this.artworkPath,
+    required this.tracks,
+  });
+
+  final String id;
+  final String name;
+  final String fullPath;
+  final String? artworkPath;
+  final List<LocalTrackModel> tracks;
+
+  int get trackCount => tracks.length;
+}
+
+/// Immutable on-device playback history entry for a local audio track.
+class LocalRecentlyPlayedEntry {
+  const LocalRecentlyPlayedEntry({
+    required this.trackId,
+    required this.playedAt,
+  });
+
+  final String trackId;
+  final DateTime playedAt;
+
+  factory LocalRecentlyPlayedEntry.fromMap(Map<String, dynamic> map) {
+    final rawTime = map['playedAt'];
+    final parsed = rawTime is String
+        ? (DateTime.tryParse(rawTime)?.toUtc() ?? DateTime.now().toUtc())
+        : DateTime.now().toUtc();
+    return LocalRecentlyPlayedEntry(
+      trackId: (map['trackId'] as String?)?.trim() ?? '',
+      playedAt: parsed,
+    );
+  }
+
+  Map<String, Object?> toMap() => <String, Object?>{
+    'trackId': trackId,
+    'playedAt': playedAt.toUtc().toIso8601String(),
+  };
 }

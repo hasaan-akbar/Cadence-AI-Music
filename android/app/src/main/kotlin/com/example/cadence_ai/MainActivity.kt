@@ -21,6 +21,8 @@ class MainActivity : AudioServiceActivity() {
         private const val CHANNEL_NAME = "com.cadence_ai/permissions"
         private const val PREFS_NAME = "cadence_ai_permissions_prefs"
         private const val REQUEST_CODE_PERMISSION = 4107
+        private const val MEDIA_NOTIFICATION_CHANNEL_ID =
+            "com.cadenceai.music.channel.audio"
     }
 
     private var pendingPermissionResult: MethodChannel.Result? = null
@@ -28,6 +30,7 @@ class MainActivity : AudioServiceActivity() {
     private var pendingAndroidPermission: String? = null
     private var localMusicHandler: LocalMusicChannelHandler? = null
     private var secureStorageHandler: SecureStorageChannelHandler? = null
+    private var visualizerHandler: AudioVisualizerChannelHandler? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -55,6 +58,17 @@ class MainActivity : AudioServiceActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             SecureStorageChannelHandler.CHANNEL_NAME
         ).setMethodCallHandler(storageHandler)
+
+        val audioVisualizer = AudioVisualizerChannelHandler(this)
+        visualizerHandler = audioVisualizer
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            AudioVisualizerChannelHandler.METHOD_CHANNEL_NAME
+        ).setMethodCallHandler(audioVisualizer)
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            AudioVisualizerChannelHandler.EVENT_CHANNEL_NAME
+        ).setStreamHandler(audioVisualizer.streamHandler)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -65,6 +79,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        visualizerHandler?.dispose()
+        visualizerHandler = null
         localMusicHandler?.dispose()
         localMusicHandler = null
         secureStorageHandler = null
@@ -93,7 +109,14 @@ class MainActivity : AudioServiceActivity() {
 
             "openAppSettings" -> {
                 val permissionKey = call.argument<String>("permission")
-                result.success(openSystemSettings(permissionKey))
+                val channelId = call.argument<String>("channelId")
+                result.success(openSystemSettings(permissionKey, channelId))
+            }
+
+            "checkNotificationAvailability" -> {
+                val channelId = call.argument<String>("channelId")
+                    ?: MEDIA_NOTIFICATION_CHANNEL_ID
+                result.success(checkNotificationAvailability(channelId))
             }
 
             else -> result.notImplemented()
@@ -124,11 +147,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun checkPermissionStatus(permissionKey: String): String {
-        if (permissionKey == "notifications" &&
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-        ) {
-            val enabled = areLegacyNotificationsEnabled()
-            return if (enabled) "granted" else "permanentlyDenied"
+        if (permissionKey == "notifications") {
+            return checkEffectiveNotificationPermissionStatus(MEDIA_NOTIFICATION_CHANNEL_ID)
         }
 
         val androidPermission = resolveAndroidPermission(permissionKey)
@@ -149,6 +169,62 @@ class MainActivity : AudioServiceActivity() {
         return if (requestedBefore) "permanentlyDenied" else "notDetermined"
     }
 
+    private fun checkRawNotificationRuntimeStatus(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return "notRequired"
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            return "granted"
+        }
+        if (ActivityCompat.shouldShowRequestPermissionRationale(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+        ) {
+            return "denied"
+        }
+        val requestedBefore = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean("requested_notifications", false)
+        return if (requestedBefore) "permanentlyDenied" else "notDetermined"
+    }
+
+    private fun checkEffectiveNotificationPermissionStatus(channelId: String): String {
+        val runtimeStatus = checkRawNotificationRuntimeStatus()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            runtimeStatus != "granted"
+        ) {
+            return runtimeStatus
+        }
+        if (!areAppNotificationsEnabled() || !isNotificationChannelEnabled(channelId)) {
+            return "permanentlyDenied"
+        }
+        return "granted"
+    }
+
+    private fun checkNotificationAvailability(channelId: String): Map<String, Any> {
+        val runtimeStatus = checkRawNotificationRuntimeStatus()
+        val appEnabled = areAppNotificationsEnabled()
+        val channelEnabled = isNotificationChannelEnabled(channelId)
+        val availabilityStatus = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                runtimeStatus != "granted" -> "permissionDenied"
+            !appEnabled -> "appNotificationsDisabled"
+            !channelEnabled -> "mediaChannelDisabled"
+            else -> "available"
+        }
+        return mapOf(
+            "status" to availabilityStatus,
+            "runtimePermission" to runtimeStatus,
+            "appNotificationsEnabled" to appEnabled,
+            "mediaChannelEnabled" to channelEnabled,
+            "channelId" to channelId
+        )
+    }
+
     private fun requestRuntimePermission(
         permissionKey: String,
         result: MethodChannel.Result
@@ -156,7 +232,8 @@ class MainActivity : AudioServiceActivity() {
         if (permissionKey == "notifications" &&
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
         ) {
-            val enabled = areLegacyNotificationsEnabled()
+            val enabled = areAppNotificationsEnabled() &&
+                isNotificationChannelEnabled(MEDIA_NOTIFICATION_CHANNEL_ID)
             result.success(if (enabled) "granted" else "permanentlyDenied")
             return
         }
@@ -230,7 +307,7 @@ class MainActivity : AudioServiceActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
-    private fun areLegacyNotificationsEnabled(): Boolean {
+    private fun areAppNotificationsEnabled(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             manager?.areNotificationsEnabled() ?: true
@@ -239,14 +316,38 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    private fun openSystemSettings(permissionKey: String?): Boolean {
+    private fun isNotificationChannelEnabled(channelId: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return true
+        }
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return true
+        val channel = manager.getNotificationChannel(channelId) ?: return true
+        return channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    private fun openSystemSettings(
+        permissionKey: String?,
+        channelId: String? = null
+    ): Boolean {
         return try {
             val intent = if (
                 permissionKey == "notifications" &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
             ) {
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                val targetChannelId = channelId?.takeIf { it.isNotBlank() }
+                if (targetChannelId != null &&
+                    manager?.getNotificationChannel(targetChannelId) != null
+                ) {
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        putExtra(Settings.EXTRA_CHANNEL_ID, targetChannelId)
+                    }
+                } else {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    }
                 }
             } else {
                 Intent(
@@ -259,15 +360,34 @@ class MainActivity : AudioServiceActivity() {
             true
         } catch (_: Exception) {
             try {
-                val fallback = Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", packageName, null)
-                )
+                val fallback = if (
+                    permissionKey == "notifications" &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    }
+                } else {
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", packageName, null)
+                    )
+                }
                 fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(fallback)
                 true
             } catch (_: Exception) {
-                false
+                try {
+                    val detailsFallback = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", packageName, null)
+                    )
+                    detailsFallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(detailsFallback)
+                    true
+                } catch (_: Exception) {
+                    false
+                }
             }
         }
     }

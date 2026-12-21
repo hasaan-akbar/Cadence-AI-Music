@@ -94,11 +94,15 @@ class AudioPlayerService {
       StreamController<PlaybackStatus>.broadcast();
   final StreamController<void> _completedController =
       StreamController<void>.broadcast();
+  final StreamController<int?> _audioSessionIdController =
+      StreamController<int?>.broadcast();
+  int? _currentAudioSessionId;
 
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration>? _bufferedSub;
   StreamSubscription<Duration?>? _durationSub;
   StreamSubscription<ja.PlayerState>? _playerStateSub;
+  StreamSubscription<int?>? _audioSessionIdSub;
 
   /// Real playback position stream emitted by the audio engine.
   Stream<Duration> get positionStream => _positionController.stream;
@@ -115,6 +119,14 @@ class AudioPlayerService {
 
   /// Emits when the active track finishes playback naturally.
   Stream<void> get completedStream => _completedController.stream;
+
+  /// Emits the Android AudioSession ID managed by `just_audio` whenever it
+  /// becomes available or changes across tracks.
+  Stream<int?> get androidAudioSessionIdStream =>
+      _audioSessionIdController.stream;
+
+  /// Latest known Android AudioSession ID from `just_audio` (null if unavailable).
+  int? get currentAudioSessionId => _currentAudioSessionId;
 
   /// Whether the native audio engine plugin is available on this platform.
   bool get isEngineAvailable => !_engineUnavailable;
@@ -304,6 +316,12 @@ class AudioPlayerService {
           _durationController.add(dur);
         }
       });
+      _audioSessionIdSub = engine.androidAudioSessionIdStream.listen((id) {
+        _currentAudioSessionId = id;
+        if (!_audioSessionIdController.isClosed) {
+          _audioSessionIdController.add(id);
+        }
+      });
       _playerStateSub = engine.playerStateStream.listen((state) {
         final mapped = _mapPlayerState(state);
         if (!_statusController.isClosed) {
@@ -451,6 +469,7 @@ class AudioPlayerService {
     await _bufferedSub?.cancel();
     await _durationSub?.cancel();
     await _playerStateSub?.cancel();
+    await _audioSessionIdSub?.cancel();
     try {
       await _engine?.dispose();
     } on MissingPluginException {
@@ -462,6 +481,7 @@ class AudioPlayerService {
     await _durationController.close();
     await _statusController.close();
     await _completedController.close();
+    await _audioSessionIdController.close();
   }
 
   PlaybackStatus _mapPlayerState(ja.PlayerState state) {

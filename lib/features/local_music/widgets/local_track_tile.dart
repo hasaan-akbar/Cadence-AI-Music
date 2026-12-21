@@ -1,10 +1,12 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
+import '../../../core/widgets/cadence_artwork_fallback.dart';
+import '../../music_player/widgets/mini_audio_visualizer.dart';
 import '../models/local_track_model.dart';
 
 /// Native Cadence AI song row for an imported on-device audio track.
@@ -15,12 +17,20 @@ class LocalTrackTile extends StatelessWidget {
     required this.isPlaying,
     required this.onTap,
     required this.onMoreTap,
+    this.isFavorite = false,
+    this.onFavoriteTap,
+    this.isActivelyPlaying,
+    this.visualizerBands,
   });
 
   final LocalTrackModel track;
   final bool isPlaying;
   final VoidCallback onTap;
   final VoidCallback onMoreTap;
+  final bool isFavorite;
+  final VoidCallback? onFavoriteTap;
+  final bool? isActivelyPlaying;
+  final ValueListenable<List<double>>? visualizerBands;
 
   @override
   Widget build(BuildContext context) {
@@ -125,6 +135,13 @@ class LocalTrackTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
+                if (isPlaying && visualizerBands != null) ...[
+                  MiniAudioVisualizer(
+                    bandsListenable: visualizerBands!,
+                    isPlaying: isActivelyPlaying ?? true,
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 Text(
                   track.formattedDuration,
                   style: theme.textTheme.labelSmall?.copyWith(
@@ -132,6 +149,24 @@ class LocalTrackTile extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (onFavoriteTap != null)
+                  IconButton(
+                    key: Key('local_track_fav_${track.id}'),
+                    tooltip: isFavorite
+                        ? 'Remove from favorites'
+                        : 'Add to favorites',
+                    onPressed: onFavoriteTap,
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      isFavorite
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      size: 19,
+                      color: isFavorite
+                          ? const Color(0xFFD0BCFF)
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 IconButton(
                   key: Key('local_track_menu_${track.id}'),
                   tooltip: 'Track options',
@@ -198,15 +233,6 @@ class _LocalTrackArtwork extends StatelessWidget {
                   size: 20,
                   color: Color(0xFFFFB4AB),
                 ),
-              )
-            else if (isPlaying)
-              Container(
-                color: Colors.black.withValues(alpha: 0.45),
-                child: const Icon(
-                  Icons.graphic_eq_rounded,
-                  size: 22,
-                  color: Color(0xFFD0BCFF),
-                ),
               ),
           ],
         ),
@@ -215,27 +241,10 @@ class _LocalTrackArtwork extends StatelessWidget {
   }
 
   Widget _fallbackArt() {
-    const palettes = <List<Color>>[
-      <Color>[Color(0xFF39286A), Color(0xFF17182B)],
-      <Color>[Color(0xFF243A69), Color(0xFF141628)],
-      <Color>[Color(0xFF472B66), Color(0xFF1B1930)],
-      <Color>[Color(0xFF1F3B4D), Color(0xFF131524)],
-    ];
-    final hash = seed.codeUnits.fold<int>(0, (acc, c) => acc + c);
-    final colors = palettes[hash % palettes.length];
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: colors,
-        ),
-      ),
-      child: const Icon(
-        Icons.music_note_rounded,
-        size: 22,
-        color: Color(0xFFD0BCFF),
-      ),
+    return const CadenceArtworkFallback(
+      width: 48,
+      height: 48,
+      borderRadius: 0,
     );
   }
 }

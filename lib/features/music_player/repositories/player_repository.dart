@@ -25,6 +25,9 @@ class PlayerRepository {
   Stream<Duration> get durationStream => _playbackService.durationStream;
   Stream<PlaybackStatus> get statusStream => _playbackService.statusStream;
   Stream<void> get completedStream => _playbackService.completedStream;
+  Stream<int?> get androidAudioSessionIdStream =>
+      _playbackService.androidAudioSessionIdStream;
+  int? get currentAudioSessionId => _playbackService.currentAudioSessionId;
 
   Future<Duration?> startPlayback(
     TrackModel track, {

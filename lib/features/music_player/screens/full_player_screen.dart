@@ -9,6 +9,7 @@ import '../../../core/widgets/cadence_logo_widget.dart';
 import '../../../shared/enums/playback_status.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../../library/providers/library_provider.dart';
+import '../../local_music/providers/local_music_provider.dart';
 import '../../lyrics/providers/lyrics_provider.dart';
 import '../../playlists/models/playlist_model.dart';
 import '../../playlists/providers/playlist_provider.dart';
@@ -70,6 +71,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
     final queueProvider = _watchOptional<QueueProvider>(context);
     final lyricsProvider = _watchOptional<LyricsProvider>(context);
     final libraryProvider = _watchOptional<LibraryProvider>(context);
+    final localMusicProvider = _watchOptional<LocalMusicProvider>(context);
     final authProvider = _watchOptional<AuthProvider>(context);
     final playback = playerProvider.state;
     final track = playback.currentTrack;
@@ -85,11 +87,12 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
       _localLikedOverride = null;
     }
 
-    final isLiked =
-        _localLikedOverride ??
-        (track != null
-            ? (libraryProvider?.isTrackLiked(track.id) ?? false)
-            : false);
+    final isLiked = track == null
+        ? false
+        : (track.isLocal
+              ? (localMusicProvider?.isFavorite(track.id) ?? false)
+              : (_localLikedOverride ??
+                    (libraryProvider?.isTrackLiked(track.id) ?? false)));
 
     return Scaffold(
       backgroundColor: _surfaceCanvas,
@@ -329,12 +332,14 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           PlayerProgressBar(
             position: playback.position,
             duration: playback.duration,
             bufferedPosition: playback.bufferedPosition,
             waveformSeed: track.id.isNotEmpty ? track.id : track.title,
+            visualizerBands: playerProvider.visualizerService.bandsListenable,
+            isPlaying: playback.status == PlaybackStatus.playing,
             statusLabel: showCenterStatus
                 ? _statusLabel(playback.status)
                 : null,
@@ -787,6 +792,18 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
     TrackModel track,
   ) async {
     if (track.isLocal) {
+      final localMusic = _readOptional<LocalMusicProvider>(context);
+      if (localMusic != null) {
+        final nowFav = await localMusic.toggleFavorite(track.id);
+        if (!context.mounted) return;
+        _showSnack(
+          context,
+          nowFav
+              ? 'Saved "${track.title}" to Local Favorites.'
+              : 'Removed "${track.title}" from Local Favorites.',
+        );
+        return;
+      }
       final messenger = ScaffoldMessenger.of(context);
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(

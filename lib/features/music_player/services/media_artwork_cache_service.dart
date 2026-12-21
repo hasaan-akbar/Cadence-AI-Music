@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show Uint8List, rootBundle;
 
 import '../../../core/constants/api_constants.dart';
 import 'stream_security_policy.dart';
@@ -9,16 +10,23 @@ import '../models/track_model.dart';
 
 /// Resolves and caches album artwork to local files so Android's
 /// `MediaSession` notification and lock screen always receive fast, reliable
-/// `file://` artwork URIs — even for authenticated backend media endpoints or
-/// on-device local tracks.
+/// `file://` artwork URIs — even for authenticated backend media endpoints,
+/// on-device local tracks, or tracks without embedded cover art.
 class MediaArtworkCacheService {
-  MediaArtworkCacheService({Directory? cacheDirectory})
-    : _explicitCacheDir = cacheDirectory;
+  MediaArtworkCacheService({
+    Directory? cacheDirectory,
+    Future<Uint8List?> Function()? fallbackAssetLoader,
+  }) : _explicitCacheDir = cacheDirectory,
+       _fallbackAssetLoader = fallbackAssetLoader;
 
   final Directory? _explicitCacheDir;
+  final Future<Uint8List?> Function()? _fallbackAssetLoader;
   final Map<String, Uri> _memoryCache = <String, Uri>{};
   final Set<String> _inFlightKeys = <String>{};
+  Uri? _cachedFallbackArtUri;
 
+  static const String _fallbackAssetPath = 'screens/logo.png';
+  static const String _fallbackCacheFileName = 'cadence_fallback_art.png';
   static const Duration _downloadTimeout = Duration(seconds: 5);
   static const int _maxArtworkBytes = 4 * 1024 * 1024; // 4 MB safety cap
 
@@ -35,26 +43,28 @@ class MediaArtworkCacheService {
     String? accessToken,
   }) async {
     final raw = track.artworkUrl?.trim();
-    if (raw == null || raw.isEmpty) return null;
+    if (raw == null || raw.isEmpty) {
+      return resolveFallbackArtUri();
+    }
     if (kIsWeb) return Uri.tryParse(raw);
 
-    // 1. Local file path or file:// URI (e.g. extracted local music thumbnail).
+    // 1. Local file path or file:// URI (e.g. extracted Stage 1 local artwork).
     if (raw.startsWith('file://')) {
       final parsed = Uri.tryParse(raw);
       if (parsed != null) {
         try {
-          if (await File.fromUri(parsed).exists()) {
+          if (await _isValidImageFile(File.fromUri(parsed))) {
             return parsed;
           }
         } catch (_) {
-          return null;
+          // Fall through to Cadence AI fallback artwork.
         }
       }
-      return null;
+      return resolveFallbackArtUri();
     }
 
     if (raw.startsWith('content://')) {
-      return Uri.tryParse(raw);
+      return Uri.tryParse(raw) ?? await resolveFallbackArtUri();
     }
 
     final isRelativeBackendPath =
@@ -66,22 +76,22 @@ class MediaArtworkCacheService {
         (raw.startsWith('/') || RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(raw))) {
       try {
         final file = File(raw);
-        if (await file.exists()) {
+        if (await _isValidImageFile(file)) {
           return file.uri;
         }
       } catch (_) {
-        return null;
+        // Fall through to Cadence AI fallback artwork.
       }
-      return null;
+      return resolveFallbackArtUri();
     }
 
     // 2. Remote URL or relative backend artwork path.
     final resolvedUrl = _resolveRemoteUrl(raw);
-    if (resolvedUrl == null) return null;
+    if (resolvedUrl == null) return resolveFallbackArtUri();
 
     final cached = _memoryCache[resolvedUrl];
     if (cached != null) {
-      if (cached.scheme != 'file' || await File.fromUri(cached).exists()) {
+      if (cached.scheme != 'file' || await _isValidImageFile(File.fromUri(cached))) {
         return cached;
       }
       _memoryCache.remove(resolvedUrl);
@@ -90,7 +100,7 @@ class MediaArtworkCacheService {
     if (Platform.environment.containsKey('FLUTTER_TEST')) {
       final parsed = Uri.tryParse(resolvedUrl);
       if (parsed != null) _memoryCache[resolvedUrl] = parsed;
-      return parsed;
+      return parsed ?? await resolveFallbackArtUri();
     }
 
     // 3. Disk cache lookup / download for fast lock screen & notification art.
@@ -98,7 +108,7 @@ class MediaArtworkCacheService {
       final cacheDir = await _ensureCacheDirectory();
       final key = _fnv1aHash(resolvedUrl);
       final targetFile = File('${cacheDir.path}${Platform.pathSeparator}$key.img');
-      if (await targetFile.exists() && await targetFile.length() > 0) {
+      if (await _isValidImageFile(targetFile)) {
         final uri = targetFile.uri;
         _memoryCache[resolvedUrl] = uri;
         return uri;
@@ -133,12 +143,131 @@ class MediaArtworkCacheService {
     if (fallback != null && !_shouldAttachAuth(resolvedUrl)) {
       return fallback;
     }
-    return null;
+    return resolveFallbackArtUri();
+  }
+
+  /// Materializes and caches the Cadence AI fallback artwork locally so
+  /// Android media notifications and lock-screen controls always have a valid
+  /// `file://` brand cover when a track has missing or corrupted artwork.
+  Future<Uri?> resolveFallbackArtUri() async {
+    if (kIsWeb) return null;
+    final cached = _cachedFallbackArtUri;
+    if (cached != null) {
+      try {
+        if (await _isValidImageFile(File.fromUri(cached))) {
+          return cached;
+        }
+      } catch (_) {
+        // Re-materialize below.
+      }
+      _cachedFallbackArtUri = null;
+    }
+
+    try {
+      final cacheDir = await _ensureCacheDirectory();
+      final targetFile = File(
+        '${cacheDir.path}${Platform.pathSeparator}$_fallbackCacheFileName',
+      );
+      if (await _isValidImageFile(targetFile)) {
+        _cachedFallbackArtUri = targetFile.uri;
+        return _cachedFallbackArtUri;
+      }
+
+      final bytes = await _loadFallbackAssetBytes();
+      if (bytes == null || bytes.isEmpty || !_hasValidImageSignature(bytes)) {
+        return null;
+      }
+
+      final tmp = File('${targetFile.path}.tmp');
+      await tmp.writeAsBytes(bytes, flush: true);
+      if (await targetFile.exists()) {
+        await targetFile.delete();
+      }
+      await tmp.rename(targetFile.path);
+      _cachedFallbackArtUri = targetFile.uri;
+      return _cachedFallbackArtUri;
+    } catch (e) {
+      AppLogger.warning(
+        'Fallback notification artwork unavailable: $e',
+        tag: 'MediaArtworkCache',
+      );
+      return null;
+    }
+  }
+
+  Future<Uint8List?> _loadFallbackAssetBytes() async {
+    final loader = _fallbackAssetLoader;
+    if (loader != null) {
+      return loader();
+    }
+    try {
+      final data = await rootBundle.load(_fallbackAssetPath);
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> _isValidImageFile(File file) async {
+    try {
+      if (!await file.exists()) return false;
+      final length = await file.length();
+      if (length < 4 || length > _maxArtworkBytes) return false;
+      final raf = await file.open();
+      try {
+        final header = await raf.read(12);
+        return _hasValidImageSignature(header);
+      } finally {
+        await raf.close();
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static bool _hasValidImageSignature(List<int> bytes) {
+    if (bytes.length < 4) return false;
+    // PNG: 89 50 4E 47
+    if (bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return true;
+    }
+    // JPEG: FF D8 FF
+    if (bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
+      return true;
+    }
+    // GIF: 47 49 46 38
+    if (bytes[0] == 0x47 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x38) {
+      return true;
+    }
+    // WEBP: RIFF....WEBP
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return true;
+    }
+    // BMP: 42 4D
+    if (bytes[0] == 0x42 && bytes[1] == 0x4D) {
+      return true;
+    }
+    return false;
   }
 
   /// Clears in-memory cache references (e.g. on sign-out).
   void clearMemoryCache() {
     _memoryCache.clear();
+    _cachedFallbackArtUri = null;
   }
 
   String? _resolveRemoteUrl(String raw) {

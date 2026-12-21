@@ -15,6 +15,7 @@ import '../models/playback_state_model.dart';
 import '../models/track_model.dart';
 import '../repositories/player_repository.dart';
 import '../services/audio_player_service.dart';
+import '../services/audio_visualizer_service.dart';
 import '../services/cadence_audio_handler.dart';
 import '../services/media_artwork_cache_service.dart';
 import '../services/playback_session_storage_service.dart';
@@ -36,9 +37,11 @@ class PlayerProvider extends ChangeNotifier {
     OnlineMusicService? onlineMusicService,
     ConnectivityService? connectivityService,
     PlaybackSessionStorageService? sessionStorage,
+    AudioVisualizerService? visualizerService,
     this.readAccessToken,
     this.verifyLocalTrackAccessible,
     this.onLocalDurationDecoded,
+    this.onLocalTrackStarted,
     this.ensureNotificationPermission,
   }) : _repository = repository ?? PlayerRepository(),
        _queueProvider = queueProvider,
@@ -48,11 +51,16 @@ class PlayerProvider extends ChangeNotifier {
        _onlineMusicService = onlineMusicService ?? OnlineMusicService(),
        _ownsConnectivityService = connectivityService == null,
        _connectivityService = connectivityService ?? ConnectivityService(),
-       _sessionStorage = sessionStorage ?? PlaybackSessionStorageService() {
+       _sessionStorage = sessionStorage ?? PlaybackSessionStorageService(),
+       _visualizerService = visualizerService ?? AudioVisualizerService() {
     _bindEngineStreams();
     _bindMediaBridge();
     _bindConnectivityEvents();
     _bindQueueListener();
+    _visualizerService.bindAudioSessionStream(
+      _repository.androidAudioSessionIdStream,
+      initialSessionId: _repository.currentAudioSessionId,
+    );
     if (audioSettingsProvider != null) {
       attachAudioSettings(audioSettingsProvider);
     }
@@ -68,10 +76,12 @@ class PlayerProvider extends ChangeNotifier {
   final bool _ownsConnectivityService;
   final ConnectivityService _connectivityService;
   final PlaybackSessionStorageService _sessionStorage;
+  final AudioVisualizerService _visualizerService;
   final Future<String?> Function()? readAccessToken;
   final Future<bool> Function(String trackId)? verifyLocalTrackAccessible;
   final Future<void> Function(String trackId, Duration duration)?
   onLocalDurationDecoded;
+  final Future<void> Function(String trackId)? onLocalTrackStarted;
   final Future<void> Function()? ensureNotificationPermission;
 
   Uri? _activeMediaArtUri;
@@ -94,6 +104,7 @@ class PlayerProvider extends ChangeNotifier {
   TrackModel? _pendingNetworkRecoveryTrack;
   Duration _pendingRecoveryPosition = Duration.zero;
   int _loadToken = 0;
+  int _lastRecordedLocalPlayToken = -1;
   Timer? _persistDebounce;
   DateTime? _lastPositionPersistedAt;
 
@@ -118,6 +129,23 @@ class PlayerProvider extends ChangeNotifier {
   QueueProvider? get queueProvider => _queueProvider;
   LyricsProvider? get lyricsProvider => _lyricsProvider;
   AudioSettingsModel get audioSettings => _audioSettings;
+  AudioVisualizerService get visualizerService => _visualizerService;
+
+  /// Suspends or resumes visualizer capture when the app enters background/foreground.
+  void setVisualizerForeground(bool inForeground) {
+    unawaited(_visualizerService.setForegroundState(inForeground));
+  }
+
+  void _syncVisualizerState() {
+    if (_isDisposed) return;
+    unawaited(
+      _visualizerService.updatePlaybackState(
+        status: _state.status,
+        trackId: _state.currentTrack?.id,
+        audioSessionId: _repository.currentAudioSessionId,
+      ),
+    );
+  }
   bool get isAudioEngineAvailable =>
       _repository.playbackService.player.isEngineAvailable;
   bool get isAudioSessionConfigured =>
@@ -600,6 +628,13 @@ class PlayerProvider extends ChangeNotifier {
         unawaited(onLocalDurationDecoded!(track.id, effectiveDuration));
       }
 
+      if (track.isLocal &&
+          onLocalTrackStarted != null &&
+          _lastRecordedLocalPlayToken != loadToken) {
+        _lastRecordedLocalPlayToken = loadToken;
+        unawaited(onLocalTrackStarted!(track.id));
+      }
+
       if (!track.isLocal && accessToken != null && accessToken.isNotEmpty) {
         unawaited(
           _recordPlayBestEffort(trackId: track.id, accessToken: accessToken),
@@ -1011,7 +1046,7 @@ class PlayerProvider extends ChangeNotifier {
     _clearPendingNetworkRecovery();
     _queueProvider?.clearQueue();
     await _repository.stopPlayback();
-    unawaited(_sessionStorage.clearSession());
+    await _sessionStorage.clearSession();
     _activeMediaTrackId = null;
     _activeMediaArtUri = null;
     _mediaBridge?.clearSession();
@@ -1077,13 +1112,30 @@ class PlayerProvider extends ChangeNotifier {
   }
 
   /// Forces an immediate synchronization of the active track and playback
-  /// position to Android's `MediaSession` (called on app lifecycle transitions).
-  void syncMediaSessionNow() {
+  /// position to Android's `MediaSession` (called on app lifecycle transitions
+  /// and after returning from Android notification settings).
+  ///
+  /// Never restarts playback, mutates the queue, or creates a new player.
+  void syncMediaSessionNow({bool refreshArtworkIfMissing = false}) {
     if (_isDisposed) return;
     final track = _state.currentTrack;
     if (track == null) return;
+    _activeMediaTrackId = track.id;
     _syncMediaSessionItem(track, artUri: _activeMediaArtUri);
     _syncMediaSessionState();
+    if (refreshArtworkIfMissing && _activeMediaArtUri == null) {
+      final token = _loadToken;
+      unawaited(
+        _readTokenSafely().then((accessToken) {
+          if (_isDisposed || token != _loadToken) return null;
+          return _resolveAndPublishArtwork(
+            track: track,
+            loadToken: token,
+            accessToken: track.isLocal ? null : accessToken,
+          );
+        }),
+      );
+    }
   }
 
   /// Attaches a [BackgroundMediaBridge] after construction if needed.
@@ -1281,26 +1333,40 @@ class PlayerProvider extends ChangeNotifier {
   }) {
     final bridge = _mediaBridge;
     if (bridge == null || _isDisposed) return;
-    final queueTracks = _queueProvider?.queue ?? <TrackModel>[track];
-    bridge.syncMediaItem(
-      track: track,
-      queueTracks: queueTracks,
-      artUri: artUri,
-      durationOverride: durationOverride ??
-          (_state.duration > Duration.zero ? _state.duration : null),
-    );
+    try {
+      final queueTracks = _queueProvider?.queue ?? <TrackModel>[track];
+      bridge.syncMediaItem(
+        track: track,
+        queueTracks: queueTracks,
+        artUri: artUri,
+        durationOverride: durationOverride ??
+            (_state.duration > Duration.zero ? _state.duration : null),
+      );
+    } catch (e) {
+      AppLogger.warning(
+        'Non-fatal MediaSession item sync failure: $e',
+        tag: 'PlayerProvider',
+      );
+    }
   }
 
   void _syncMediaSessionState() {
     final bridge = _mediaBridge;
     if (bridge == null || _isDisposed) return;
-    final queueIndex = _queueProvider?.currentIndex;
-    bridge.syncPlaybackState(
-      state: _state,
-      hasNext: hasNext,
-      hasPrevious: hasPrevious,
-      queueIndex: (queueIndex != null && queueIndex >= 0) ? queueIndex : null,
-    );
+    try {
+      final queueIndex = _queueProvider?.currentIndex;
+      bridge.syncPlaybackState(
+        state: _state,
+        hasNext: hasNext,
+        hasPrevious: hasPrevious,
+        queueIndex: (queueIndex != null && queueIndex >= 0) ? queueIndex : null,
+      );
+    } catch (e) {
+      AppLogger.warning(
+        'Non-fatal MediaSession state sync failure: $e',
+        tag: 'PlayerProvider',
+      );
+    }
   }
 
   Future<void> _resolveAndPublishArtwork({
@@ -1341,6 +1407,7 @@ class PlayerProvider extends ChangeNotifier {
 
   void _safeNotify() {
     if (!_isDisposed) {
+      _syncVisualizerState();
       notifyListeners();
     }
   }
@@ -1360,6 +1427,7 @@ class PlayerProvider extends ChangeNotifier {
     _isDisposed = true;
     _persistDebounce?.cancel();
     _queueProvider?.removeListener(_onQueueChanged);
+    unawaited(_visualizerService.dispose());
     _mediaBridge?.unbindCallbacks();
     _audioSettingsProvider?.removeListener(_onAudioSettingsChanged);
     unawaited(_positionSub?.cancel());

@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -12,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Size
 import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -39,6 +42,9 @@ class LocalMusicChannelHandler(private val activity: Activity) :
         const val REQUEST_CODE_PICK_AUDIO = 4208
         private const val ARTWORK_DIR_NAME = "local_music_art"
         private const val PROGRESS_EMIT_BATCH_SIZE = 25
+        private const val MAX_ARTWORK_DIMENSION = 512
+        private const val MAX_EMBEDDED_ART_BYTES = 8 * 1024 * 1024 // 8 MiB safety cap
+        private const val JPEG_QUALITY = 85
     }
 
     private val backgroundExecutor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -65,6 +71,10 @@ class LocalMusicChannelHandler(private val activity: Activity) :
             "extractMetadataBatch" -> {
                 val uris = call.argument<List<String>>("uris") ?: emptyList()
                 handleExtractMetadataBatch(uris, result)
+            }
+            "extractArtworkBatch" -> {
+                val items = call.argument<List<Map<String, Any?>>>("items") ?: emptyList()
+                handleExtractArtworkBatch(items, result)
             }
             "checkUrisAccessible" -> {
                 val uris = call.argument<List<String>>("uris") ?: emptyList()
@@ -198,6 +208,7 @@ class LocalMusicChannelHandler(private val activity: Activity) :
                 }
 
                 val tracks = ArrayList<Map<String, Any?>>(cursor.count.coerceAtLeast(0))
+                val albumArtSessionCache = HashMap<Long, String?>()
                 var totalDiscovered = 0
                 var processedCount = 0
                 var failedCount = 0
@@ -297,6 +308,12 @@ class LocalMusicChannelHandler(private val activity: Activity) :
                                 ?: rawTitle?.takeIf { it.isNotEmpty() }
                                 ?: "audio_$mediaId"
 
+                            val artworkPath = resolveTrackArtwork(
+                                uriString = contentUri,
+                                albumId = albumId,
+                                albumArtSessionCache = albumArtSessionCache
+                            )
+
                             tracks.add(
                                 mapOf(
                                     "mediaStoreId" to mediaId,
@@ -311,7 +328,8 @@ class LocalMusicChannelHandler(private val activity: Activity) :
                                     "mimeType" to mimeType,
                                     "trackNumber" to rawTrack,
                                     "dateAddedSeconds" to dateAddedSec,
-                                    "relativePath" to relativePath
+                                    "relativePath" to relativePath,
+                                    "artworkPath" to artworkPath
                                 )
                             )
                         } catch (_: Exception) {
@@ -644,13 +662,17 @@ class LocalMusicChannelHandler(private val activity: Activity) :
                 }
             }
 
-            // Only delete cached artwork thumbnail stored inside app-private filesDir.
-            // Never delete the user's original audio file.
+            // Only delete track-specific cached artwork thumbnails stored inside
+            // app-private filesDir; preserve shared album_<id>.jpg artwork for
+            // sibling tracks on the same album. Never delete the user's audio file.
             if (!artworkPath.isNullOrBlank()) {
                 try {
                     val artDir = File(activity.filesDir, ARTWORK_DIR_NAME).canonicalPath
                     val candidate = File(artworkPath).canonicalFile
-                    if (candidate.path.startsWith(artDir) && candidate.exists()) {
+                    if (candidate.path.startsWith(artDir) &&
+                        !candidate.name.startsWith("album_") &&
+                        candidate.exists()
+                    ) {
                         candidate.delete()
                     }
                 } catch (_: Exception) {
@@ -757,33 +779,265 @@ class LocalMusicChannelHandler(private val activity: Activity) :
         return if (parsed != null && parsed > 0) parsed else null
     }
 
-    private fun persistArtworkThumbnail(uriString: String, bytes: ByteArray): String? {
+    /**
+     * Lazily extracts and caches artwork for a batch of existing local tracks
+     * off the UI thread, reusing album-level cache files whenever possible.
+     */
+    private fun handleExtractArtworkBatch(
+        items: List<Map<String, Any?>>,
+        result: MethodChannel.Result
+    ) {
+        if (items.isEmpty()) {
+            result.success(emptyMap<String, String?>())
+            return
+        }
+
+        backgroundExecutor.execute {
+            val albumArtSessionCache = HashMap<Long, String?>()
+            val resolved = HashMap<String, String?>(items.size)
+            for (item in items) {
+                val uriString = (item["uri"] as? String)?.trim() ?: continue
+                if (uriString.isEmpty()) continue
+                val albumId = (item["albumId"] as? Number)?.toLong() ?: -1L
+                resolved[uriString] = resolveTrackArtwork(
+                    uriString = uriString,
+                    albumId = albumId,
+                    albumArtSessionCache = albumArtSessionCache
+                )
+            }
+            mainHandler.post {
+                result.success(resolved)
+            }
+        }
+    }
+
+    /**
+     * Resolves and caches artwork for a local track in `filesDir/local_music_art/`:
+     * 1. Album-level disk & in-memory cache (`album_<albumId>.jpg`)
+     * 2. Android MediaStore thumbnail (API 29+ `loadThumbnail` / legacy `albumart`)
+     * 3. Embedded audio artwork (`MediaMetadataRetriever.embeddedPicture`)
+     * 4. Track-specific disk cache (`track_<sha256_12>.jpg`) when `albumId <= 0`
+     */
+    private fun resolveTrackArtwork(
+        uriString: String,
+        albumId: Long,
+        albumArtSessionCache: MutableMap<Long, String?>
+    ): String? {
+        val dir = ensureArtworkDir() ?: return null
+
+        // 1. Album-level cache & extraction
+        if (albumId > 0L) {
+            if (albumArtSessionCache.containsKey(albumId)) {
+                return albumArtSessionCache[albumId]
+            }
+            val albumFile = File(dir, "album_$albumId.jpg")
+            if (isValidCachedImageFile(albumFile)) {
+                val path = albumFile.absolutePath
+                albumArtSessionCache[albumId] = path
+                return path
+            }
+
+            // Try official Android MediaStore thumbnail first, then embedded picture.
+            val extractedPath = extractMediaStoreArtwork(uriString, albumId, albumFile)
+                ?: extractEmbeddedArtwork(uriString, albumFile)
+            albumArtSessionCache[albumId] = extractedPath
+            if (extractedPath != null) {
+                return extractedPath
+            }
+        }
+
+        // 2. Track-specific fallback cache & embedded artwork extraction
+        val trackFile = File(dir, "track_${shortHash(uriString)}.jpg")
+        if (isValidCachedImageFile(trackFile)) {
+            return trackFile.absolutePath
+        }
+        return extractEmbeddedArtwork(uriString, trackFile)
+    }
+
+    private fun extractMediaStoreArtwork(
+        uriString: String,
+        albumId: Long,
+        targetFile: File
+    ): String? {
+        return try {
+            val bitmap: Bitmap? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    activity.contentResolver.loadThumbnail(
+                        Uri.parse(uriString),
+                        Size(MAX_ARTWORK_DIMENSION, MAX_ARTWORK_DIMENSION),
+                        null
+                    )
+                } catch (_: Exception) {
+                    null
+                }
+            } else if (albumId > 0L) {
+                val albumArtUri = ContentUris.withAppendedId(
+                    Uri.parse("content://media/external/audio/albumart"),
+                    albumId
+                )
+                activity.contentResolver.openInputStream(albumArtUri)?.use { stream ->
+                    decodeDownscaledBitmap(stream.readBytes())
+                }
+            } else {
+                null
+            }
+
+            if (bitmap == null) return null
+            try {
+                writeBitmapAtomically(bitmap, targetFile)
+            } finally {
+                bitmap.recycle()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun extractEmbeddedArtwork(uriString: String, targetFile: File): String? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            val uri = Uri.parse(uriString)
+            if (uri.scheme == "content") {
+                retriever.setDataSource(activity, uri)
+            } else {
+                val path = uri.path ?: uriString
+                retriever.setDataSource(path)
+            }
+            val rawBytes = retriever.embeddedPicture
+            if (rawBytes == null || rawBytes.isEmpty() || rawBytes.size > MAX_EMBEDDED_ART_BYTES) {
+                return null
+            }
+            val bitmap = decodeDownscaledBitmap(rawBytes) ?: return null
+            try {
+                writeBitmapAtomically(bitmap, targetFile)
+            } finally {
+                bitmap.recycle()
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {
+                // Ignore native retriever release errors.
+            }
+        }
+    }
+
+    private fun decodeDownscaledBitmap(bytes: ByteArray): Bitmap? {
+        if (bytes.isEmpty() || bytes.size > MAX_EMBEDDED_ART_BYTES) return null
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return null // Corrupted or unsupported image data
+            }
+
+            var sampleSize = 1
+            while ((bounds.outWidth / sampleSize) > MAX_ARTWORK_DIMENSION * 2 ||
+                (bounds.outHeight / sampleSize) > MAX_ARTWORK_DIMENSION * 2
+            ) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+                ?: return null
+
+            if (decoded.width > MAX_ARTWORK_DIMENSION || decoded.height > MAX_ARTWORK_DIMENSION) {
+                val scale = MAX_ARTWORK_DIMENSION.toFloat() /
+                    maxOf(decoded.width, decoded.height).toFloat()
+                val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
+                val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
+                val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+                if (scaled !== decoded) {
+                    decoded.recycle()
+                }
+                scaled
+            } else {
+                decoded
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun writeBitmapAtomically(bitmap: Bitmap, targetFile: File): String? {
+        val tempFile = File(targetFile.parentFile, "${targetFile.name}.tmp")
+        return try {
+            FileOutputStream(tempFile).use { out ->
+                val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                out.flush()
+                if (!ok) {
+                    tempFile.delete()
+                    return null
+                }
+            }
+            if (targetFile.exists()) {
+                targetFile.delete()
+            }
+            if (tempFile.renameTo(targetFile) && targetFile.length() > 0L) {
+                targetFile.absolutePath
+            } else {
+                tempFile.delete()
+                null
+            }
+        } catch (_: Exception) {
+            tempFile.delete()
+            null
+        }
+    }
+
+    private fun isValidCachedImageFile(file: File): Boolean {
+        if (!file.exists() || file.length() <= 0L) return false
+        return try {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+            if (opts.outWidth > 0 && opts.outHeight > 0) {
+                true
+            } else {
+                // Remove corrupted cache file so it can be re-extracted cleanly.
+                file.delete()
+                false
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun ensureArtworkDir(): File? {
         return try {
             val dir = File(activity.filesDir, ARTWORK_DIR_NAME)
             if (!dir.exists()) {
                 dir.mkdirs()
             }
-            val digest = MessageDigest.getInstance("SHA-256")
-                .digest(uriString.toByteArray(Charsets.UTF_8))
-                .take(12)
-                .joinToString("") { "%02x".format(it) }
-            val ext = if (bytes.size >= 4 &&
-                bytes[0] == 0x89.toByte() &&
-                bytes[1] == 0x50.toByte() &&
-                bytes[2] == 0x4E.toByte() &&
-                bytes[3] == 0x47.toByte()
-            ) {
-                "png"
-            } else {
-                "jpg"
-            }
-            val file = File(dir, "art_$digest.$ext")
-            FileOutputStream(file).use { out ->
-                out.write(bytes)
-            }
-            file.absolutePath
+            dir
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun shortHash(input: String): String {
+        return MessageDigest.getInstance("SHA-256")
+            .digest(input.toByteArray(Charsets.UTF_8))
+            .take(12)
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun persistArtworkThumbnail(uriString: String, bytes: ByteArray): String? {
+        val dir = ensureArtworkDir() ?: return null
+        val targetFile = File(dir, "track_${shortHash(uriString)}.jpg")
+        if (isValidCachedImageFile(targetFile)) {
+            return targetFile.absolutePath
+        }
+        val bitmap = decodeDownscaledBitmap(bytes) ?: return null
+        return try {
+            writeBitmapAtomically(bitmap, targetFile)
+        } finally {
+            bitmap.recycle()
         }
     }
 

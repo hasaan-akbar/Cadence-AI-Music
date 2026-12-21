@@ -110,6 +110,100 @@ class PermissionMetadata {
   final String featureScopeNote;
 }
 
+/// Detailed notification availability state distinguishing runtime permission
+/// denial, application-level notification disable, and disabled media channel.
+enum NotificationAvailabilityStatus {
+  available,
+  permissionDenied,
+  appNotificationsDisabled,
+  mediaChannelDisabled,
+  unavailable;
+
+  static NotificationAvailabilityStatus fromWire(String? raw) {
+    switch ((raw ?? '').trim()) {
+      case 'available':
+        return NotificationAvailabilityStatus.available;
+      case 'permissionDenied':
+        return NotificationAvailabilityStatus.permissionDenied;
+      case 'appNotificationsDisabled':
+        return NotificationAvailabilityStatus.appNotificationsDisabled;
+      case 'mediaChannelDisabled':
+        return NotificationAvailabilityStatus.mediaChannelDisabled;
+      case 'unavailable':
+      default:
+        return NotificationAvailabilityStatus.unavailable;
+    }
+  }
+}
+
+/// Snapshot of Android notification permission, app-level notification toggle,
+/// and media playback notification channel state.
+class NotificationAvailabilityInfo {
+  const NotificationAvailabilityInfo({
+    required this.status,
+    required this.runtimePermissionStatus,
+    required this.appNotificationsEnabled,
+    required this.mediaChannelEnabled,
+    this.channelId = defaultMediaChannelId,
+  });
+
+  static const String defaultMediaChannelId =
+      'com.cadenceai.music.channel.audio';
+
+  static const NotificationAvailabilityInfo unavailable =
+      NotificationAvailabilityInfo(
+        status: NotificationAvailabilityStatus.unavailable,
+        runtimePermissionStatus: AppPermissionStatus.unavailable,
+        appNotificationsEnabled: false,
+        mediaChannelEnabled: false,
+      );
+
+  final NotificationAvailabilityStatus status;
+  final AppPermissionStatus runtimePermissionStatus;
+  final bool appNotificationsEnabled;
+  final bool mediaChannelEnabled;
+  final String channelId;
+
+  bool get isAvailable => status == NotificationAvailabilityStatus.available;
+
+  bool get requiresSettingsRedirect =>
+      status == NotificationAvailabilityStatus.appNotificationsDisabled ||
+      status == NotificationAvailabilityStatus.mediaChannelDisabled ||
+      runtimePermissionStatus == AppPermissionStatus.permanentlyDenied;
+
+  String get guidanceMessage {
+    switch (status) {
+      case NotificationAvailabilityStatus.available:
+        return 'Media playback controls and alerts are active in your notification shade.';
+      case NotificationAvailabilityStatus.permissionDenied:
+        return 'Notification permission is off. Allow notifications to display playback controls on your notification shade and lock screen.';
+      case NotificationAvailabilityStatus.appNotificationsDisabled:
+        return 'Notifications are turned off for Cadence AI in Android Settings. Enable app notifications to show playback controls.';
+      case NotificationAvailabilityStatus.mediaChannelDisabled:
+        return 'The Cadence AI Playback notification channel is disabled in Android Settings. Re-enable it to show media controls.';
+      case NotificationAvailabilityStatus.unavailable:
+        return 'Notification settings are managed directly on Android and iOS devices.';
+    }
+  }
+
+  factory NotificationAvailabilityInfo.fromWireMap(Map<Object?, Object?> map) {
+    return NotificationAvailabilityInfo(
+      status: NotificationAvailabilityStatus.fromWire(
+        map['status']?.toString(),
+      ),
+      runtimePermissionStatus: AppPermissionStatus.fromWire(
+        map['runtimePermission']?.toString(),
+      ),
+      appNotificationsEnabled: map['appNotificationsEnabled'] == true,
+      mediaChannelEnabled: map['mediaChannelEnabled'] == true,
+      channelId:
+          map['channelId']?.toString().trim().isNotEmpty == true
+              ? map['channelId'].toString().trim()
+              : defaultMediaChannelId,
+    );
+  }
+}
+
 /// Abstraction over the native Android/iOS permission bridge so tests can
 /// verify permission state transitions deterministically without bypassing OS
 /// controls.
@@ -121,6 +215,45 @@ abstract class PermissionPlatformGateway {
   Future<AppPermissionStatus> requestPermission(AppPermissionType permission);
 
   Future<bool> openAppSettings({AppPermissionType? permission});
+
+  /// Opens the Android notification channel settings screen for [channelId],
+  /// falling back to app notification settings when unsupported.
+  Future<bool> openNotificationChannelSettings({required String channelId}) {
+    return openAppSettings(permission: AppPermissionType.notifications);
+  }
+
+  /// Inspects runtime permission, app-level notification toggle, and media
+  /// notification channel availability. Subclasses may override to query native
+  /// Android `NotificationManager` state directly.
+  Future<NotificationAvailabilityInfo> checkNotificationAvailability({
+    String channelId = NotificationAvailabilityInfo.defaultMediaChannelId,
+  }) async {
+    final status = await checkStatus(AppPermissionType.notifications);
+    switch (status) {
+      case AppPermissionStatus.granted:
+      case AppPermissionStatus.notRequired:
+        return NotificationAvailabilityInfo(
+          status: NotificationAvailabilityStatus.available,
+          runtimePermissionStatus: status,
+          appNotificationsEnabled: true,
+          mediaChannelEnabled: true,
+          channelId: channelId,
+        );
+      case AppPermissionStatus.denied:
+      case AppPermissionStatus.notDetermined:
+      case AppPermissionStatus.permanentlyDenied:
+      case AppPermissionStatus.restricted:
+        return NotificationAvailabilityInfo(
+          status: NotificationAvailabilityStatus.permissionDenied,
+          runtimePermissionStatus: status,
+          appNotificationsEnabled: false,
+          mediaChannelEnabled: false,
+          channelId: channelId,
+        );
+      case AppPermissionStatus.unavailable:
+        return NotificationAvailabilityInfo.unavailable;
+    }
+  }
 }
 
 /// Default native gateway backed by `MethodChannel('com.cadence_ai/permissions')`
@@ -183,6 +316,46 @@ class MethodChannelPermissionGateway extends PermissionPlatformGateway {
       return false;
     }
   }
+
+  @override
+  Future<bool> openNotificationChannelSettings({
+    required String channelId,
+  }) async {
+    try {
+      final opened = await _channel.invokeMethod<bool>(
+        'openAppSettings',
+        <String, Object?>{
+          'permission': AppPermissionType.notifications.name,
+          if (channelId.isNotEmpty) 'channelId': channelId,
+        },
+      );
+      return opened ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<NotificationAvailabilityInfo> checkNotificationAvailability({
+    String channelId = NotificationAvailabilityInfo.defaultMediaChannelId,
+  }) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'checkNotificationAvailability',
+        <String, Object?>{'channelId': channelId},
+      );
+      if (raw == null) {
+        return await super.checkNotificationAvailability(channelId: channelId);
+      }
+      return NotificationAvailabilityInfo.fromWireMap(raw);
+    } on MissingPluginException {
+      return NotificationAvailabilityInfo.unavailable;
+    } on PlatformException {
+      return NotificationAvailabilityInfo.unavailable;
+    }
+  }
 }
 
 /// Coordinates runtime permission status inspection, OS permission requests,
@@ -231,6 +404,16 @@ class PermissionService {
 
   Future<bool> openAppSettings({AppPermissionType? permission}) {
     return _gateway.openAppSettings(permission: permission);
+  }
+
+  Future<bool> openNotificationChannelSettings({required String channelId}) {
+    return _gateway.openNotificationChannelSettings(channelId: channelId);
+  }
+
+  Future<NotificationAvailabilityInfo> checkNotificationAvailability({
+    String channelId = NotificationAvailabilityInfo.defaultMediaChannelId,
+  }) {
+    return _gateway.checkNotificationAvailability(channelId: channelId);
   }
 
   /// Returns SRS-aligned, truthful permission metadata tailored to the current

@@ -16,6 +16,9 @@ class LocalLibrarySnapshot {
     this.tracks = const <LocalTrackModel>[],
     this.playlistTrackLinks = const <String, List<String>>{},
     this.localPlaylists = const <LocalPlaylistRecord>[],
+    this.preferredSortOption = LocalMusicSortOption.title,
+    this.favoriteTrackIds = const <String>[],
+    this.recentlyPlayed = const <LocalRecentlyPlayedEntry>[],
   });
 
   final List<LocalTrackModel> tracks;
@@ -27,6 +30,19 @@ class LocalLibrarySnapshot {
   /// Device-only playlists created for local music (works even when offline or
   /// signed out).
   final List<LocalPlaylistRecord> localPlaylists;
+
+  /// Persisted user sort preference (defaults to A–Z [LocalMusicSortOption.title]).
+  final LocalMusicSortOption preferredSortOption;
+
+  /// Ordered, deduplicated list of favorited local track IDs.
+  final List<String> favoriteTrackIds;
+
+  /// Newest-first, deduplicated list of recently played local tracks with timestamps.
+  final List<LocalRecentlyPlayedEntry> recentlyPlayed;
+
+  /// Convenience list of recently played track IDs (newest first).
+  List<String> get recentlyPlayedTrackIds =>
+      recentlyPlayed.map((e) => e.trackId).toList(growable: false);
 }
 
 /// On-device repository managing persistent JSON storage for imported local
@@ -118,10 +134,59 @@ class LocalMusicRepository {
                 .toList(growable: false)
           : const <LocalPlaylistRecord>[];
 
+      final preferredSort = LocalMusicSortOption.fromId(
+        decoded['preferredSortOption'] as String?,
+      );
+
+      final seenFavorites = <String>{};
+      final rawFavorites = decoded['favoriteTrackIds'];
+      final favoriteTrackIds = rawFavorites is List
+          ? rawFavorites
+                .whereType<String>()
+                .map((id) => id.trim())
+                .where((id) => id.isNotEmpty && seenFavorites.add(id))
+                .toList(growable: false)
+          : const <String>[];
+
+      final seenRecent = <String>{};
+      final rawRecent = decoded['recentlyPlayed'];
+      final recentlyPlayed = <LocalRecentlyPlayedEntry>[];
+      if (rawRecent is List) {
+        for (final item in rawRecent) {
+          if (item is Map<dynamic, dynamic>) {
+            final entry = LocalRecentlyPlayedEntry.fromMap(
+              Map<String, dynamic>.from(item),
+            );
+            if (entry.trackId.isNotEmpty && seenRecent.add(entry.trackId)) {
+              recentlyPlayed.add(entry);
+            }
+          }
+        }
+        recentlyPlayed.sort((a, b) => b.playedAt.compareTo(a.playedAt));
+      } else if (decoded['recentlyPlayedTrackIds'] is List) {
+        // Fallback support if a legacy snapshot only stored IDs.
+        final now = DateTime.now().toUtc();
+        for (final rawId in (decoded['recentlyPlayedTrackIds'] as List)) {
+          if (rawId is String) {
+            final id = rawId.trim();
+            if (id.isNotEmpty && seenRecent.add(id)) {
+              recentlyPlayed.add(
+                LocalRecentlyPlayedEntry(trackId: id, playedAt: now),
+              );
+            }
+          }
+        }
+      }
+
       return LocalLibrarySnapshot(
         tracks: tracks,
         playlistTrackLinks: links,
         localPlaylists: localPlaylists,
+        preferredSortOption: preferredSort,
+        favoriteTrackIds: List<String>.unmodifiable(favoriteTrackIds),
+        recentlyPlayed: List<LocalRecentlyPlayedEntry>.unmodifiable(
+          recentlyPlayed,
+        ),
       );
     } catch (e) {
       AppLogger.warning(
@@ -144,6 +209,11 @@ class LocalMusicRepository {
       'playlistTrackLinks': snapshot.playlistTrackLinks,
       'localPlaylists': snapshot.localPlaylists
           .map((p) => p.toMap())
+          .toList(growable: false),
+      'preferredSortOption': snapshot.preferredSortOption.id,
+      'favoriteTrackIds': snapshot.favoriteTrackIds,
+      'recentlyPlayed': snapshot.recentlyPlayed
+          .map((e) => e.toMap())
           .toList(growable: false),
     };
 

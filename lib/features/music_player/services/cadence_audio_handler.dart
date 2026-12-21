@@ -79,6 +79,7 @@ class CadenceAudioHandler extends BaseAudioHandler
       'Background music playback, media notification, and lock screen controls.';
 
   static CadenceAudioHandler? _instance;
+  static Future<CadenceAudioHandler?>? _initFuture;
 
   /// Active singleton handler initialized during app startup (null on
   /// unsupported platforms or headless tests).
@@ -87,9 +88,11 @@ class CadenceAudioHandler extends BaseAudioHandler
   MediaTransportCallbacks? _callbacks;
 
   /// Initializes the native Android foreground media service and `MediaSession`
-  /// once at app startup. Safe to call in tests and non-Android targets.
+  /// once at app startup. Concurrent calls share the same single initialization
+  /// future so duplicate MediaSessions or foreground services are never created.
   static Future<CadenceAudioHandler?> init() async {
     if (_instance != null) return _instance;
+    if (_initFuture != null) return _initFuture;
     if (kIsWeb || Platform.environment.containsKey('FLUTTER_TEST')) {
       return null;
     }
@@ -97,6 +100,18 @@ class CadenceAudioHandler extends BaseAudioHandler
       return null;
     }
 
+    final future = _initInternal();
+    _initFuture = future;
+    try {
+      return await future;
+    } finally {
+      if (_instance == null) {
+        _initFuture = null;
+      }
+    }
+  }
+
+  static Future<CadenceAudioHandler?> _initInternal() async {
     try {
       final handler = await AudioService.init<CadenceAudioHandler>(
         builder: () => CadenceAudioHandler(),
@@ -155,25 +170,32 @@ class CadenceAudioHandler extends BaseAudioHandler
     Uri? artUri,
     Duration? durationOverride,
   }) {
-    if (track == null) {
-      mediaItem.add(null);
-      queue.add(const <MediaItem>[]);
-      return;
-    }
+    try {
+      if (track == null) {
+        mediaItem.add(null);
+        queue.add(const <MediaItem>[]);
+        return;
+      }
 
-    final mappedQueue = queueTracks
-        .map(
-          (item) => _toMediaItem(
-            item,
-            artUri: item.id == track.id ? artUri : _quickArtUri(item),
-            durationOverride: item.id == track.id ? durationOverride : null,
-          ),
-        )
-        .toList(growable: false);
-    queue.add(mappedQueue);
-    mediaItem.add(
-      _toMediaItem(track, artUri: artUri, durationOverride: durationOverride),
-    );
+      final mappedQueue = queueTracks
+          .map(
+            (item) => _toMediaItem(
+              item,
+              artUri: item.id == track.id ? artUri : _quickArtUri(item),
+              durationOverride: item.id == track.id ? durationOverride : null,
+            ),
+          )
+          .toList(growable: false);
+      queue.add(mappedQueue);
+      mediaItem.add(
+        _toMediaItem(track, artUri: artUri, durationOverride: durationOverride),
+      );
+    } catch (e) {
+      AppLogger.warning(
+        'Failed to publish media item metadata to MediaSession: $e',
+        tag: 'CadenceAudioHandler',
+      );
+    }
   }
 
   @override
@@ -183,68 +205,82 @@ class CadenceAudioHandler extends BaseAudioHandler
     required bool hasPrevious,
     int? queueIndex,
   }) {
-    final track = state.currentTrack;
-    if (track == null && state.status == PlaybackStatus.idle) {
-      clearSession();
-      return;
+    try {
+      final track = state.currentTrack;
+      if (track == null && state.status == PlaybackStatus.idle) {
+        clearSession();
+        return;
+      }
+
+      final isPlaying = state.status == PlaybackStatus.playing;
+      final controls = <MediaControl>[
+        MediaControl.skipToPrevious,
+        isPlaying ? MediaControl.pause : MediaControl.play,
+        MediaControl.skipToNext,
+        MediaControl.stop,
+      ];
+
+      final systemActions = <MediaAction>{
+        MediaAction.seek,
+        MediaAction.seekForward,
+        MediaAction.seekBackward,
+        MediaAction.playPause,
+        MediaAction.play,
+        MediaAction.pause,
+        MediaAction.stop,
+        if (hasNext) MediaAction.skipToNext,
+        if (hasPrevious) MediaAction.skipToPrevious,
+      };
+
+      playbackState.add(
+        PlaybackState(
+          controls: controls,
+          systemActions: systemActions,
+          androidCompactActionIndices: const <int>[0, 1, 2],
+          processingState: _mapProcessingState(state.status),
+          playing: isPlaying,
+          updatePosition: state.position,
+          bufferedPosition: state.bufferedPosition,
+          speed: isPlaying ? 1.0 : 0.0,
+          queueIndex: queueIndex,
+          repeatMode: _mapRepeatMode(state.repeatMode),
+          shuffleMode: state.isShuffleEnabled
+              ? AudioServiceShuffleMode.all
+              : AudioServiceShuffleMode.none,
+          errorMessage: state.status == PlaybackStatus.error
+              ? state.errorMessage
+              : null,
+        ),
+      );
+    } catch (e) {
+      AppLogger.warning(
+        'Failed to publish playback state to MediaSession: $e',
+        tag: 'CadenceAudioHandler',
+      );
     }
-
-    final isPlaying = state.status == PlaybackStatus.playing;
-    final controls = <MediaControl>[
-      MediaControl.skipToPrevious,
-      isPlaying ? MediaControl.pause : MediaControl.play,
-      MediaControl.skipToNext,
-      MediaControl.stop,
-    ];
-
-    final systemActions = <MediaAction>{
-      MediaAction.seek,
-      MediaAction.seekForward,
-      MediaAction.seekBackward,
-      MediaAction.playPause,
-      MediaAction.play,
-      MediaAction.pause,
-      MediaAction.stop,
-      if (hasNext) MediaAction.skipToNext,
-      if (hasPrevious) MediaAction.skipToPrevious,
-    };
-
-    playbackState.add(
-      PlaybackState(
-        controls: controls,
-        systemActions: systemActions,
-        androidCompactActionIndices: const <int>[0, 1, 2],
-        processingState: _mapProcessingState(state.status),
-        playing: isPlaying,
-        updatePosition: state.position,
-        bufferedPosition: state.bufferedPosition,
-        speed: isPlaying ? 1.0 : 0.0,
-        queueIndex: queueIndex,
-        repeatMode: _mapRepeatMode(state.repeatMode),
-        shuffleMode: state.isShuffleEnabled
-            ? AudioServiceShuffleMode.all
-            : AudioServiceShuffleMode.none,
-        errorMessage: state.status == PlaybackStatus.error
-            ? state.errorMessage
-            : null,
-      ),
-    );
   }
 
   @override
   void clearSession() {
-    mediaItem.add(null);
-    queue.add(const <MediaItem>[]);
-    playbackState.add(
-      PlaybackState(
-        controls: const <MediaControl>[],
-        processingState: AudioProcessingState.idle,
-        playing: false,
-        updatePosition: Duration.zero,
-        bufferedPosition: Duration.zero,
-        speed: 0.0,
-      ),
-    );
+    try {
+      mediaItem.add(null);
+      queue.add(const <MediaItem>[]);
+      playbackState.add(
+        PlaybackState(
+          controls: const <MediaControl>[],
+          processingState: AudioProcessingState.idle,
+          playing: false,
+          updatePosition: Duration.zero,
+          bufferedPosition: Duration.zero,
+          speed: 0.0,
+        ),
+      );
+    } catch (e) {
+      AppLogger.warning(
+        'Failed to clear MediaSession state: $e',
+        tag: 'CadenceAudioHandler',
+      );
+    }
   }
 
   // ── Inbound transport actions from Notification / Lock Screen / Bluetooth ──

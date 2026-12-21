@@ -72,6 +72,11 @@ class _FakeLocalMusicGateway implements LocalMusicPlatformGateway {
   }
 
   @override
+  Future<Map<String, String?>> extractArtworkBatch(
+    List<ArtworkExtractionRequest> requests,
+  ) async => const <String, String?>{};
+
+  @override
   Future<String?> getStorageDirectory() async => null;
 }
 
@@ -258,6 +263,7 @@ void main() {
       provider.setSearchQuery('nocturne');
       expect(provider.visibleTracks.length, 1);
       expect(provider.visibleTracks.first.title, 'Midnight Pulse');
+      await provider.flushPersistence();
     });
 
     test('persists library & local playlist across restart and never deletes original file on remove', () async {

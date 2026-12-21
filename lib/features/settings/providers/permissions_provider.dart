@@ -25,6 +25,8 @@ class PermissionsProvider extends ChangeNotifier {
   AppPermissionType? _activeRequest;
   String? _errorMessage;
   String? _statusMessage;
+  NotificationAvailabilityInfo _notificationAvailability =
+      NotificationAvailabilityInfo.unavailable;
   bool _disposed = false;
 
   Map<AppPermissionType, AppPermissionStatus> get statuses =>
@@ -36,6 +38,10 @@ class PermissionsProvider extends ChangeNotifier {
   bool get isRequesting => _activeRequest != null;
   String? get errorMessage => _errorMessage;
   String? get statusMessage => _statusMessage;
+  NotificationAvailabilityInfo get notificationAvailability =>
+      _notificationAvailability;
+  bool get areMediaNotificationsAvailable =>
+      _notificationAvailability.isAvailable;
 
   AppPermissionStatus statusFor(AppPermissionType permission) {
     return _statuses[permission] ?? AppPermissionStatus.unavailable;
@@ -76,6 +82,9 @@ class PermissionsProvider extends ChangeNotifier {
       for (final entry in refreshed.entries) {
         _statuses[entry.key] = entry.value;
       }
+      _notificationAvailability = await _service
+          .checkNotificationAvailability();
+      _syncEffectiveNotificationStatus();
       _hasLoadedOnce = true;
       _errorMessage = null;
     } catch (error) {
@@ -138,11 +147,64 @@ class PermissionsProvider extends ChangeNotifier {
     }
   }
 
+  /// Refreshes notification runtime permission, app-level notification toggle,
+  /// and media notification channel status without triggering any OS prompt.
+  Future<NotificationAvailabilityInfo> refreshNotificationAvailability() async {
+    try {
+      _notificationAvailability = await _service
+          .checkNotificationAvailability();
+      _syncEffectiveNotificationStatus();
+      _notifySafely();
+    } catch (_) {
+      // Non-fatal: keep last known availability state.
+    }
+    return _notificationAvailability;
+  }
+
+  void _syncEffectiveNotificationStatus() {
+    if (_notificationAvailability.status ==
+            NotificationAvailabilityStatus.appNotificationsDisabled ||
+        _notificationAvailability.status ==
+            NotificationAvailabilityStatus.mediaChannelDisabled) {
+      _statuses[AppPermissionType.notifications] =
+          AppPermissionStatus.permanentlyDenied;
+    } else if (_notificationAvailability.status ==
+        NotificationAvailabilityStatus.available) {
+      _statuses[AppPermissionType.notifications] = AppPermissionStatus.granted;
+    }
+  }
+
   /// Opens the operating system's App Settings page so the user can review,
   /// grant, or revoke permissions directly under OS privacy controls.
-  Future<bool> openSystemSettings({AppPermissionType? permission}) async {
+  ///
+  /// When [beforeOpen] is supplied (e.g. flushing active playback session
+  /// persistence), it runs best-effort before launching Android Settings so
+  /// playback state survives OS-managed process termination.
+  Future<bool> openSystemSettings({
+    AppPermissionType? permission,
+    String? channelId,
+    Future<void> Function()? beforeOpen,
+  }) async {
     _errorMessage = null;
-    final opened = await _service.openAppSettings(permission: permission);
+    if (beforeOpen != null) {
+      try {
+        await beforeOpen();
+      } catch (_) {
+        // Session flush must never block opening OS settings.
+      }
+    }
+    final targetChannelId =
+        channelId ??
+        (permission == AppPermissionType.notifications &&
+                _notificationAvailability.status ==
+                    NotificationAvailabilityStatus.mediaChannelDisabled
+            ? _notificationAvailability.channelId
+            : null);
+    final opened = targetChannelId != null
+        ? await _service.openNotificationChannelSettings(
+            channelId: targetChannelId,
+          )
+        : await _service.openAppSettings(permission: permission);
     if (!opened) {
       _statusMessage =
           'Could not open OS App Settings automatically on this platform. '

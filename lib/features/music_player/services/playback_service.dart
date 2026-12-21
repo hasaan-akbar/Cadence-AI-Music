@@ -38,6 +38,9 @@ class PlaybackService {
   Stream<Duration> get durationStream => _audioPlayerService.durationStream;
   Stream<PlaybackStatus> get statusStream => _audioPlayerService.statusStream;
   Stream<void> get completedStream => _audioPlayerService.completedStream;
+  Stream<int?> get androidAudioSessionIdStream =>
+      _audioPlayerService.androidAudioSessionIdStream;
+  int? get currentAudioSessionId => _audioPlayerService.currentAudioSessionId;
 
   Future<Duration?> loadAndPlay(
     TrackModel track, {

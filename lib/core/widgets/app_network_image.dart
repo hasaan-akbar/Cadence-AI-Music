@@ -3,8 +3,11 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import 'cadence_artwork_fallback.dart';
+
 /// Image wrapper supporting both remote HTTP(S) URLs and local on-device
-/// artwork files (`file://` or filesystem paths) with safe fallback handling.
+/// artwork files (`file://` or filesystem paths) with consistent Cadence AI
+/// fallback handling.
 class AppNetworkImage extends StatelessWidget {
   const AppNetworkImage({
     super.key,
@@ -48,18 +51,14 @@ class AppNetworkImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = imageUrl?.trim();
-    final placeholder = Container(
+    final fallback = CadenceArtworkFallback(
       width: width,
       height: height,
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      child: const Icon(Icons.music_note),
+      borderRadius: borderRadius,
     );
 
     if (url == null || url.isEmpty) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
-        child: placeholder,
-      );
+      return fallback;
     }
 
     if (!kIsWeb && isLocalFileRef(url)) {
@@ -71,7 +70,7 @@ class AppNetworkImage extends StatelessWidget {
           width: width,
           height: height,
           fit: fit,
-          errorBuilder: (_, _, _) => placeholder,
+          errorBuilder: (_, _, _) => fallback,
         ),
       );
     }
@@ -83,12 +82,7 @@ class AppNetworkImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
-        errorBuilder: (_, _, _) => Container(
-          width: width,
-          height: height,
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          child: const Icon(Icons.broken_image_outlined),
-        ),
+        errorBuilder: (_, _, _) => fallback,
       ),
     );
   }

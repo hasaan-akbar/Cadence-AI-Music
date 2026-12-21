@@ -106,6 +106,7 @@ class ScannedDeviceAudioTrack {
     this.trackNumber,
     this.dateAddedSeconds = 0,
     this.relativePath,
+    this.artworkPath,
   });
 
   final int mediaStoreId;
@@ -121,8 +122,10 @@ class ScannedDeviceAudioTrack {
   final int? trackNumber;
   final int dateAddedSeconds;
   final String? relativePath;
+  final String? artworkPath;
 
   factory ScannedDeviceAudioTrack.fromMap(Map<Object?, Object?> map) {
+    final rawArtwork = (map['artworkPath'] as String?)?.trim();
     return ScannedDeviceAudioTrack(
       mediaStoreId: (map['mediaStoreId'] as num?)?.toInt() ?? 0,
       uri: (map['uri'] as String?)?.trim() ?? '',
@@ -137,8 +140,24 @@ class ScannedDeviceAudioTrack {
       trackNumber: (map['trackNumber'] as num?)?.toInt(),
       dateAddedSeconds: (map['dateAddedSeconds'] as num?)?.toInt() ?? 0,
       relativePath: (map['relativePath'] as String?)?.trim(),
+      artworkPath: (rawArtwork != null && rawArtwork.isNotEmpty)
+          ? rawArtwork
+          : null,
     );
   }
+}
+
+/// Request entry for lazy batched local artwork extraction.
+class ArtworkExtractionRequest {
+  const ArtworkExtractionRequest({required this.uri, this.albumId});
+
+  final String uri;
+  final int? albumId;
+
+  Map<String, Object?> toMap() => <String, Object?>{
+    'uri': uri,
+    if (albumId != null && albumId! > 0) 'albumId': albumId,
+  };
 }
 
 /// Complete scan response returned by Android `scanDeviceAudio`.
@@ -167,6 +186,10 @@ abstract interface class LocalMusicPlatformGateway {
   Future<AudioPickerResponse> pickAudioFiles();
 
   Future<List<ExtractedAudioMetadata>> extractMetadataBatch(List<String> uris);
+
+  Future<Map<String, String?>> extractArtworkBatch(
+    List<ArtworkExtractionRequest> requests,
+  );
 
   Future<Map<String, bool>> checkUrisAccessible(List<String> uris);
 
@@ -296,6 +319,35 @@ class LocalMusicPlatformChannel implements LocalMusicPlatformGateway {
       return uris
           .map((uri) => _fallbackDesktopMetadata(uri))
           .toList(growable: false);
+    }
+  }
+
+  @override
+  Future<Map<String, String?>> extractArtworkBatch(
+    List<ArtworkExtractionRequest> requests,
+  ) async {
+    if (requests.isEmpty) return const <String, String?>{};
+    try {
+      final raw = await _channel.invokeMapMethod<Object?, Object?>(
+        'extractArtworkBatch',
+        <String, Object?>{
+          'items': requests.map((r) => r.toMap()).toList(growable: false),
+        },
+      );
+      if (raw == null) return const <String, String?>{};
+      final result = <String, String?>{};
+      for (final entry in raw.entries) {
+        if (entry.key is String) {
+          final val = (entry.value as String?)?.trim();
+          result[entry.key! as String] =
+              (val != null && val.isNotEmpty) ? val : null;
+        }
+      }
+      return result;
+    } on MissingPluginException {
+      return const <String, String?>{};
+    } on PlatformException {
+      return const <String, String?>{};
     }
   }
 

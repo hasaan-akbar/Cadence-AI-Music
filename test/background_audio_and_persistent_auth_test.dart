@@ -325,10 +325,13 @@ void main() {
 
         // Lock screen Next -> switches track and updates notification metadata.
         await bridge.callbacks!.onSkipToNext();
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await Future<void>.delayed(const Duration(milliseconds: 120));
         expect(player.state.currentTrack?.id, 'trk_2');
         expect(bridge.lastTrack?.title, 'Solar Echoes');
-        expect(bridge.lastArtUri, isNull); // missing artwork does not crash
+        expect(
+          bridge.lastArtUri?.path,
+          endsWith('cadence_fallback_art.png'),
+        ); // missing artwork resolves to Cadence AI fallback cover without crashing
         expect(bridge.lastQueueIndex, 1);
 
         // App minimize lifecycle sync does not pause playback.

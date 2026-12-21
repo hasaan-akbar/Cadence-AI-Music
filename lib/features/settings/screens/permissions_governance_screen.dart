@@ -220,7 +220,10 @@ class _PermissionsGovernanceScreenState
     PermissionsProvider provider, {
     AppPermissionType? type,
   }) async {
-    await provider.openSystemSettings(permission: type);
+    await provider.openSystemSettings(
+      permission: type,
+      beforeOpen: _activePlayerProvider?.persistSessionNow,
+    );
     if (!mounted) return;
     final message = provider.statusMessage;
     if (message != null && message.isNotEmpty) {
@@ -347,6 +350,10 @@ class _PermissionsGovernanceScreenState
                         platform: _effectivePlatform,
                       ),
                       status: provider.statusFor(type),
+                      notificationAvailability:
+                          type == AppPermissionType.notifications
+                          ? provider.notificationAvailability
+                          : null,
                       icon: _iconForPermission(type),
                       isRequesting: provider.activeRequest == type,
                       disableActions: provider.isRequesting,
@@ -614,10 +621,12 @@ class _PermissionGovernanceCard extends StatelessWidget {
     required this.disableActions,
     required this.onRequest,
     required this.onOpenSettings,
+    this.notificationAvailability,
   });
 
   final PermissionMetadata metadata;
   final AppPermissionStatus status;
+  final NotificationAvailabilityInfo? notificationAvailability;
   final IconData icon;
   final bool isRequesting;
   final bool disableActions;
@@ -806,7 +815,15 @@ class _PermissionGovernanceCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      metadata.deniedGuidance,
+                      (notificationAvailability != null &&
+                              (notificationAvailability!.status ==
+                                      NotificationAvailabilityStatus
+                                          .appNotificationsDisabled ||
+                                  notificationAvailability!.status ==
+                                      NotificationAvailabilityStatus
+                                          .mediaChannelDisabled))
+                          ? notificationAvailability!.guidanceMessage
+                          : metadata.deniedGuidance,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontSize: 12,
                         height: 1.4,

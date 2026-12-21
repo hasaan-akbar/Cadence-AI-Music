@@ -232,6 +232,11 @@ class LocalMusicImportService {
               (resolved.album != existing.album &&
                   record.album != null &&
                   record.album!.isNotEmpty) ||
+              (resolved.albumId != null &&
+                  existing.albumId != resolved.albumId) ||
+              (resolved.artworkPath != null &&
+                  resolved.artworkPath!.isNotEmpty &&
+                  existing.artworkPath != resolved.artworkPath) ||
               (resolved.relativePath != existing.relativePath &&
                   resolved.relativePath != null);
           if (needsUpdate) {
@@ -248,8 +253,14 @@ class LocalMusicImportService {
               durationMs: resolved.durationMs > 0
                   ? resolved.durationMs
                   : existing.durationMs,
+              artworkPath:
+                  (resolved.artworkPath != null &&
+                      resolved.artworkPath!.isNotEmpty)
+                  ? resolved.artworkPath
+                  : existing.artworkPath,
               isAccessible: true,
               mediaStoreId: resolved.mediaStoreId ?? existing.mediaStoreId,
+              albumId: resolved.albumId ?? existing.albumId,
               relativePath: resolved.relativePath ?? existing.relativePath,
               sizeBytes: resolved.sizeBytes > 0
                   ? resolved.sizeBytes
@@ -340,12 +351,20 @@ class LocalMusicImportService {
         ? 'local_ms_${record.mediaStoreId}'
         : LocalMusicMetadataService.buildStableTrackId(record.uri);
 
+    final cleanArtworkPath =
+        (record.artworkPath != null &&
+            record.artworkPath!.trim().isNotEmpty &&
+            LocalAudioFormats.isSafeLocalUri(record.artworkPath!.trim()))
+        ? record.artworkPath!.trim()
+        : null;
+
     return LocalTrackModel(
       id: trackId,
       title: title,
       artist: artist,
       album: album,
       durationMs: record.durationMs > 0 ? record.durationMs : 0,
+      artworkPath: cleanArtworkPath,
       uri: record.uri.trim(),
       fileName: safeFileName,
       mimeType: record.mimeType?.trim().isNotEmpty == true
@@ -356,6 +375,9 @@ class LocalMusicImportService {
       importedAt: importedAt,
       isAccessible: true,
       mediaStoreId: record.mediaStoreId > 0 ? record.mediaStoreId : null,
+      albumId: (record.albumId != null && record.albumId! > 0)
+          ? record.albumId
+          : null,
       relativePath: record.relativePath?.trim().isNotEmpty == true
           ? record.relativePath!.trim()
           : null,

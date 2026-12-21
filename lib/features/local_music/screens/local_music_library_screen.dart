@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -10,6 +10,7 @@ import '../../../core/services/permission_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/app_network_image.dart';
 import '../../music_player/providers/player_provider.dart';
 import '../../music_player/providers/queue_provider.dart';
 import '../../music_player/widgets/mini_player.dart';
@@ -20,6 +21,7 @@ import '../../settings/providers/permissions_provider.dart';
 import '../models/local_track_model.dart';
 import '../providers/local_music_provider.dart';
 import '../widgets/local_track_tile.dart';
+import 'local_collection_detail_screen.dart';
 
 /// Dedicated on-device Local Music Library screen for importing, browsing,
 /// sorting, searching, and playing local audio files stored on the device.
@@ -41,6 +43,7 @@ class _LocalMusicLibraryScreenState extends State<LocalMusicLibraryScreen> {
   LocalMusicProvider? _ownedProvider;
   LocalMusicProvider? _activeProvider;
   bool _showSearchBar = false;
+  LocalLibraryCategory _selectedCategory = LocalLibraryCategory.allSongs;
 
   @override
   void didChangeDependencies() {
@@ -711,6 +714,8 @@ class _LocalMusicLibraryScreenState extends State<LocalMusicLibraryScreen> {
     final provider = _activeProvider!;
     final playerProvider = _maybeWatch<PlayerProvider>(context);
     final activeTrackId = playerProvider?.state.currentTrack?.id;
+    final isActivelyPlaying = playerProvider?.state.status.isActive ?? false;
+    final visualizerBands = playerProvider?.visualizerService.bandsListenable;
     final hasActiveTrack = playerProvider?.state.currentTrack != null;
 
     final theme = Theme.of(context);
@@ -795,7 +800,8 @@ class _LocalMusicLibraryScreenState extends State<LocalMusicLibraryScreen> {
                         controller: _searchController,
                         onChanged: localMusic.setSearchQuery,
                         decoration: InputDecoration(
-                          hintText: 'Search title, artist, album, or filename...',
+                          hintText:
+                              'Search title, artist, album, filename, or folder...',
                           prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: _searchController.text.isNotEmpty
                               ? IconButton(
@@ -810,6 +816,31 @@ class _LocalMusicLibraryScreenState extends State<LocalMusicLibraryScreen> {
                         ),
                       ),
                     ),
+                  if (!localMusic.isEmpty)
+                    SizedBox(
+                      height: 44,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppDimensions.md,
+                          vertical: 4,
+                        ),
+                        itemCount: LocalLibraryCategory.values.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (context, index) {
+                          final category = LocalLibraryCategory.values[index];
+                          final isSelected = _selectedCategory == category;
+                          return ChoiceChip(
+                            key: Key('local_category_${category.name}'),
+                            label: Text(category.label),
+                            selected: isSelected,
+                            onSelected: (_) {
+                              setState(() => _selectedCategory = category);
+                            },
+                          );
+                        },
+                      ),
+                    ),
                   Expanded(
                     child: RefreshIndicator(
                       color: const Color(0xFFA078FF),
@@ -820,6 +851,8 @@ class _LocalMusicLibraryScreenState extends State<LocalMusicLibraryScreen> {
                         visibleTracks: visible,
                         recentTracks: recent,
                         activeTrackId: activeTrackId,
+                        isActivelyPlaying: isActivelyPlaying,
+                        visualizerBands: visualizerBands,
                         isDark: isDark,
                       ),
                     ),
@@ -842,6 +875,8 @@ class _LocalMusicLibraryScreenState extends State<LocalMusicLibraryScreen> {
     required List<LocalTrackModel> visibleTracks,
     required List<LocalTrackModel> recentTracks,
     required String? activeTrackId,
+    required bool isActivelyPlaying,
+    required ValueListenable<List<double>>? visualizerBands,
     required bool isDark,
   }) {
     final theme = Theme.of(context);
@@ -892,6 +927,43 @@ class _LocalMusicLibraryScreenState extends State<LocalMusicLibraryScreen> {
             ),
           ),
         ],
+      );
+    }
+
+    if (_selectedCategory == LocalLibraryCategory.favorites) {
+      return _buildFavoritesView(
+        context,
+        localMusic: localMusic,
+        activeTrackId: activeTrackId,
+        isActivelyPlaying: isActivelyPlaying,
+        visualizerBands: visualizerBands,
+      );
+    }
+    if (_selectedCategory == LocalLibraryCategory.recentlyPlayed) {
+      return _buildRecentlyPlayedView(
+        context,
+        localMusic: localMusic,
+        activeTrackId: activeTrackId,
+        isActivelyPlaying: isActivelyPlaying,
+        visualizerBands: visualizerBands,
+      );
+    }
+    if (_selectedCategory == LocalLibraryCategory.albums) {
+      return _buildAlbumsView(context, localMusic: localMusic, isDark: isDark);
+    }
+    if (_selectedCategory == LocalLibraryCategory.artists) {
+      return _buildArtistsView(context, localMusic: localMusic, isDark: isDark);
+    }
+    if (_selectedCategory == LocalLibraryCategory.folders) {
+      return _buildFoldersView(context, localMusic: localMusic, isDark: isDark);
+    }
+    if (_selectedCategory == LocalLibraryCategory.recentlyAdded) {
+      return _buildRecentlyAddedView(
+        context,
+        localMusic: localMusic,
+        activeTrackId: activeTrackId,
+        isActivelyPlaying: isActivelyPlaying,
+        visualizerBands: visualizerBands,
       );
     }
 
@@ -1237,6 +1309,10 @@ class _LocalMusicLibraryScreenState extends State<LocalMusicLibraryScreen> {
             LocalTrackTile(
               track: track,
               isPlaying: activeTrackId == track.id,
+              isActivelyPlaying: isActivelyPlaying,
+              visualizerBands: visualizerBands,
+              isFavorite: localMusic.isFavorite(track.id),
+              onFavoriteTap: () => localMusic.toggleFavorite(track.id),
               onTap: () => _playTrack(
                 localMusic,
                 track,
@@ -1244,6 +1320,589 @@ class _LocalMusicLibraryScreenState extends State<LocalMusicLibraryScreen> {
               ),
               onMoreTap: () => _showTrackOptionsSheet(localMusic, track),
             ),
+      ],
+    );
+  }
+
+  Future<void> _playCollection(
+    List<LocalTrackModel> tracks, {
+    required String contextLabel,
+  }) async {
+    final player = _maybeRead<PlayerProvider>(context);
+    if (player == null) return;
+    final playable = tracks
+        .where((t) => t.isAccessible)
+        .map((t) => t.toTrackModel())
+        .toList(growable: false);
+    if (playable.isEmpty) return;
+    await player.playTrack(
+      playable.first,
+      queue: playable,
+      queueIndex: 0,
+      contextLabel: contextLabel,
+    );
+  }
+
+  void _addCollectionToQueue(List<LocalTrackModel> tracks, String label) {
+    final queue = _maybeRead<QueueProvider>(context);
+    if (queue == null) return;
+    final playable = tracks.where((t) => t.isAccessible).toList(growable: false);
+    if (playable.isEmpty) return;
+    for (final track in playable) {
+      queue.addToQueue(track.toTrackModel());
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Added ${playable.length} ${playable.length == 1 ? 'track' : 'tracks'} from "$label" to queue.',
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAlbumsView(
+    BuildContext context, {
+    required LocalMusicProvider localMusic,
+    required bool isDark,
+  }) {
+    final albums = localMusic.visibleAlbums;
+    final theme = Theme.of(context);
+    final cardBg = isDark ? const Color(0xFF1B1B24) : AppColors.cardLight;
+
+    if (albums.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppDimensions.lg),
+        children: [
+          AppEmptyState(
+            icon: Icons.album_outlined,
+            title: 'No Matching Local Albums',
+            subtitle: 'Try clearing your search or importing local songs.',
+          ),
+        ],
+      );
+    }
+
+    return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+        AppDimensions.md,
+        AppDimensions.sm,
+        AppDimensions.md,
+        100,
+      ),
+      itemCount: albums.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final album = albums[index];
+        return Material(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+          child: ListTile(
+            key: Key('local_album_tile_${album.id}'),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+            ),
+            leading: AppNetworkImage(
+              imageUrl: album.artworkPath,
+              width: 52,
+              height: 52,
+              borderRadius: 10,
+            ),
+            title: Text(
+              album.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            subtitle: Text(
+              '${album.artistDisplay} • ${album.trackCount} ${album.trackCount == 1 ? 'song' : 'songs'}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            trailing: PopupMenuButton<String>(
+              tooltip: 'Album actions',
+              onSelected: (value) {
+                if (value == 'play') {
+                  _playCollection(
+                    album.tracks,
+                    contextLabel: 'Album • ${album.title}',
+                  );
+                } else if (value == 'queue') {
+                  _addCollectionToQueue(album.tracks, album.title);
+                }
+              },
+              itemBuilder: (_) => const <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(value: 'play', child: Text('Play Album')),
+                PopupMenuItem<String>(
+                  value: 'queue',
+                  child: Text('Add Album to Queue'),
+                ),
+              ],
+            ),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => LocalCollectionDetailScreen(
+                    title: album.title,
+                    subtitle:
+                        '${album.artistDisplay} • ${album.trackCount} ${album.trackCount == 1 ? 'song' : 'songs'}',
+                    tracks: album.tracks,
+                    artworkPath: album.artworkPath,
+                    contextLabel: 'Album • ${album.title}',
+                    playActionLabel: 'Play Album',
+                    queueActionLabel: 'Queue Album',
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildArtistsView(
+    BuildContext context, {
+    required LocalMusicProvider localMusic,
+    required bool isDark,
+  }) {
+    final artists = localMusic.visibleArtists;
+    final theme = Theme.of(context);
+    final cardBg = isDark ? const Color(0xFF1B1B24) : AppColors.cardLight;
+
+    if (artists.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppDimensions.lg),
+        children: [
+          AppEmptyState(
+            icon: Icons.person_outline_rounded,
+            title: 'No Matching Local Artists',
+            subtitle: 'Try clearing your search or importing local songs.',
+          ),
+        ],
+      );
+    }
+
+    return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+        AppDimensions.md,
+        AppDimensions.sm,
+        AppDimensions.md,
+        100,
+      ),
+      itemCount: artists.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final artist = artists[index];
+        return Material(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+          child: ListTile(
+            key: Key('local_artist_tile_${artist.id}'),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+            ),
+            leading: ClipOval(
+              child: AppNetworkImage(
+                imageUrl: artist.artworkPath,
+                width: 48,
+                height: 48,
+                borderRadius: 24,
+              ),
+            ),
+            title: Text(
+              artist.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            subtitle: Text(
+              '${artist.trackCount} ${artist.trackCount == 1 ? 'song' : 'songs'}'
+              '${artist.albumCount > 0 ? ' • ${artist.albumCount} ${artist.albumCount == 1 ? 'album' : 'albums'}' : ''}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            trailing: PopupMenuButton<String>(
+              tooltip: 'Artist actions',
+              onSelected: (value) {
+                if (value == 'play') {
+                  _playCollection(
+                    artist.tracks,
+                    contextLabel: 'Artist • ${artist.name}',
+                  );
+                } else if (value == 'queue') {
+                  _addCollectionToQueue(artist.tracks, artist.name);
+                }
+              },
+              itemBuilder: (_) => const <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(
+                  value: 'play',
+                  child: Text('Play Artist'),
+                ),
+                PopupMenuItem<String>(
+                  value: 'queue',
+                  child: Text('Add Artist to Queue'),
+                ),
+              ],
+            ),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => LocalCollectionDetailScreen(
+                    title: artist.name,
+                    subtitle:
+                        '${artist.trackCount} ${artist.trackCount == 1 ? 'song' : 'songs'}',
+                    tracks: artist.tracks,
+                    artworkPath: artist.artworkPath,
+                    isCircularArtwork: true,
+                    contextLabel: 'Artist • ${artist.name}',
+                    playActionLabel: 'Play Artist',
+                    queueActionLabel: 'Queue Artist',
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFoldersView(
+    BuildContext context, {
+    required LocalMusicProvider localMusic,
+    required bool isDark,
+  }) {
+    final folders = localMusic.visibleFolders;
+    final theme = Theme.of(context);
+    final cardBg = isDark ? const Color(0xFF1B1B24) : AppColors.cardLight;
+
+    if (folders.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppDimensions.lg),
+        children: [
+          AppEmptyState(
+            icon: Icons.folder_off_outlined,
+            title: 'No Matching Device Folders',
+            subtitle: 'Try clearing your search or importing local songs.',
+          ),
+        ],
+      );
+    }
+
+    return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+        AppDimensions.md,
+        AppDimensions.sm,
+        AppDimensions.md,
+        100,
+      ),
+      itemCount: folders.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final folder = folders[index];
+        return Material(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+          child: ListTile(
+            key: Key('local_folder_tile_${folder.id}'),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+            ),
+            leading: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: const Color(0xFFA078FF).withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.folder_rounded,
+                color: Color(0xFFD0BCFF),
+              ),
+            ),
+            title: Text(
+              folder.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            subtitle: Text(
+              '${folder.fullPath} • ${folder.trackCount} ${folder.trackCount == 1 ? 'song' : 'songs'}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            trailing: PopupMenuButton<String>(
+              tooltip: 'Folder actions',
+              onSelected: (value) {
+                if (value == 'play') {
+                  _playCollection(
+                    folder.tracks,
+                    contextLabel: 'Folder • ${folder.name}',
+                  );
+                } else if (value == 'queue') {
+                  _addCollectionToQueue(folder.tracks, folder.name);
+                }
+              },
+              itemBuilder: (_) => const <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(
+                  value: 'play',
+                  child: Text('Play Folder'),
+                ),
+                PopupMenuItem<String>(
+                  value: 'queue',
+                  child: Text('Add Folder to Queue'),
+                ),
+              ],
+            ),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => LocalCollectionDetailScreen(
+                    title: folder.name,
+                    subtitle:
+                        '${folder.fullPath} • ${folder.trackCount} ${folder.trackCount == 1 ? 'song' : 'songs'}',
+                    tracks: folder.tracks,
+                    artworkPath: folder.artworkPath,
+                    contextLabel: 'Folder • ${folder.name}',
+                    playActionLabel: 'Play Folder',
+                    queueActionLabel: 'Queue Folder',
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildRecentlyAddedView(
+    BuildContext context, {
+    required LocalMusicProvider localMusic,
+    required String? activeTrackId,
+    required bool isActivelyPlaying,
+    required ValueListenable<List<double>>? visualizerBands,
+  }) {
+    final recent = localMusic.visibleRecentlyAddedTracks;
+    if (recent.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppDimensions.lg),
+        children: [
+          AppEmptyState(
+            icon: Icons.history_rounded,
+            title: 'No Recently Added Songs',
+            subtitle: 'Try clearing your search or importing local songs.',
+          ),
+        ],
+      );
+    }
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(top: 6, bottom: 100),
+      itemCount: recent.length,
+      itemBuilder: (context, index) {
+        final track = recent[index];
+        return LocalTrackTile(
+          track: track,
+          isPlaying: activeTrackId == track.id,
+          isActivelyPlaying: isActivelyPlaying,
+          visualizerBands: visualizerBands,
+          isFavorite: localMusic.isFavorite(track.id),
+          onFavoriteTap: () => localMusic.toggleFavorite(track.id),
+          onTap: () => _playTrack(
+            localMusic,
+            track,
+            contextTracks: recent,
+          ),
+          onMoreTap: () => _showTrackOptionsSheet(localMusic, track),
+        );
+      },
+    );
+  }
+
+  Widget _buildFavoritesView(
+    BuildContext context, {
+    required LocalMusicProvider localMusic,
+    required String? activeTrackId,
+    required bool isActivelyPlaying,
+    required ValueListenable<List<double>>? visualizerBands,
+  }) {
+    final favorites = localMusic.visibleFavoriteTracks;
+    if (favorites.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppDimensions.lg),
+        children: [
+          AppEmptyState(
+            icon: Icons.favorite_border_rounded,
+            title: localMusic.searchQuery.trim().isNotEmpty
+                ? 'No Matching Favorite Songs'
+                : 'No Favorite Local Songs Yet',
+            subtitle: localMusic.searchQuery.trim().isNotEmpty
+                ? 'Try clearing your search to view all favorited songs.'
+                : 'Tap the heart icon on any local song to save it to your on-device Favorites.',
+          ),
+        ],
+      );
+    }
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(top: 8, bottom: 100),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDimensions.md,
+            vertical: 6,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  key: const Key('local_favorites_play_all'),
+                  onPressed: () => _playCollection(
+                    favorites,
+                    contextLabel: 'Local Favorites',
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFA078FF),
+                    foregroundColor: const Color(0xFF23005C),
+                  ),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('Play Favorites'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                key: const Key('local_favorites_queue_all'),
+                onPressed: () =>
+                    _addCollectionToQueue(favorites, 'Local Favorites'),
+                icon: const Icon(Icons.queue_music_rounded, size: 18),
+                label: const Text('Add to Queue'),
+              ),
+            ],
+          ),
+        ),
+        for (final track in favorites)
+          LocalTrackTile(
+            track: track,
+            isPlaying: activeTrackId == track.id,
+            isActivelyPlaying: isActivelyPlaying,
+            visualizerBands: visualizerBands,
+            isFavorite: true,
+            onFavoriteTap: () => localMusic.toggleFavorite(track.id),
+            onTap: () => _playTrack(
+              localMusic,
+              track,
+              contextTracks: favorites,
+            ),
+            onMoreTap: () => _showTrackOptionsSheet(localMusic, track),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildRecentlyPlayedView(
+    BuildContext context, {
+    required LocalMusicProvider localMusic,
+    required String? activeTrackId,
+    required bool isActivelyPlaying,
+    required ValueListenable<List<double>>? visualizerBands,
+  }) {
+    final played = localMusic.visibleRecentlyPlayedTracks;
+    if (played.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppDimensions.lg),
+        children: [
+          AppEmptyState(
+            icon: Icons.history_rounded,
+            title: localMusic.searchQuery.trim().isNotEmpty
+                ? 'No Matching Recently Played Songs'
+                : 'No Recently Played Local Songs Yet',
+            subtitle: localMusic.searchQuery.trim().isNotEmpty
+                ? 'Try clearing your search to view your recent playback history.'
+                : 'Local songs you play will appear here automatically.',
+          ),
+        ],
+      );
+    }
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(top: 8, bottom: 100),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDimensions.md,
+            vertical: 6,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  key: const Key('local_recent_played_play_all'),
+                  onPressed: () => _playCollection(
+                    played,
+                    contextLabel: 'Recently Played Local',
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFA078FF),
+                    foregroundColor: const Color(0xFF23005C),
+                  ),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('Play Recent'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                key: const Key('local_recent_played_queue_all'),
+                onPressed: () =>
+                    _addCollectionToQueue(played, 'Recently Played'),
+                icon: const Icon(Icons.queue_music_rounded, size: 18),
+                label: const Text('Add to Queue'),
+              ),
+            ],
+          ),
+        ),
+        for (final track in played)
+          LocalTrackTile(
+            track: track,
+            isPlaying: activeTrackId == track.id,
+            isActivelyPlaying: isActivelyPlaying,
+            visualizerBands: visualizerBands,
+            isFavorite: localMusic.isFavorite(track.id),
+            onFavoriteTap: () => localMusic.toggleFavorite(track.id),
+            onTap: () => _playTrack(
+              localMusic,
+              track,
+              contextTracks: played,
+            ),
+            onMoreTap: () => _showTrackOptionsSheet(localMusic, track),
+          ),
       ],
     );
   }

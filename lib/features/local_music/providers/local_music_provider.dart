@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart';
 
@@ -15,6 +16,7 @@ class LocalMusicProvider extends ChangeNotifier {
   LocalMusicProvider({
     LocalMusicRepository? repository,
     LocalMusicImportService? importService,
+    this.maxRecentlyPlayedCount = 100,
   }) : _repository = repository ?? LocalMusicRepository(),
        _importService =
            importService ??
@@ -24,22 +26,31 @@ class LocalMusicProvider extends ChangeNotifier {
 
   final LocalMusicRepository _repository;
   final LocalMusicImportService _importService;
+  final int maxRecentlyPlayedCount;
 
   final List<LocalTrackModel> _tracks = <LocalTrackModel>[];
   final Map<String, List<String>> _playlistTrackLinks =
       <String, List<String>>{};
   final List<LocalPlaylistRecord> _localPlaylists = <LocalPlaylistRecord>[];
+  final List<String> _favoriteTrackIds = <String>[];
+  final List<LocalRecentlyPlayedEntry> _recentlyPlayed =
+      <LocalRecentlyPlayedEntry>[];
 
-  LocalMusicSortOption _sortOption = LocalMusicSortOption.recentlyAdded;
+  LocalMusicSortOption _sortOption = LocalMusicSortOption.title;
   String _searchQuery = '';
+  List<LocalAlbumGroup>? _cachedAlbums;
+  List<LocalArtistGroup>? _cachedArtists;
+  List<LocalFolderGroup>? _cachedFolders;
   bool _isLoading = false;
   bool _isImporting = false;
+  bool _isBackfillingArtwork = false;
   bool _hasLoaded = false;
   LocalScanProgress? _scanProgress;
   LocalImportResult? _lastImportResult;
   String? _statusMessage;
   String? _errorMessage;
   bool _isDisposed = false;
+  Future<void> _persistChain = Future<void>.value();
 
   bool get isLoading => _isLoading;
   bool get isImporting => _isImporting;
@@ -76,31 +87,27 @@ class LocalMusicProvider extends ChangeNotifier {
     final query = _searchQuery.trim().toLowerCase();
     final filtered = query.isEmpty
         ? List<LocalTrackModel>.from(_tracks)
-        : _tracks.where((track) {
-            return track.title.toLowerCase().contains(query) ||
-                track.artist.toLowerCase().contains(query) ||
-                (track.album?.toLowerCase().contains(query) ?? false) ||
-                track.fileName.toLowerCase().contains(query);
-          }).toList();
+        : _tracks.where((track) => _matchesQuery(track, query)).toList();
 
     switch (_sortOption) {
       case LocalMusicSortOption.recentlyAdded:
-        filtered.sort((a, b) => b.importedAt.compareTo(a.importedAt));
+        filtered.sort((a, b) {
+          final cmp = b.importedAt.compareTo(a.importedAt);
+          return cmp != 0 ? cmp : compareByTitle(a, b);
+        });
       case LocalMusicSortOption.title:
-        filtered.sort(
-          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
-        );
+        filtered.sort(compareByTitle);
       case LocalMusicSortOption.artist:
         filtered.sort((a, b) {
-          final cmp = a.artist.toLowerCase().compareTo(b.artist.toLowerCase());
-          return cmp != 0
-              ? cmp
-              : a.title.toLowerCase().compareTo(b.title.toLowerCase());
+          final cmp = _normalizedSortKey(a.artist).compareTo(
+            _normalizedSortKey(b.artist),
+          );
+          return cmp != 0 ? cmp : compareByTitle(a, b);
         });
       case LocalMusicSortOption.album:
         filtered.sort((a, b) {
-          final albumA = (a.album ?? '').toLowerCase();
-          final albumB = (b.album ?? '').toLowerCase();
+          final albumA = _normalizedSortKey(a.album);
+          final albumB = _normalizedSortKey(b.album);
           if (albumA.isEmpty && albumB.isNotEmpty) return 1;
           if (albumA.isNotEmpty && albumB.isEmpty) return -1;
           final cmp = albumA.compareTo(albumB);
@@ -108,11 +115,284 @@ class LocalMusicProvider extends ChangeNotifier {
           final trackA = a.trackNumber ?? 9999;
           final trackB = b.trackNumber ?? 9999;
           if (trackA != trackB) return trackA.compareTo(trackB);
-          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+          return compareByTitle(a, b);
         });
     }
 
     return List<LocalTrackModel>.unmodifiable(filtered);
+  }
+
+  /// All tracks sorted by most recently added (filtered by [searchQuery]).
+  List<LocalTrackModel> get visibleRecentlyAddedTracks {
+    final query = _searchQuery.trim().toLowerCase();
+    final filtered = query.isEmpty
+        ? List<LocalTrackModel>.from(_tracks)
+        : _tracks.where((track) => _matchesQuery(track, query)).toList();
+    filtered.sort((a, b) {
+      final cmp = b.importedAt.compareTo(a.importedAt);
+      return cmp != 0 ? cmp : compareByTitle(a, b);
+    });
+    return List<LocalTrackModel>.unmodifiable(filtered);
+  }
+
+  /// Cached grouped albums sorted alphabetically by title.
+  List<LocalAlbumGroup> get albums => _cachedAlbums ??= _buildAlbumGroups();
+
+  /// Cached grouped artists sorted alphabetically by name.
+  List<LocalArtistGroup> get artists => _cachedArtists ??= _buildArtistGroups();
+
+  /// Cached grouped device folders sorted alphabetically by folder name.
+  List<LocalFolderGroup> get folders => _cachedFolders ??= _buildFolderGroups();
+
+  /// Albums filtered by [searchQuery].
+  List<LocalAlbumGroup> get visibleAlbums {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return albums;
+    return List<LocalAlbumGroup>.unmodifiable(
+      albums.where(
+        (g) =>
+            g.title.toLowerCase().contains(query) ||
+            g.artistDisplay.toLowerCase().contains(query) ||
+            g.tracks.any((t) => _matchesQuery(t, query)),
+      ),
+    );
+  }
+
+  /// Artists filtered by [searchQuery].
+  List<LocalArtistGroup> get visibleArtists {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return artists;
+    return List<LocalArtistGroup>.unmodifiable(
+      artists.where(
+        (g) =>
+            g.name.toLowerCase().contains(query) ||
+            g.tracks.any((t) => _matchesQuery(t, query)),
+      ),
+    );
+  }
+
+  /// Folders filtered by [searchQuery].
+  List<LocalFolderGroup> get visibleFolders {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return folders;
+    return List<LocalFolderGroup>.unmodifiable(
+      folders.where(
+        (g) =>
+            g.name.toLowerCase().contains(query) ||
+            g.fullPath.toLowerCase().contains(query) ||
+            g.tracks.any((t) => _matchesQuery(t, query)),
+      ),
+    );
+  }
+
+  /// Deterministic case-insensitive A–Z comparator with empty-title safety
+  /// and stable secondary ordering: Title -> Artist -> Album -> Track ID.
+  static int compareByTitle(LocalTrackModel a, LocalTrackModel b) {
+    final titleA = _normalizedSortKey(a.title);
+    final titleB = _normalizedSortKey(b.title);
+    if (titleA.isEmpty && titleB.isNotEmpty) return 1;
+    if (titleA.isNotEmpty && titleB.isEmpty) return -1;
+    final titleCmp = titleA.compareTo(titleB);
+    if (titleCmp != 0) return titleCmp;
+
+    final artistCmp = _normalizedSortKey(a.artist).compareTo(
+      _normalizedSortKey(b.artist),
+    );
+    if (artistCmp != 0) return artistCmp;
+
+    final albumCmp = _normalizedSortKey(a.album).compareTo(
+      _normalizedSortKey(b.album),
+    );
+    if (albumCmp != 0) return albumCmp;
+
+    return a.id.compareTo(b.id);
+  }
+
+  static String _normalizedSortKey(String? raw) {
+    if (raw == null) return '';
+    return raw.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+  }
+
+  static bool _matchesQuery(LocalTrackModel track, String query) {
+    return track.title.toLowerCase().contains(query) ||
+        track.artist.toLowerCase().contains(query) ||
+        (track.album?.toLowerCase().contains(query) ?? false) ||
+        track.fileName.toLowerCase().contains(query) ||
+        (track.relativePath?.toLowerCase().contains(query) ?? false);
+  }
+
+  void _invalidateGroupCaches() {
+    _cachedAlbums = null;
+    _cachedArtists = null;
+    _cachedFolders = null;
+  }
+
+  List<LocalAlbumGroup> _buildAlbumGroups() {
+    if (_tracks.isEmpty) return const <LocalAlbumGroup>[];
+    final grouped = <String, List<LocalTrackModel>>{};
+    for (final track in _tracks) {
+      final normAlbum = _normalizedSortKey(track.album);
+      final key = (track.albumId != null && track.albumId! > 0)
+          ? 'id:${track.albumId}'
+          : (normAlbum.isNotEmpty ? 'name:$normAlbum' : 'unknown_album');
+      grouped.putIfAbsent(key, () => <LocalTrackModel>[]).add(track);
+    }
+
+    final result = <LocalAlbumGroup>[];
+    for (final entry in grouped.entries) {
+      final list = List<LocalTrackModel>.from(entry.value)
+        ..sort((a, b) {
+          final tnA = a.trackNumber ?? 9999;
+          final tnB = b.trackNumber ?? 9999;
+          if (tnA != tnB) return tnA.compareTo(tnB);
+          return compareByTitle(a, b);
+        });
+      final first = list.first;
+      final displayTitle = (first.album != null && first.album!.trim().isNotEmpty)
+          ? first.album!.trim()
+          : 'Unknown Album';
+      final distinctArtists = list
+          .map((t) => _normalizedSortKey(t.artist))
+          .where((a) => a.isNotEmpty)
+          .toSet();
+      final artistDisplay = distinctArtists.length > 1
+          ? 'Various Artists'
+          : (first.artist.trim().isNotEmpty
+                ? first.artist.trim()
+                : 'Unknown Artist');
+      String? art;
+      for (final t in list) {
+        if (t.artworkPath != null && t.artworkPath!.trim().isNotEmpty) {
+          art = t.artworkPath;
+          break;
+        }
+      }
+      result.add(
+        LocalAlbumGroup(
+          id: entry.key,
+          title: displayTitle,
+          artistDisplay: artistDisplay,
+          albumId: first.albumId,
+          artworkPath: art,
+          tracks: List<LocalTrackModel>.unmodifiable(list),
+        ),
+      );
+    }
+
+    result.sort((a, b) {
+      if (a.id == 'unknown_album' && b.id != 'unknown_album') return 1;
+      if (b.id == 'unknown_album' && a.id != 'unknown_album') return -1;
+      final cmp = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      return cmp != 0 ? cmp : a.id.compareTo(b.id);
+    });
+    return List<LocalAlbumGroup>.unmodifiable(result);
+  }
+
+  List<LocalArtistGroup> _buildArtistGroups() {
+    if (_tracks.isEmpty) return const <LocalArtistGroup>[];
+    final grouped = <String, List<LocalTrackModel>>{};
+    for (final track in _tracks) {
+      final norm = _normalizedSortKey(track.artist);
+      final key = norm.isNotEmpty ? norm : 'unknown artist';
+      grouped.putIfAbsent(key, () => <LocalTrackModel>[]).add(track);
+    }
+
+    final result = <LocalArtistGroup>[];
+    for (final entry in grouped.entries) {
+      final list = List<LocalTrackModel>.from(entry.value)
+        ..sort(compareByTitle);
+      final first = list.first;
+      final displayName = first.artist.trim().isNotEmpty
+          ? first.artist.trim()
+          : 'Unknown Artist';
+      final albumKeys = list
+          .map((t) => t.albumId != null && t.albumId! > 0
+              ? 'id:${t.albumId}'
+              : _normalizedSortKey(t.album))
+          .where((k) => k.isNotEmpty)
+          .toSet();
+      String? art;
+      for (final t in list) {
+        if (t.artworkPath != null && t.artworkPath!.trim().isNotEmpty) {
+          art = t.artworkPath;
+          break;
+        }
+      }
+      result.add(
+        LocalArtistGroup(
+          id: entry.key,
+          name: displayName,
+          artworkPath: art,
+          tracks: List<LocalTrackModel>.unmodifiable(list),
+          albumCount: albumKeys.length,
+        ),
+      );
+    }
+
+    result.sort((a, b) {
+      if (a.id == 'unknown artist' && b.id != 'unknown artist') return 1;
+      if (b.id == 'unknown artist' && a.id != 'unknown artist') return -1;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return List<LocalArtistGroup>.unmodifiable(result);
+  }
+
+  List<LocalFolderGroup> _buildFolderGroups() {
+    if (_tracks.isEmpty) return const <LocalFolderGroup>[];
+    final grouped = <String, List<LocalTrackModel>>{};
+    final displayPaths = <String, String>{};
+    for (final track in _tracks) {
+      final normalized = _normalizeFolderPath(track.relativePath);
+      final key = normalized.toLowerCase();
+      grouped.putIfAbsent(key, () => <LocalTrackModel>[]).add(track);
+      displayPaths.putIfAbsent(key, () => normalized);
+    }
+
+    final result = <LocalFolderGroup>[];
+    for (final entry in grouped.entries) {
+      final list = List<LocalTrackModel>.from(entry.value)
+        ..sort(compareByTitle);
+      final fullPath = displayPaths[entry.key] ?? 'Device Storage';
+      final segments = fullPath
+          .split('/')
+          .where((s) => s.trim().isNotEmpty)
+          .toList(growable: false);
+      final folderName = segments.isNotEmpty ? segments.last : 'Device Storage';
+      String? art;
+      for (final t in list) {
+        if (t.artworkPath != null && t.artworkPath!.trim().isNotEmpty) {
+          art = t.artworkPath;
+          break;
+        }
+      }
+      result.add(
+        LocalFolderGroup(
+          id: entry.key,
+          name: folderName,
+          fullPath: fullPath,
+          artworkPath: art,
+          tracks: List<LocalTrackModel>.unmodifiable(list),
+        ),
+      );
+    }
+
+    result.sort((a, b) {
+      final cmp = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return cmp != 0 ? cmp : a.fullPath.toLowerCase().compareTo(b.fullPath.toLowerCase());
+    });
+    return List<LocalFolderGroup>.unmodifiable(result);
+  }
+
+  static String _normalizeFolderPath(String? rawPath) {
+    if (rawPath == null || rawPath.trim().isEmpty) return 'Device Storage';
+    var cleaned = rawPath.trim().replaceAll('\\', '/');
+    while (cleaned.startsWith('/')) {
+      cleaned = cleaned.substring(1);
+    }
+    while (cleaned.endsWith('/')) {
+      cleaned = cleaned.substring(0, cleaned.length - 1);
+    }
+    return cleaned.isEmpty ? 'Device Storage' : cleaned;
   }
 
   /// Playable [TrackModel] list for the current visible/sorted view.
@@ -124,6 +404,138 @@ class LocalMusicProvider extends ChangeNotifier {
   /// Device-only playlists created for local music.
   List<LocalPlaylistRecord> get localPlaylists =>
       List<LocalPlaylistRecord>.unmodifiable(_localPlaylists);
+
+  /// Ordered, deduplicated favorited local track IDs.
+  List<String> get favoriteTrackIds =>
+      List<String>.unmodifiable(_favoriteTrackIds);
+
+  /// Immutable favorited local tracks sorted deterministically A–Z.
+  /// Preserves temporarily inaccessible tracks so user favorites are never lost.
+  List<LocalTrackModel> get favoriteTracks {
+    if (_favoriteTrackIds.isEmpty || _tracks.isEmpty) {
+      return const <LocalTrackModel>[];
+    }
+    final favSet = _favoriteTrackIds.toSet();
+    final matched = _tracks.where((t) => favSet.contains(t.id)).toList()
+      ..sort(compareByTitle);
+    return List<LocalTrackModel>.unmodifiable(matched);
+  }
+
+  /// Favorited local tracks filtered by [searchQuery].
+  List<LocalTrackModel> get visibleFavoriteTracks {
+    final query = _searchQuery.trim().toLowerCase();
+    final favs = favoriteTracks;
+    if (query.isEmpty) return favs;
+    return List<LocalTrackModel>.unmodifiable(
+      favs.where((t) => _matchesQuery(t, query)),
+    );
+  }
+
+  /// Immutable newest-first recently played history entries.
+  List<LocalRecentlyPlayedEntry> get recentlyPlayedEntries =>
+      List<LocalRecentlyPlayedEntry>.unmodifiable(_recentlyPlayed);
+
+  /// Immutable newest-first recently played local tracks (resolved from library).
+  List<LocalTrackModel> get recentlyPlayedTracks {
+    if (_recentlyPlayed.isEmpty || _tracks.isEmpty) {
+      return const <LocalTrackModel>[];
+    }
+    final byId = <String, LocalTrackModel>{
+      for (final track in _tracks) track.id: track,
+    };
+    final result = <LocalTrackModel>[];
+    for (final entry in _recentlyPlayed) {
+      final track = byId[entry.trackId];
+      if (track != null) {
+        result.add(track);
+      }
+    }
+    return List<LocalTrackModel>.unmodifiable(result);
+  }
+
+  /// Recently played local tracks filtered by [searchQuery].
+  List<LocalTrackModel> get visibleRecentlyPlayedTracks {
+    final query = _searchQuery.trim().toLowerCase();
+    final recent = recentlyPlayedTracks;
+    if (query.isEmpty) return recent;
+    return List<LocalTrackModel>.unmodifiable(
+      recent.where((t) => _matchesQuery(t, query)),
+    );
+  }
+
+  /// Returns whether [trackId] is currently marked as a local favorite.
+  bool isFavorite(String trackId) {
+    final cleaned = trackId.trim();
+    if (cleaned.isEmpty) return false;
+    return _favoriteTrackIds.contains(cleaned);
+  }
+
+  /// Adds [trackId] to local favorites (deduplicated) and persists atomically.
+  Future<bool> addFavorite(String trackId) async {
+    final cleaned = trackId.trim();
+    if (cleaned.isEmpty) return false;
+    if (_favoriteTrackIds.contains(cleaned)) return false;
+    _favoriteTrackIds.add(cleaned);
+    _safeNotify();
+    await _persist();
+    return true;
+  }
+
+  /// Removes [trackId] from local favorites and persists atomically.
+  Future<bool> removeFavorite(String trackId) async {
+    final cleaned = trackId.trim();
+    if (cleaned.isEmpty) return false;
+    final removed = _favoriteTrackIds.remove(cleaned);
+    if (!removed) return false;
+    _safeNotify();
+    await _persist();
+    return true;
+  }
+
+  /// Toggles favorite status for [trackId] and returns the new favorite state.
+  Future<bool> toggleFavorite(String trackId) async {
+    if (isFavorite(trackId)) {
+      await removeFavorite(trackId);
+      return false;
+    } else {
+      await addFavorite(trackId);
+      return true;
+    }
+  }
+
+  /// Records a genuine local playback event for [trackId], deduplicating by
+  /// track ID, updating the latest timestamp, enforcing [maxRecentlyPlayedCount],
+  /// and persisting asynchronously.
+  Future<void> recordRecentlyPlayed(
+    String trackId, {
+    DateTime? playedAt,
+  }) async {
+    final cleaned = trackId.trim();
+    if (cleaned.isEmpty || _isDisposed) return;
+    // Only track local songs known to the local library.
+    if (findById(cleaned) == null) return;
+
+    final now = (playedAt ?? DateTime.now()).toUtc();
+    if (_recentlyPlayed.isNotEmpty &&
+        _recentlyPlayed.first.trackId == cleaned &&
+        now.difference(_recentlyPlayed.first.playedAt).abs() <
+            const Duration(seconds: 2)) {
+      // Ignore duplicate consecutive emissions for the same playback start.
+      return;
+    }
+
+    _recentlyPlayed.removeWhere((e) => e.trackId == cleaned);
+    _recentlyPlayed.insert(
+      0,
+      LocalRecentlyPlayedEntry(trackId: cleaned, playedAt: now),
+    );
+    final limit = maxRecentlyPlayedCount.clamp(1, 500);
+    if (_recentlyPlayed.length > limit) {
+      _recentlyPlayed.removeRange(limit, _recentlyPlayed.length);
+    }
+    _safeNotify();
+    await _persist();
+  }
 
   /// Finds an imported local track by [trackId].
   LocalTrackModel? findById(String trackId) {
@@ -160,12 +572,106 @@ class LocalMusicProvider extends ChangeNotifier {
       _localPlaylists
         ..clear()
         ..addAll(snapshot.localPlaylists);
+      _favoriteTrackIds
+        ..clear()
+        ..addAll(snapshot.favoriteTrackIds);
+      _recentlyPlayed
+        ..clear()
+        ..addAll(snapshot.recentlyPlayed);
+      _sortOption = snapshot.preferredSortOption;
+      _invalidateGroupCaches();
       _hasLoaded = true;
     } catch (_) {
       _errorMessage = 'Unable to load your local music library.';
     } finally {
       _isLoading = false;
       _safeNotify();
+    }
+
+    // Lazily backfill missing/broken local artwork in small off-UI-thread
+    // batches without blocking initial library rendering or playback.
+    if (_hasLoaded && _tracks.isNotEmpty) {
+      unawaited(backfillMissingArtwork());
+    }
+  }
+
+  /// Lazily extracts and caches missing or missing-on-disk local track artwork
+  /// in small batches (`batchSize = 20`) so existing libraries gain covers
+  /// without triggering a full device rescan.
+  Future<int> backfillMissingArtwork({int batchSize = 20}) async {
+    if (_isBackfillingArtwork || _isDisposed || _tracks.isEmpty) return 0;
+    _isBackfillingArtwork = true;
+    var updatedCount = 0;
+
+    try {
+      final candidates = <LocalTrackModel>[];
+      for (final track in _tracks) {
+        if (!track.isAccessible) continue;
+        final path = track.artworkPath?.trim();
+        final hasValidFile =
+            path != null &&
+            path.isNotEmpty &&
+            !kIsWeb &&
+            await _isNonEmptyFile(path);
+        if (!hasValidFile) {
+          candidates.add(track);
+        }
+      }
+
+      if (candidates.isEmpty) return 0;
+
+      final safeBatch = batchSize.clamp(1, 50);
+      for (var i = 0; i < candidates.length; i += safeBatch) {
+        if (_isDisposed) break;
+        final end = (i + safeBatch < candidates.length)
+            ? i + safeBatch
+            : candidates.length;
+        final chunk = candidates.sublist(i, end);
+        final resolved = await _repository.gateway.extractArtworkBatch(
+          chunk
+              .map(
+                (t) => ArtworkExtractionRequest(uri: t.uri, albumId: t.albumId),
+              )
+              .toList(growable: false),
+        );
+        if (_isDisposed || resolved.isEmpty) continue;
+
+        var chunkChanged = false;
+        for (var idx = 0; idx < _tracks.length; idx++) {
+          final current = _tracks[idx];
+          final newPath = resolved[current.uri]?.trim();
+          if (newPath != null &&
+              newPath.isNotEmpty &&
+              LocalAudioFormats.isSafeLocalUri(newPath) &&
+              newPath != current.artworkPath) {
+            _tracks[idx] = current.copyWith(artworkPath: newPath);
+            updatedCount++;
+            chunkChanged = true;
+          }
+        }
+        if (chunkChanged) {
+          _invalidateGroupCaches();
+          _safeNotify();
+        }
+      }
+
+      if (updatedCount > 0 && !_isDisposed) {
+        await _persist();
+      }
+      return updatedCount;
+    } catch (_) {
+      return updatedCount;
+    } finally {
+      _isBackfillingArtwork = false;
+    }
+  }
+
+  static Future<bool> _isNonEmptyFile(String path) async {
+    try {
+      final file = File(path);
+      return await file.exists() && await file.length() > 0;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -237,6 +743,7 @@ class LocalMusicProvider extends ChangeNotifier {
       }
 
       if (libraryChanged) {
+        _invalidateGroupCaches();
         await _persist();
       }
 
@@ -277,6 +784,7 @@ class LocalMusicProvider extends ChangeNotifier {
 
     if (result.importedTracks.isNotEmpty) {
       _tracks.insertAll(0, result.importedTracks);
+      _invalidateGroupCaches();
       await _persist();
     }
     _hasLoaded = true;
@@ -293,6 +801,7 @@ class LocalMusicProvider extends ChangeNotifier {
     if (index == -1) return false;
 
     final removed = _tracks.removeAt(index);
+    _invalidateGroupCaches();
     for (final list in _playlistTrackLinks.values) {
       list.removeWhere((id) => id == trackId);
     }
@@ -343,6 +852,7 @@ class LocalMusicProvider extends ChangeNotifier {
       }
     }
     if (changed) {
+      _invalidateGroupCaches();
       _safeNotify();
     }
   }
@@ -384,7 +894,11 @@ class LocalMusicProvider extends ChangeNotifier {
     if (_sortOption == option) return;
     _sortOption = option;
     _safeNotify();
+    unawaited(_persist());
   }
+
+  /// Waits for any in-flight persistence writes to finish cleanly.
+  Future<void> flushPersistence() => _persistChain;
 
   void clearStatusBanner() {
     if (_statusMessage == null && _errorMessage == null) return;
@@ -544,18 +1058,25 @@ class LocalMusicProvider extends ChangeNotifier {
   }
 
   Future<void> _persist() {
-    return _repository.saveLibrary(
-      LocalLibrarySnapshot(
-        tracks: List<LocalTrackModel>.unmodifiable(_tracks),
-        playlistTrackLinks: _playlistTrackLinks.map(
-          (k, v) => MapEntry<String, List<String>>(
-            k,
-            List<String>.unmodifiable(v),
-          ),
+    final snapshot = LocalLibrarySnapshot(
+      tracks: List<LocalTrackModel>.unmodifiable(_tracks),
+      playlistTrackLinks: _playlistTrackLinks.map(
+        (k, v) => MapEntry<String, List<String>>(
+          k,
+          List<String>.unmodifiable(v),
         ),
-        localPlaylists: List<LocalPlaylistRecord>.unmodifiable(_localPlaylists),
+      ),
+      localPlaylists: List<LocalPlaylistRecord>.unmodifiable(_localPlaylists),
+      preferredSortOption: _sortOption,
+      favoriteTrackIds: List<String>.unmodifiable(_favoriteTrackIds),
+      recentlyPlayed: List<LocalRecentlyPlayedEntry>.unmodifiable(
+        _recentlyPlayed,
       ),
     );
+    _persistChain = _persistChain
+        .catchError((_) {})
+        .then((_) => _repository.saveLibrary(snapshot));
+    return _persistChain;
   }
 
   void _safeNotify() {

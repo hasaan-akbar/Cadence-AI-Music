@@ -89,6 +89,8 @@ class CadenceApp extends StatelessWidget {
                   context.read<LocalMusicProvider>().ensureTrackAccessible,
               onLocalDurationDecoded:
                   context.read<LocalMusicProvider>().syncDecodedDuration,
+              onLocalTrackStarted:
+                  context.read<LocalMusicProvider>().recordRecentlyPlayed,
               ensureNotificationPermission: () async {
                 await permissionsProvider.refreshAll(silent: true);
                 if (permissionsProvider.statusFor(
@@ -250,15 +252,30 @@ class _CadenceLifecycleShellState extends State<_CadenceLifecycleShell>
         // Never pause music when minimizing or locking the screen: push an
         // exact MediaSession snapshot and flush current playback position.
         final player = context.read<PlayerProvider>();
+        player.setVisualizerForeground(false);
         player.syncMediaSessionNow();
         unawaited(player.persistSessionNow());
       case AppLifecycleState.resumed:
         final player = context.read<PlayerProvider>();
-        player.syncMediaSessionNow();
+        player.setVisualizerForeground(true);
+        player.syncMediaSessionNow(refreshArtworkIfMissing: true);
+        unawaited(_refreshNotificationPermissionsOnResume());
         unawaited(player.onNetworkPossiblyRestored());
         unawaited(_revalidateOfflineSessionOnResume());
       case AppLifecycleState.detached:
         break;
+    }
+  }
+
+  Future<void> _refreshNotificationPermissionsOnResume() async {
+    if (!mounted) return;
+    final permissions = context.read<PermissionsProvider>();
+    final availability = await permissions.refreshNotificationAvailability();
+    if (!mounted) return;
+    if (availability.isAvailable) {
+      context.read<PlayerProvider>().syncMediaSessionNow(
+        refreshArtworkIfMissing: true,
+      );
     }
   }
 
