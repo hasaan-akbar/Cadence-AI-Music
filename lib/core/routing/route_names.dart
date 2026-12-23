@@ -11,6 +11,10 @@ abstract final class RouteNames {
   static const String nowPlaying = '/player/now-playing';
   static const String playingQueue = '/player/queue';
   static const String synchronizedLyrics = '/lyrics';
+  static const String aiLyricsGenerator = '/lyrics/generate';
+  static const String personalLyricsLibrary = '/lyrics/library';
+  static const String personalLyricsEditor = '/lyrics/personal/editor';
+  static const String lyricsSyncEditor = '/lyrics/sync-editor';
   static const String lyricsEditor = '/lyrics/editor';
   static const String lyricsDetails = '/lyrics/details';
   static const String search = '/search';

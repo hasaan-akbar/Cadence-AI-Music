@@ -120,6 +120,37 @@ class AiProviderConfig {
   bool get isExternalConfigured => hasPythonAgent || hasExternalLlm;
 }
 
+/// Server-side configuration for the independent Python Lyrics Service
+/// (`cadence_ai/python_lyrics_service`).
+///
+/// Credentials live strictly on the Dart Shelf backend and are never exposed
+/// to Flutter clients or public API responses.
+class LyricsServiceConfig {
+  const LyricsServiceConfig({
+    this.baseUrl = '',
+    this.apiKey = '',
+    this.timeoutSeconds = 12,
+  });
+
+  factory LyricsServiceConfig.fromEnvironment(EnvironmentConfig env) {
+    final rawTimeout = env.getInt(
+      'LYRICS_SERVICE_TIMEOUT_SECONDS',
+      defaultValue: 12,
+    );
+    return LyricsServiceConfig(
+      baseUrl: env.getString('LYRICS_SERVICE_BASE_URL', defaultValue: ''),
+      apiKey: env.getString('LYRICS_SERVICE_API_KEY', defaultValue: ''),
+      timeoutSeconds: rawTimeout.clamp(1, 60),
+    );
+  }
+
+  final String baseUrl;
+  final String apiKey;
+  final int timeoutSeconds;
+
+  bool get isConfigured => baseUrl.trim().isNotEmpty && apiKey.trim().isNotEmpty;
+}
+
 /// Top-level immutable configuration for the Cadence AI Dart backend.
 class AppConfig {
   const AppConfig({
@@ -132,6 +163,7 @@ class AppConfig {
     required this.security,
     required this.email,
     this.ai = const AiProviderConfig(),
+    this.lyricsService = const LyricsServiceConfig(),
   });
 
   factory AppConfig.fromEnvironment(EnvironmentConfig env) {
@@ -160,6 +192,7 @@ class AppConfig {
       security: SecurityConfig.fromEnvironment(env),
       email: EmailConfig.fromEnvironment(env),
       ai: AiProviderConfig.fromEnvironment(env),
+      lyricsService: LyricsServiceConfig.fromEnvironment(env),
     );
   }
 
@@ -172,6 +205,7 @@ class AppConfig {
   final SecurityConfig security;
   final EmailConfig email;
   final AiProviderConfig ai;
+  final LyricsServiceConfig lyricsService;
 
   bool get isProduction => environment.trim().toLowerCase() == 'production';
 
@@ -236,6 +270,7 @@ class AppConfig {
     for (final entry in <String, String>{
       'AI_AGENT_BASE_URL': ai.pythonAgentBaseUrl,
       'AI_API_BASE_URL': ai.apiBaseUrl,
+      'LYRICS_SERVICE_BASE_URL': lyricsService.baseUrl,
     }.entries) {
       final value = entry.value.trim();
       if (value.isEmpty) continue;

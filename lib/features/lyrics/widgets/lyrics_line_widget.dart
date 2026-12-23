@@ -5,31 +5,38 @@ import '../../../core/utils/duration_utils.dart';
 import '../models/lyrics_line_model.dart';
 import '../models/lyrics_model.dart';
 
-/// Renders an individual lyric line with active-state highlight, optional
-/// Roman/translation dual display, low-confidence indicator (SRS FR-LYR-06),
-/// and tap-to-seek behavior matching Stitch `cadence_ai_synchronized_lyrics`.
+/// Renders an individual lyric line with real-time active, upcoming, and past
+/// visual states (Phase 6 Stage 2), optional Roman/translation dual display,
+/// low-confidence indicator (SRS FR-LYR-06), RTL/LTR directionality, and
+/// tap-to-seek behavior.
 class LyricsLineWidget extends StatelessWidget {
   const LyricsLineWidget({
     super.key,
     required this.line,
     this.isActive = false,
+    this.isUpcoming = false,
     this.isPast = false,
     this.isSynchronized = true,
     this.showTranslation = false,
     this.outputMode = LyricsOutputMode.source,
     this.lineProgress = 0.0,
     this.fontScale = 1.0,
+    this.textDirection = TextDirection.ltr,
+    this.overrideRomanText,
     this.onTap,
   });
 
   final LyricsLineModel line;
   final bool isActive;
+  final bool isUpcoming;
   final bool isPast;
   final bool isSynchronized;
   final bool showTranslation;
   final LyricsOutputMode outputMode;
   final double lineProgress;
   final double fontScale;
+  final TextDirection textDirection;
+  final String? overrideRomanText;
   final VoidCallback? onTap;
 
   static const Color _primaryViolet = Color(0xFFD0BCFF);
@@ -42,103 +49,163 @@ class LyricsLineWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final primaryText = _resolvePrimaryText();
     final secondaryText = _resolveSecondaryText();
-    final opacity = !isSynchronized
-        ? 0.92
-        : (isActive ? 1.0 : (isPast ? 0.42 : 0.78));
+    final isRtl = textDirection == TextDirection.rtl;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 220),
-          opacity: opacity,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: 4,
-              vertical: isActive ? 12 : 8,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (isActive && isSynchronized) ...[
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _primaryViolet.withValues(alpha: 0.20),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          'NOW SINGING • ${DurationUtils.formatTrackDuration(line.startDuration)}',
-                          style: const TextStyle(
-                            color: _primaryViolet,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.0,
-                            fontFeatures: <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (line.isLowConfidence) ...[
-                        const SizedBox(width: 8),
-                        const Text(
-                          'Uncertain lyric',
-                          style: TextStyle(
-                            color: Color(0xFFF59E0B),
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                Text(
-                  primaryText,
-                  style: TextStyle(
-                    fontFamily: AppFonts.display,
-                    color: isActive ? _textPrimary : _textSecondary,
-                    fontSize: (isActive ? 24 : 19.5) * fontScale,
-                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
-                    height: isActive ? 1.32 : 1.44,
-                    shadows: isActive
-                        ? <Shadow>[
-                            Shadow(
-                              color: _primaryViolet.withValues(alpha: 0.35),
-                              blurRadius: 12,
-                              offset: const Offset(0, 2),
-                            ),
-                          ]
-                        : null,
-                  ),
+    final double opacity;
+    final Color primaryColor;
+    final double primaryFontSize;
+    final FontWeight primaryFontWeight;
+
+    if (!isSynchronized) {
+      opacity = 0.92;
+      primaryColor = _textSecondary;
+      primaryFontSize = 19.5 * fontScale;
+      primaryFontWeight = FontWeight.w600;
+    } else if (isActive) {
+      opacity = 1.0;
+      primaryColor = _textPrimary;
+      primaryFontSize = 23.5 * fontScale;
+      primaryFontWeight = FontWeight.w700;
+    } else if (isUpcoming) {
+      opacity = 0.88;
+      primaryColor = _secondaryFixed;
+      primaryFontSize = 20.5 * fontScale;
+      primaryFontWeight = FontWeight.w600;
+    } else if (isPast) {
+      opacity = 0.48;
+      primaryColor = _textSecondary;
+      primaryFontSize = 19.0 * fontScale;
+      primaryFontWeight = FontWeight.w500;
+    } else {
+      opacity = 0.72;
+      primaryColor = _textSecondary;
+      primaryFontSize = 19.0 * fontScale;
+      primaryFontWeight = FontWeight.w500;
+    }
+
+    final showActiveHighlight = isActive && isSynchronized;
+
+    return RepaintBoundary(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            opacity: opacity,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: EdgeInsets.symmetric(
+                horizontal: showActiveHighlight ? 12 : 6,
+                vertical: showActiveHighlight ? 12 : 8,
+              ),
+              decoration: BoxDecoration(
+                color: showActiveHighlight
+                    ? _primaryViolet.withValues(alpha: 0.12)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: showActiveHighlight
+                      ? _primaryViolet.withValues(alpha: 0.38)
+                      : Colors.transparent,
+                  width: 1.0,
                 ),
-                if (secondaryText != null) ...[
-                  const SizedBox(height: 5),
-                  Text(
-                    secondaryText,
-                    style: TextStyle(
-                      color: isActive ? _secondaryFixed : _secondaryBlue,
-                      fontSize: (isActive ? 14.5 : 12.5) * fontScale,
-                      fontStyle: isActive ? FontStyle.italic : FontStyle.normal,
-                      fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
-                      height: 1.38,
+              ),
+              child: Column(
+                crossAxisAlignment: isRtl
+                    ? CrossAxisAlignment.end
+                    : CrossAxisAlignment.start,
+                children: [
+                  if (showActiveHighlight) ...[
+                    Row(
+                      mainAxisAlignment: isRtl
+                          ? MainAxisAlignment.end
+                          : MainAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _primaryViolet.withValues(alpha: 0.20),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            'NOW SINGING • ${DurationUtils.formatTrackDuration(line.startDuration)}',
+                            style: const TextStyle(
+                              color: _primaryViolet,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.0,
+                              fontFeatures: <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (line.isLowConfidence) ...[
+                          const SizedBox(width: 8),
+                          const Text(
+                            'Uncertain lyric',
+                            style: TextStyle(
+                              color: Color(0xFFF59E0B),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Directionality(
+                    textDirection: textDirection,
+                    child: AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      style: TextStyle(
+                        fontFamily: AppFonts.display,
+                        color: primaryColor,
+                        fontSize: primaryFontSize,
+                        fontWeight: primaryFontWeight,
+                        height: isActive ? 1.35 : 1.45,
+                      ),
+                      child: Text(
+                        primaryText,
+                        softWrap: true,
+                        textAlign: isRtl ? TextAlign.right : TextAlign.left,
+                      ),
                     ),
                   ),
+                  if (secondaryText != null) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      secondaryText,
+                      softWrap: true,
+                      textAlign: isRtl ? TextAlign.right : TextAlign.left,
+                      style: TextStyle(
+                        color: isActive ? _secondaryFixed : _secondaryBlue,
+                        fontSize: (isActive ? 14.5 : 12.5) * fontScale,
+                        fontStyle: isActive
+                            ? FontStyle.italic
+                            : FontStyle.normal,
+                        fontWeight: isActive
+                            ? FontWeight.w500
+                            : FontWeight.w400,
+                        height: 1.38,
+                      ),
+                    ),
+                  ],
+                  if (showActiveHighlight) ...[
+                    const SizedBox(height: 10),
+                    _ActiveLineProgressSegments(progress: lineProgress),
+                  ],
                 ],
-                if (isActive && isSynchronized) ...[
-                  const SizedBox(height: 10),
-                  _ActiveLineProgressSegments(progress: lineProgress),
-                ],
-              ],
+              ),
             ),
           ),
         ),
@@ -149,6 +216,9 @@ class LyricsLineWidget extends StatelessWidget {
   String _resolvePrimaryText() {
     switch (outputMode) {
       case LyricsOutputMode.roman:
+        if (overrideRomanText != null && overrideRomanText!.trim().isNotEmpty) {
+          return overrideRomanText!;
+        }
         return line.hasRoman ? line.romanText! : line.text;
       case LyricsOutputMode.translation:
         return line.hasTranslation ? line.translation! : line.text;

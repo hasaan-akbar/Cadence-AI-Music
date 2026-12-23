@@ -247,6 +247,32 @@ class DatabaseIndexes {
       keys: <String, Object>{'trackId': 1, 'ownerId': 1, 'updatedAt': -1},
     ),
     const IndexDefinition(
+      collection: DatabaseCollections.userLyrics,
+      name: 'idx_user_lyrics_id_unique',
+      keys: <String, Object>{'lyricsId': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.userLyrics,
+      name: 'idx_user_lyrics_user_id',
+      keys: <String, Object>{'userId': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.userLyrics,
+      name: 'idx_user_lyrics_user_updated',
+      keys: <String, Object>{'userId': 1, 'updatedAt': -1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.userLyrics,
+      name: 'idx_user_lyrics_user_created',
+      keys: <String, Object>{'userId': 1, 'createdAt': -1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.userLyrics,
+      name: 'idx_user_lyrics_user_title',
+      keys: <String, Object>{'userId': 1, 'title': 1},
+    ),
+    const IndexDefinition(
       collection: DatabaseCollections.assistantMessages,
       name: 'idx_assistant_messages_message_id_unique',
       keys: <String, Object>{'messageId': 1},

@@ -264,12 +264,21 @@ Future<void> main() async {
   );
 
   final lyricsRepository = MongoLyricsRepository(mongoConnection);
-  final lyricsService = LyricsService(lyricsRepository);
+  final userLyricsRepository = MongoUserLyricsRepository(mongoConnection);
+  final userLyricsService = UserLyricsService(userLyricsRepository);
+  final pythonLyricsGateway = HttpPythonLyricsGateway(
+    config: config.lyricsService,
+  );
+  final lyricsService = LyricsService(
+    lyricsRepository,
+    pythonLyricsGateway: pythonLyricsGateway,
+  );
   final lyricsRoutes = LyricsRoutes(
     sessionService: authSessionService,
     controller: LyricsController(
       service: lyricsService,
       sessionService: authSessionService,
+      userLyricsService: userLyricsService,
     ),
   );
 

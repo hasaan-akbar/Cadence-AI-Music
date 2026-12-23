@@ -31,8 +31,12 @@ import '../../features/library/screens/liked_songs_screen.dart';
 import '../../features/library/screens/saved_albums_screen.dart';
 import '../../features/local_music/screens/local_music_library_screen.dart';
 import '../../features/listening_insights/screens/listening_insights_screen.dart';
+import '../../features/lyrics/screens/ai_lyrics_generator_screen.dart';
 import '../../features/lyrics/screens/lyrics_details_screen.dart';
 import '../../features/lyrics/screens/lyrics_editor_screen.dart';
+import '../../features/lyrics/screens/lyrics_sync_editor_screen.dart';
+import '../../features/lyrics/screens/personal_lyrics_editor_screen.dart';
+import '../../features/lyrics/screens/personal_lyrics_library_screen.dart';
 import '../../features/lyrics/screens/synchronized_lyrics_screen.dart';
 import '../../features/music_player/screens/full_player_screen.dart';
 import '../../features/music_player/screens/now_playing_screen.dart';
@@ -90,6 +94,14 @@ abstract final class AppRouter {
         return _page(const PlayingQueueScreen(), settings);
       case RouteNames.synchronizedLyrics:
         return _page(const SynchronizedLyricsScreen(), settings);
+      case RouteNames.aiLyricsGenerator:
+        return _protectedPage(const AiLyricsGeneratorScreen(), settings);
+      case RouteNames.personalLyricsLibrary:
+        return _protectedPage(const PersonalLyricsLibraryScreen(), settings);
+      case RouteNames.personalLyricsEditor:
+        return _protectedPage(const PersonalLyricsEditorScreen(), settings);
+      case RouteNames.lyricsSyncEditor:
+        return _protectedPage(const LyricsSyncEditorScreen(), settings);
       case RouteNames.lyricsEditor:
         return _protectedPage(const LyricsEditorScreen(), settings);
       case RouteNames.lyricsDetails:

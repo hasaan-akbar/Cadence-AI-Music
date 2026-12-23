@@ -3,13 +3,19 @@ import 'dart:math';
 import '../../../shared/exceptions/api_exception.dart';
 import '../models/lyrics_record_model.dart';
 import '../repositories/lyrics_repository.dart';
+import 'python_lyrics_gateway.dart';
 
-/// Business logic for Cadence AI synchronized lyrics retrieval and personal
-/// user version persistence (SRS FR-LYR-01..11, BR-001).
+/// Business logic for Cadence AI synchronized lyrics retrieval, personal
+/// user version persistence (SRS FR-LYR-01..11, BR-001), and Phase 5 Stage 2
+/// Python Lyrics Service identification & retrieval.
 class LyricsService {
-  LyricsService(this._repository);
+  LyricsService(
+    this._repository, {
+    PythonLyricsGateway? pythonLyricsGateway,
+  }) : _pythonLyricsGateway = pythonLyricsGateway;
 
   final LyricsRepository _repository;
+  final PythonLyricsGateway? _pythonLyricsGateway;
   final Random _random = Random.secure();
 
   static const Set<String> _validModes = <String>{
@@ -59,6 +65,247 @@ class LyricsService {
     }
 
     return record.toApiJson(requestedMode: normalizedMode);
+  }
+
+  /// Forwards song metadata to the independent Python Lyrics Service for
+  /// identification and authorized lyrics retrieval (Phase 5, Stage 2).
+  ///
+  /// Does not persist third-party lyrics into MongoDB.
+  Future<Map<String, dynamic>> identifyLyrics({
+    required Map<String, dynamic> body,
+    String? requestId,
+  }) async {
+    final gateway = _pythonLyricsGateway;
+    if (gateway == null || !gateway.isConfigured) {
+      throw const ServiceUnavailableException(
+        'The lyrics identification service is currently unavailable.',
+        'lyrics_service_unavailable',
+      );
+    }
+
+    final trackId = _readOptionalString(body['trackId'] ?? body['track_id']);
+    if (trackId == null || trackId.isEmpty) {
+      throw const BadRequestException('trackId is required.');
+    }
+
+    final songMap = body['song'] is Map<String, dynamic>
+        ? body['song'] as Map<String, dynamic>
+        : body;
+
+    final title = _readOptionalString(songMap['title']) ?? '';
+    final artist = _readOptionalString(
+          songMap['artist'] ?? songMap['artistName'] ?? songMap['artist_name'],
+        ) ??
+        '';
+    final album = _readOptionalString(
+      songMap['album'] ?? songMap['albumTitle'] ?? songMap['album_title'],
+    );
+    final albumArtist = _readOptionalString(
+      songMap['albumArtist'] ?? songMap['album_artist'],
+    );
+    final durationSeconds = _readOptionalDouble(
+      songMap['durationSeconds'] ?? songMap['duration_seconds'],
+    );
+    final releaseYear = _readOptionalInt(
+      songMap['releaseYear'] ?? songMap['release_year'],
+    );
+    final isrc = _readOptionalString(songMap['isrc']);
+    final sourceId = _readOptionalString(
+      songMap['sourceId'] ?? songMap['source_id'] ?? songMap['sourceTrackId'],
+    );
+    final sourceProvider = _readOptionalString(
+      songMap['sourceProvider'] ?? songMap['source_provider'] ?? songMap['sourceType'],
+    );
+    final language = _readOptionalString(songMap['language']);
+    final preferredLanguage = _readOptionalString(
+      body['preferredLanguage'] ?? body['preferred_language'],
+    );
+    final preferredScript = _readOptionalString(
+      body['preferredScript'] ?? body['preferred_script'],
+    );
+
+    final rawAudioMeta = songMap['audioMetadata'] ?? songMap['audio_metadata'];
+    Map<String, Object?>? audioMetadata;
+    if (rawAudioMeta is Map) {
+      audioMetadata = <String, Object?>{};
+      for (final entry in rawAudioMeta.entries) {
+        final key = entry.key.toString().trim();
+        final value = entry.value;
+        if (key.isNotEmpty &&
+            (value == null || value is String || value is num || value is bool)) {
+          audioMetadata[key] = value;
+        }
+      }
+    }
+
+    return gateway.identifyLyrics(
+      PythonLyricsRequest(
+        trackId: trackId,
+        title: title,
+        artist: artist,
+        album: album,
+        albumArtist: albumArtist,
+        durationSeconds: durationSeconds,
+        releaseYear: releaseYear,
+        isrc: isrc,
+        sourceId: sourceId,
+        sourceProvider: sourceProvider,
+        audioMetadata: audioMetadata,
+        language: language,
+        preferredLanguage: preferredLanguage,
+        preferredScript: preferredScript,
+        requestId: requestId,
+      ),
+    );
+  }
+
+  /// Forwards original lyrics generation preferences to the independent Python
+  /// Lyrics Service (`POST /internal/v1/lyrics/generate`) for Phase 5, Stage 3.
+  ///
+  /// Does not persist generated lyrics to MongoDB during Stage 3.
+  Future<Map<String, dynamic>> generateLyrics({
+    required Map<String, dynamic> body,
+    String? requestId,
+  }) async {
+    final gateway = _pythonLyricsGateway;
+    if (gateway == null || !gateway.isConfigured) {
+      throw const ServiceUnavailableException(
+        'The AI lyrics generation service is currently unavailable.',
+        'lyrics_service_unavailable',
+      );
+    }
+
+    final theme = _readOptionalString(body['theme']);
+    if (theme == null || theme.length < 3 || theme.length > 300) {
+      throw const BadRequestException(
+        'theme is required and must be between 3 and 300 characters.',
+        code: 'invalid_lyrics_generation_request',
+      );
+    }
+
+    final rawStructure = body['structure'];
+    List<String>? structure;
+    if (rawStructure != null) {
+      if (rawStructure is! List) {
+        throw const BadRequestException(
+          'structure must be an array of song section names.',
+          code: 'invalid_lyrics_generation_request',
+        );
+      }
+      structure = rawStructure
+          .whereType<String>()
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList(growable: false);
+      if (structure.isEmpty || structure.length > 12) {
+        throw const BadRequestException(
+          'structure must contain between 1 and 12 song sections.',
+          code: 'invalid_lyrics_generation_request',
+        );
+      }
+    }
+
+    return gateway.generateLyrics(
+      PythonLyricsGenerationRequest(
+        theme: theme,
+        genre: _readOptionalString(body['genre']),
+        mood: _readOptionalString(body['mood']),
+        songTitle: _readOptionalString(body['songTitle'] ?? body['song_title']),
+        styleDescription: _readOptionalString(
+          body['styleDescription'] ?? body['style_description'],
+        ),
+        structure: structure,
+        length: _readOptionalString(body['length']),
+        creativeInstructions: _readOptionalString(
+          body['creativeInstructions'] ?? body['creative_instructions'],
+        ),
+        language: _readOptionalString(
+          body['language'] ?? body['languageCode'] ?? body['language_code'],
+        ),
+        script: _readOptionalString(body['script']),
+        requestId: requestId,
+      ),
+    );
+  }
+
+  /// Forwards Urdu ↔ Roman Urdu transliteration requests to the independent
+  /// Python Lyrics Service (`POST /internal/v1/lyrics/transliterate`).
+  ///
+  /// Preserves UTF-8 Unicode and does not persist transliterated lyrics.
+  Future<Map<String, dynamic>> transliterateLyrics({
+    required Map<String, dynamic> body,
+    String? requestId,
+  }) async {
+    final gateway = _pythonLyricsGateway;
+    if (gateway == null || !gateway.isConfigured) {
+      throw const ServiceUnavailableException(
+        'The lyrics transliteration service is currently unavailable.',
+        'lyrics_service_unavailable',
+      );
+    }
+
+    final rawText = body['text'];
+    if (rawText is! String || rawText.trim().isEmpty) {
+      throw const BadRequestException(
+        'text is required and cannot be empty.',
+        code: 'invalid_transliteration_request',
+      );
+    }
+    if (rawText.length > 20000) {
+      throw const BadRequestException(
+        'text exceeds the maximum allowed length of 20000 characters.',
+        code: 'invalid_transliteration_request',
+      );
+    }
+
+    return gateway.transliterateLyrics(
+      PythonTransliterationRequest(
+        text: rawText,
+        sourceLanguage:
+            _readOptionalString(
+              body['sourceLanguage'] ?? body['source_language'],
+            ) ??
+            'ur',
+        sourceScript:
+            _readOptionalString(
+              body['sourceScript'] ?? body['source_script'],
+            ) ??
+            'Urdu',
+        targetScript:
+            _readOptionalString(
+              body['targetScript'] ?? body['target_script'],
+            ) ??
+            'Roman Urdu',
+        romanization:
+            _readOptionalString(body['romanization']) ?? 'cadence_standard',
+        requestId: requestId,
+      ),
+    );
+  }
+
+  static String? _readOptionalString(Object? raw) {
+    if (raw is! String) return null;
+    final trimmed = raw.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  static double? _readOptionalDouble(Object? raw) {
+    if (raw is num) {
+      final value = raw.toDouble();
+      return value > 0 ? value : null;
+    }
+    if (raw is String) {
+      final parsed = double.tryParse(raw.trim());
+      return parsed != null && parsed > 0 ? parsed : null;
+    }
+    return null;
+  }
+
+  static int? _readOptionalInt(Object? raw) {
+    if (raw is int) return raw;
+    if (raw is num) return raw.toInt();
+    if (raw is String) return int.tryParse(raw.trim());
+    return null;
   }
 
   /// Saves a new personal edited lyrics version owned by [userId] without

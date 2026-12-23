@@ -1,5 +1,10 @@
+import '../../music_player/models/track_model.dart';
+import '../models/lyrics_generation_models.dart';
+import '../models/lyrics_identification_result.dart';
+import '../models/lyrics_transliteration_models.dart';
 import '../models/lyrics_model.dart';
 import '../models/lyrics_version_model.dart';
+import '../models/user_lyrics_model.dart';
 import '../services/lyrics_service.dart';
 
 /// Repository providing track lyrics retrieval and personal version management
@@ -9,6 +14,69 @@ class LyricsRepository {
     : _service = service ?? LyricsService();
 
   final LyricsService _service;
+
+  Future<LyricsTransliterationResultModel> transliterateText({
+    required LyricsTransliterationRequestModel request,
+    required String accessToken,
+  }) async {
+    final data = await _service.transliterateLyrics(
+      payload: request.toApiPayload(),
+      accessToken: accessToken,
+    );
+    return LyricsTransliterationResultModel.fromMap(data);
+  }
+
+  Future<LyricsGenerationResultModel> generateOriginalLyrics({
+    required LyricsGenerationRequestModel request,
+    required String accessToken,
+  }) async {
+    final data = await _service.generateLyrics(
+      payload: request.toApiPayload(),
+      accessToken: accessToken,
+    );
+    return LyricsGenerationResultModel.fromMap(data);
+  }
+
+  Future<LyricsIdentificationResult> identifyLyricsForTrack({
+    required TrackModel track,
+    required String accessToken,
+  }) async {
+    final releaseYear = _extractReleaseYear(track.releaseDate);
+    final payload = <String, dynamic>{
+      'trackId': track.id,
+      'song': <String, dynamic>{
+        'track_id': track.id,
+        'title': track.title,
+        'artist': track.artistName,
+        if (track.albumTitle != null && track.albumTitle!.trim().isNotEmpty)
+          'album': track.albumTitle!.trim(),
+        if (track.durationSeconds > 0)
+          'duration_seconds': track.durationSeconds.toDouble(),
+        'release_year': ?releaseYear,
+        if (track.sourceTrackId != null &&
+            track.sourceTrackId!.trim().isNotEmpty)
+          'source_id': track.sourceTrackId!.trim(),
+        'source_provider': track.sourceType.name,
+        'language': track.language.code,
+      },
+      'preferred_language': track.language.code,
+    };
+
+    final data = await _service.identifyLyrics(
+      payload: payload,
+      accessToken: accessToken,
+    );
+    return LyricsIdentificationResult.fromMap(data);
+  }
+
+  static int? _extractReleaseYear(String? rawDate) {
+    if (rawDate == null || rawDate.trim().length < 4) return null;
+    final parsed = int.tryParse(rawDate.trim().substring(0, 4));
+    if (parsed != null && parsed >= 1900 && parsed <= 2100) {
+      return parsed;
+    }
+    return null;
+  }
 
   Future<LyricsModel?> getLyricsForTrack(
     String trackId, {
@@ -88,5 +156,86 @@ class LyricsRepository {
       lyricsId: lyricsId,
       accessToken: accessToken,
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stage 6: Personal Lyrics Library & Editor Persistence
+  // ---------------------------------------------------------------------------
+
+  Future<UserLyricsModel> createUserLyrics({
+    required UserLyricsDraft draft,
+    required String accessToken,
+  }) async {
+    final data = await _service.createUserLyrics(
+      payload: draft.toApiPayload(),
+      accessToken: accessToken,
+    );
+    return UserLyricsModel.fromMap(data);
+  }
+
+  Future<UserLyricsPageModel> listUserLyrics({
+    required String accessToken,
+    int page = 1,
+    int limit = 20,
+    String? search,
+    String sort = 'updated_desc',
+    bool favoritesOnly = false,
+  }) async {
+    final data = await _service.listUserLyrics(
+      accessToken: accessToken,
+      page: page,
+      limit: limit,
+      search: search,
+      sort: sort,
+      favoritesOnly: favoritesOnly,
+    );
+    return UserLyricsPageModel.fromMap(data);
+  }
+
+  Future<UserLyricsModel> getUserLyricsById({
+    required String lyricsId,
+    required String accessToken,
+  }) async {
+    final data = await _service.getUserLyricsById(
+      lyricsId: lyricsId,
+      accessToken: accessToken,
+    );
+    return UserLyricsModel.fromMap(data);
+  }
+
+  Future<UserLyricsModel> updateUserLyrics({
+    required String lyricsId,
+    required UserLyricsDraft draft,
+    required String accessToken,
+  }) async {
+    final data = await _service.updateUserLyrics(
+      lyricsId: lyricsId,
+      payload: draft.toApiPayload(),
+      accessToken: accessToken,
+    );
+    return UserLyricsModel.fromMap(data);
+  }
+
+  Future<void> deleteUserLyrics({
+    required String lyricsId,
+    required String accessToken,
+  }) {
+    return _service.deleteUserLyrics(
+      lyricsId: lyricsId,
+      accessToken: accessToken,
+    );
+  }
+
+  Future<UserLyricsModel> updateUserLyricsFavorite({
+    required String lyricsId,
+    required bool isFavorite,
+    required String accessToken,
+  }) async {
+    final data = await _service.updateUserLyricsFavorite(
+      lyricsId: lyricsId,
+      isFavorite: isFavorite,
+      accessToken: accessToken,
+    );
+    return UserLyricsModel.fromMap(data);
   }
 }

@@ -1,0 +1,35 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Logs
+*.log
+
+# Temporary audio files and AI model caches
+tmp/
+temp_audio/
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+models_cache/
+.cache/
+huggingface/
+whisper_cache/

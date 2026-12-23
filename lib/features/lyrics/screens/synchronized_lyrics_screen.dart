@@ -60,12 +60,15 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
 
   String? _boundTrackId;
   int _lastScrolledIndex = -1;
+  int _autoScrollToken = 0;
   int _activeTabIndex = 0; // 0 = Synced Lyrics, 1 = Track & Notes
   bool _userManualScroll = false;
+  bool _isProgrammaticScroll = false;
   double? _draggingSliderMs;
 
   @override
   void dispose() {
+    _autoScrollToken++;
     _scrollController.dispose();
     super.dispose();
   }
@@ -84,15 +87,30 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
     if (_boundTrackId != resolvedTrackId) {
       _boundTrackId = resolvedTrackId;
       _lastScrolledIndex = -1;
+      _autoScrollToken++;
       _userManualScroll = false;
+      _isProgrammaticScroll = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        unawaited(
-          lyricsProvider.loadLyrics(
-            resolvedTrackId,
-            initialPosition: activeTrackMatches ? position : null,
-          ),
-        );
+        if (_scrollController.hasClients && _scrollController.offset > 0) {
+          _scrollController.jumpTo(0.0);
+        }
+        final currentTrack = playerProvider?.state.currentTrack;
+        if (activeTrackMatches && currentTrack != null) {
+          unawaited(
+            lyricsProvider.loadLyricsForTrack(
+              currentTrack,
+              initialPosition: position,
+            ),
+          );
+        } else {
+          unawaited(
+            lyricsProvider.loadLyrics(
+              resolvedTrackId,
+              initialPosition: activeTrackMatches ? position : null,
+            ),
+          );
+        }
       });
       return;
     }
@@ -101,9 +119,13 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
         lyricsProvider.hasLyrics &&
         lyricsProvider.lyrics!.trackId == resolvedTrackId &&
         lyricsProvider.isSynchronized) {
-      // Keep active line synchronized when position advances or user seeks.
+      final status = playerProvider?.state.status;
+      // Keep active line and playback status synchronized cleanly.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        if (status != null) {
+          lyricsProvider.onPlaybackStatusChanged(status);
+        }
         lyricsProvider.syncToPosition(position);
       });
     }
@@ -115,34 +137,74 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
     }
   }
 
-  void _scheduleAutoScrollIfNeeded(int activeLineIndex, bool isSynced) {
+  void _scheduleAutoScrollIfNeeded(
+    int activeLineIndex,
+    bool isSynced, {
+    bool isPaused = false,
+    bool force = false,
+  }) {
     if (!isSynced ||
         _activeTabIndex != 0 ||
-        _userManualScroll ||
+        (_userManualScroll && !force) ||
         activeLineIndex < 0 ||
-        activeLineIndex >= _lineKeys.length ||
-        activeLineIndex == _lastScrolledIndex) {
+        activeLineIndex >= _lineKeys.length) {
+      return;
+    }
+
+    // Avoid repeated animations when the active line has not changed.
+    // While paused, steady-state updates keep activeLineIndex unchanged so
+    // scrolling never re-animates; an explicit seek to a new line still moves
+    // smoothly to that line once.
+    if (!force && activeLineIndex == _lastScrolledIndex) {
       return;
     }
 
     _lastScrolledIndex = activeLineIndex;
+    final token = ++_autoScrollToken;
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted ||
-          _userManualScroll ||
-          activeLineIndex >= _lineKeys.length) {
+          token != _autoScrollToken ||
+          (_userManualScroll && !force) ||
+          activeLineIndex >= _lineKeys.length ||
+          !_scrollController.hasClients) {
         return;
       }
+
       final targetContext = _lineKeys[activeLineIndex].currentContext;
-      if (targetContext != null) {
-        unawaited(
-          Scrollable.ensureVisible(
-            targetContext,
-            alignment: 0.34,
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-          ),
-        );
+      if (targetContext == null) return;
+
+      final renderObject = targetContext.findRenderObject();
+      final viewport = RenderAbstractViewport.maybeOf(renderObject);
+      if (renderObject == null || viewport == null) return;
+
+      final position = _scrollController.position;
+      // Align the active lyric comfortably near the center of the viewport
+      // (44% from top) and clamp strictly within valid scroll extents.
+      final revealed = viewport.getOffsetToReveal(renderObject, 0.44);
+      final targetOffset = revealed.offset.clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+
+      if ((position.pixels - targetOffset).abs() < 2.0) {
+        return;
       }
+
+      _isProgrammaticScroll = true;
+      unawaited(
+        _scrollController
+            .animateTo(
+              targetOffset,
+              duration: const Duration(milliseconds: 340),
+              curve: Curves.easeOutCubic,
+            )
+            .whenComplete(() {
+              if (token == _autoScrollToken) {
+                _isProgrammaticScroll = false;
+              }
+            }),
+      );
     });
   }
 
@@ -187,6 +249,7 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
       _scheduleAutoScrollIfNeeded(
         lyricsProvider.activeLineIndex,
         lyrics.hasReliableTimestamps,
+        isPaused: lyricsProvider.isPlaybackPaused,
       );
     }
 
@@ -350,7 +413,8 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
     required TrackModel? track,
   }) {
     final hasTranslations = lyrics?.hasTranslations ?? false;
-    final hasRoman = lyrics?.hasRomanTransliteration ?? false;
+    final isUrduTrack = lyrics?.language.code == 'ur';
+    final hasRoman = (lyrics?.hasRomanTransliteration ?? false) || isUrduTrack;
     final translationLang =
         lyrics?.translationLanguage?.trim().toUpperCase() ?? 'DUAL';
 
@@ -450,14 +514,33 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
                         ]
                         .map((mode) {
                           final selected = lyricsProvider.outputMode == mode;
+                          final chipLabel = isUrduTrack
+                              ? (mode == LyricsOutputMode.source
+                                    ? 'اردو'
+                                    : (mode == LyricsOutputMode.roman
+                                          ? 'Roman Urdu'
+                                          : mode.label))
+                              : mode.label;
                           return Padding(
                             padding: const EdgeInsets.only(right: 8),
                             child: ChoiceChip(
                               key: Key('lyrics_mode_${mode.apiValue}'),
-                              label: Text(mode.label),
+                              label: Text(chipLabel),
                               selected: selected,
-                              onSelected: (_) =>
-                                  lyricsProvider.setOutputMode(mode),
+                              onSelected: (_) {
+                                if (isUrduTrack &&
+                                    (mode == LyricsOutputMode.source ||
+                                        mode == LyricsOutputMode.roman)) {
+                                  unawaited(
+                                    lyricsProvider.setUrduSynchronizedScript(
+                                      useRomanUrdu:
+                                          mode == LyricsOutputMode.roman,
+                                    ),
+                                  );
+                                } else {
+                                  lyricsProvider.setOutputMode(mode);
+                                }
+                              },
                               selectedColor: _primaryViolet.withValues(
                                 alpha: 0.25,
                               ),
@@ -569,7 +652,9 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
           child: AppEmptyState(
             title: lyricsProvider.isSessionExpired
                 ? 'Session Expired'
-                : 'Could Not Load Lyrics',
+                : (lyricsProvider.isProviderUnavailable
+                      ? 'Lyrics Provider Unavailable'
+                      : 'Could Not Load Lyrics'),
             subtitle: lyricsProvider.errorMessage!,
             icon: Icons.cloud_off_rounded,
             action: Wrap(
@@ -577,11 +662,22 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
               children: [
                 FilledButton.icon(
                   key: const Key('lyrics_retry_button'),
-                  onPressed: () => lyricsProvider.loadLyrics(
-                    resolvedTrackId,
-                    initialPosition: playerProvider?.state.position,
-                    force: true,
-                  ),
+                  onPressed: () {
+                    if (activeTrack != null &&
+                        activeTrack.id == resolvedTrackId) {
+                      lyricsProvider.loadLyricsForTrack(
+                        activeTrack,
+                        initialPosition: playerProvider?.state.position,
+                        force: true,
+                      );
+                    } else {
+                      lyricsProvider.loadLyrics(
+                        resolvedTrackId,
+                        initialPosition: playerProvider?.state.position,
+                        force: true,
+                      );
+                    }
+                  },
                   icon: const Icon(Icons.refresh_rounded, size: 18),
                   label: const Text('Retry'),
                 ),
@@ -599,13 +695,19 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
     }
 
     if (lyrics == null || lyrics.lines.isEmpty) {
+      final isIncomplete = lyricsProvider.isInsufficientMetadata;
+      final emptyTitle = isIncomplete
+          ? 'Incomplete Song Metadata'
+          : 'No Lyrics Available';
+      final emptySubtitle =
+          lyricsProvider.identificationMessage ??
+          'Lyrics have not been added for "${activeTrack?.title ?? 'this track'}" yet. You can create or edit a personal lyrics version.';
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: AppEmptyState(
-            title: 'No Lyrics Available',
-            subtitle:
-                'Lyrics have not been added for "${activeTrack?.title ?? 'this track'}" yet. You can create or edit a personal lyrics version.',
+            title: emptyTitle,
+            subtitle: emptySubtitle,
             icon: Icons.lyrics_outlined,
             action: Wrap(
               spacing: 10,
@@ -624,6 +726,14 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
                   ),
                   icon: const Icon(Icons.edit_note_rounded, size: 18),
                   label: const Text('Add / Edit Lyrics'),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('lyrics_empty_generate_button'),
+                  onPressed: () => Navigator.of(
+                    context,
+                  ).pushNamed(RouteNames.aiLyricsGenerator),
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                  label: const Text('AI Lyrics Generator'),
                 ),
                 OutlinedButton(
                   key: const Key('lyrics_empty_retry_button'),
@@ -652,12 +762,15 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
 
     final isSynced = lyrics.hasReliableTimestamps;
     final activeIdx = lyricsProvider.activeLineIndex;
+    final nextIdx = lyricsProvider.nextLineIndex;
 
     return Stack(
       children: [
         NotificationListener<UserScrollNotification>(
           onNotification: (notification) {
-            if (notification.direction != ScrollDirection.idle && isSynced) {
+            if (notification.direction != ScrollDirection.idle &&
+                isSynced &&
+                !_isProgrammaticScroll) {
               if (!_userManualScroll) {
                 setState(() => _userManualScroll = true);
               }
@@ -665,8 +778,9 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
             return false;
           },
           child: SingleChildScrollView(
+            key: const Key('synchronized_lyrics_scroll_view'),
             controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 140),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -685,6 +799,7 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
                         key: Key('lyrics_line_$i'),
                         line: lyrics.lines[i],
                         isActive: isSynced && i == activeIdx,
+                        isUpcoming: isSynced && i == nextIdx && i != activeIdx,
                         isPast: isSynced && activeIdx >= 0 && i < activeIdx,
                         isSynchronized: isSynced,
                         showTranslation: lyricsProvider.showDualTranslation,
@@ -693,12 +808,25 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
                             ? lyricsProvider.activeLineProgress
                             : 0.0,
                         fontScale: lyricsProvider.fontScale,
+                        overrideRomanText: lyricsProvider.derivedRomanLineAt(i),
+                        textDirection:
+                            (lyricsProvider.outputMode ==
+                                    LyricsOutputMode.source &&
+                                (lyrics.language.code == 'ur' ||
+                                    lyrics.language.code == 'ar'))
+                            ? TextDirection.rtl
+                            : TextDirection.ltr,
                         onTap: (isSynced && playerProvider != null)
                             ? () {
                                 setState(() => _userManualScroll = false);
                                 _lastScrolledIndex = -1;
                                 playerProvider.seek(
                                   lyrics.lines[i].startDuration,
+                                );
+                                _scheduleAutoScrollIfNeeded(
+                                  i,
+                                  true,
+                                  force: true,
                                 );
                               }
                             : null,
@@ -714,20 +842,20 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
             right: 16,
             bottom: 12,
             child: FilledButton.tonalIcon(
-              key: const Key('lyrics_resume_sync_button'),
+              key: const Key('lyrics_resume_auto_scroll_button'),
               onPressed: () {
                 setState(() {
                   _userManualScroll = false;
                   _lastScrolledIndex = -1;
                 });
-                _scheduleAutoScrollIfNeeded(activeIdx, true);
+                _scheduleAutoScrollIfNeeded(activeIdx, true, force: true);
               },
               style: FilledButton.styleFrom(
                 backgroundColor: _surfaceHigh,
                 foregroundColor: _primaryViolet,
               ),
               icon: const Icon(Icons.my_location_rounded, size: 16),
-              label: const Text('Resume Sync'),
+              label: const Text('Resume Auto-Scroll'),
             ),
           ),
       ],

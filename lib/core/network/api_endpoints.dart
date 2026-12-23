@@ -131,6 +131,13 @@ abstract final class ApiEndpoints {
       '/api/v1/social-sync/sessions/$sessionId/leave';
 
   // Backend Lyrics & Personal Lyric Versions
+  static const String userLyrics = '/api/v1/lyrics';
+  static String userLyricsItem(String lyricsId) => '/api/v1/lyrics/$lyricsId';
+  static String userLyricsFavorite(String lyricsId) =>
+      '/api/v1/lyrics/$lyricsId/favorite';
+  static const String transliterateLyrics = '/api/v1/lyrics/transliterate';
+  static const String generateLyrics = '/api/v1/lyrics/generate';
+  static const String identifyLyrics = '/api/v1/lyrics/identify';
   static String trackLyrics(String trackId) => '/api/v1/lyrics/tracks/$trackId';
   static String trackLyricsVersions(String trackId) =>
       '/api/v1/lyrics/tracks/$trackId/versions';

@@ -8,6 +8,48 @@ class LyricsService {
 
   final ApiClient _apiClient;
 
+  /// Requests Urdu ↔ Roman Urdu transliteration via the Dart Shelf backend
+  /// (`POST /api/v1/lyrics/transliterate`).
+  Future<Map<String, dynamic>> transliterateLyrics({
+    required Map<String, dynamic> payload,
+    required String accessToken,
+  }) async {
+    final response = await _apiClient.post(
+      ApiEndpoints.transliterateLyrics,
+      body: payload,
+      headers: ApiClient.bearerHeaders(accessToken),
+    );
+    return _unwrapData(response);
+  }
+
+  /// Requests AI original lyrics generation via the Dart Shelf backend
+  /// (`POST /api/v1/lyrics/generate`).
+  Future<Map<String, dynamic>> generateLyrics({
+    required Map<String, dynamic> payload,
+    required String accessToken,
+  }) async {
+    final response = await _apiClient.post(
+      ApiEndpoints.generateLyrics,
+      body: payload,
+      headers: ApiClient.bearerHeaders(accessToken),
+    );
+    return _unwrapData(response);
+  }
+
+  /// Requests song identification and authorized lyrics retrieval via the
+  /// Dart Shelf backend (`POST /api/v1/lyrics/identify`).
+  Future<Map<String, dynamic>> identifyLyrics({
+    required Map<String, dynamic> payload,
+    required String accessToken,
+  }) async {
+    final response = await _apiClient.post(
+      ApiEndpoints.identifyLyrics,
+      body: payload,
+      headers: ApiClient.bearerHeaders(accessToken),
+    );
+    return _unwrapData(response);
+  }
+
   /// Fetches synchronized or static lyrics for [trackId] from the Dart backend
   /// (`GET /api/v1/lyrics/tracks/<trackId>`).
   ///
@@ -117,6 +159,92 @@ class LyricsService {
       ApiEndpoints.trackLyricsVersionItem(trackId.trim(), lyricsId.trim()),
       headers: ApiClient.bearerHeaders(accessToken),
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stage 6: Personal Lyrics Library & Editor Persistence (`/api/v1/lyrics`)
+  // ---------------------------------------------------------------------------
+
+  Future<Map<String, dynamic>> createUserLyrics({
+    required Map<String, dynamic> payload,
+    required String accessToken,
+  }) async {
+    final response = await _apiClient.post(
+      ApiEndpoints.userLyrics,
+      body: payload,
+      headers: ApiClient.bearerHeaders(accessToken),
+    );
+    return _unwrapData(response);
+  }
+
+  Future<Map<String, dynamic>> listUserLyrics({
+    required String accessToken,
+    int page = 1,
+    int limit = 20,
+    String? search,
+    String sort = 'updated_desc',
+    bool favoritesOnly = false,
+  }) async {
+    final query = <String, String>{
+      'page': page.toString(),
+      'limit': limit.toString(),
+      'sort': sort,
+      if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      if (favoritesOnly) 'favorites': 'true',
+    };
+    final response = await _apiClient.get(
+      ApiEndpoints.userLyrics,
+      queryParameters: query,
+      headers: ApiClient.bearerHeaders(accessToken),
+    );
+    return _unwrapData(response);
+  }
+
+  Future<Map<String, dynamic>> getUserLyricsById({
+    required String lyricsId,
+    required String accessToken,
+  }) async {
+    final response = await _apiClient.get(
+      ApiEndpoints.userLyricsItem(lyricsId.trim()),
+      headers: ApiClient.bearerHeaders(accessToken),
+    );
+    return _unwrapData(response);
+  }
+
+  Future<Map<String, dynamic>> updateUserLyrics({
+    required String lyricsId,
+    required Map<String, dynamic> payload,
+    required String accessToken,
+  }) async {
+    final response = await _apiClient.put(
+      ApiEndpoints.userLyricsItem(lyricsId.trim()),
+      body: payload,
+      headers: ApiClient.bearerHeaders(accessToken),
+    );
+    return _unwrapData(response);
+  }
+
+  Future<void> deleteUserLyrics({
+    required String lyricsId,
+    required String accessToken,
+  }) async {
+    await _apiClient.delete(
+      ApiEndpoints.userLyricsItem(lyricsId.trim()),
+      headers: ApiClient.bearerHeaders(accessToken),
+    );
+  }
+
+  Future<Map<String, dynamic>> updateUserLyricsFavorite({
+    required String lyricsId,
+    required bool isFavorite,
+    required String accessToken,
+  }) async {
+    final response = await _apiClient.patch(
+      ApiEndpoints.userLyricsFavorite(lyricsId.trim()),
+      body: <String, dynamic>{'is_favorite': isFavorite},
+      headers: ApiClient.bearerHeaders(accessToken),
+    );
+    return _unwrapData(response);
   }
 
   Map<String, dynamic> _unwrapData(Map<String, dynamic> envelope) {

@@ -891,6 +891,7 @@ class PlayerProvider extends ChangeNotifier {
         status: PlaybackStatus.playing,
         clearError: true,
       );
+      _lyricsProvider?.onPlaybackStatusChanged(PlaybackStatus.playing);
       _syncMediaSessionState();
       _safeNotify();
     } catch (e) {
@@ -909,6 +910,7 @@ class PlayerProvider extends ChangeNotifier {
     try {
       await _repository.pausePlayback();
       _state = _state.copyWith(status: PlaybackStatus.paused);
+      _lyricsProvider?.onPlaybackStatusChanged(PlaybackStatus.paused);
       _syncMediaSessionState();
       _safeNotify();
       unawaited(persistSessionNow());
@@ -938,7 +940,7 @@ class PlayerProvider extends ChangeNotifier {
     }
 
     _state = _state.copyWith(position: clamped);
-    _syncLyricsPosition(clamped);
+    _syncLyricsPosition(clamped, isSeek: true);
     _syncMediaSessionState();
     _safeNotify();
 
@@ -1201,6 +1203,7 @@ class PlayerProvider extends ChangeNotifier {
         status: status,
         clearError: status != PlaybackStatus.error,
       );
+      _lyricsProvider?.onPlaybackStatusChanged(status);
       _syncMediaSessionState();
       _safeNotify();
     });
@@ -1230,6 +1233,7 @@ class PlayerProvider extends ChangeNotifier {
           status: PlaybackStatus.completed,
           position: _state.duration,
         );
+        _lyricsProvider?.onPlaybackStatusChanged(PlaybackStatus.completed);
         _syncMediaSessionState();
         _safeNotify();
       }
@@ -1262,7 +1266,7 @@ class PlayerProvider extends ChangeNotifier {
     unawaited(_repository.setVolume(effectiveEngineVolume * ratio));
   }
 
-  void _syncLyricsPosition(Duration position) {
+  void _syncLyricsPosition(Duration position, {bool isSeek = false}) {
     final lyricsProv = _lyricsProvider;
     final track = _state.currentTrack;
     if (lyricsProv == null || track == null) return;
@@ -1270,7 +1274,7 @@ class PlayerProvider extends ChangeNotifier {
     if (lyrics == null || lyrics.trackId != track.id || lyrics.lines.isEmpty) {
       return;
     }
-    lyricsProv.syncToPosition(position);
+    lyricsProv.syncToPosition(position, isSeek: isSeek);
   }
 
   Future<String?> _readTokenSafely() async {

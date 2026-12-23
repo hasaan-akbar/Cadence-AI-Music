@@ -93,3 +93,38 @@ flutter run \
 # Local development (emulator / USB with `adb reverse tcp:8080 tcp:8080`)
 flutter run --dart-define=CADENCE_ENV=development
 ```
+
+## Phase 5 — Stage 6: Personal Lyrics Editor & MongoDB Persistence
+
+Personal lyrics persistence is handled exclusively by the Dart Shelf backend using the existing MongoDB Atlas connection (`cadence_music` database). The Python Lyrics Service never connects directly to MongoDB.
+
+### Collection & Indexes (`user_lyrics`)
+
+Declared in `lib/src/database/database_collections.dart` (`DatabaseCollections.userLyrics`) and `lib/src/database/database_indexes.dart`:
+
+- `idx_user_lyrics_id_unique`: `{ lyricsId: 1 }` (unique)
+- `idx_user_lyrics_user_id`: `{ userId: 1 }`
+- `idx_user_lyrics_user_updated`: `{ userId: 1, updatedAt: -1 }`
+- `idx_user_lyrics_user_created`: `{ userId: 1, createdAt: -1 }`
+- `idx_user_lyrics_user_title`: `{ userId: 1, title: 1 }`
+
+Run `dart run scripts/create_indexes.dart` to create indexes idempotently against your Atlas cluster.
+
+### Authenticated REST Endpoints (`/api/v1/lyrics`)
+
+All personal lyrics endpoints require a valid `Authorization: Bearer <jwt>` header. Ownership (`user_id`) is derived strictly from the verified JWT `sub` claim; cross-user access returns `404 Not Found`.
+
+- `POST /api/v1/lyrics` — Create and persist a new personal or AI-generated lyrics document (`201 Created`).
+- `GET /api/v1/lyrics?page=1&limit=20&search=&sort=updated_desc&favorites=false` — Paginated personal lyrics library.
+- `GET /api/v1/lyrics/:id` — Retrieve a single owned lyrics document.
+- `PUT /api/v1/lyrics/:id` — Update an owned lyrics document with optimistic concurrency (`version` mismatch returns `409 Conflict` with `code: version_conflict`).
+- `DELETE /api/v1/lyrics/:id` — Delete an owned lyrics document.
+- `PATCH /api/v1/lyrics/:id/favorite` — Update `is_favorite` boolean status.
+
+### Copyright Storage Policy, Urdu/Roman Urdu & LRC Preservation
+
+- **Allowed sources:** `user_created`, `ai_generated`, `user_edited`.
+- **Restricted third-party lyrics:** Saving lyrics with `lyrics_source` / `provider` set to `lrclib`, `musixmatch`, `external_provider`, `third_party`, or `allows_persistence: false` is rejected with `403 Forbidden` (`code: lyrics_persistence_not_permitted`).
+- **Urdu & Roman Urdu:** Original Urdu lyrics (`original_lyrics_text` / `lyrics_text`, RTL) and derived Roman Urdu (`transliterated_lyrics_text`, LTR, `cadence_standard`) are stored in separate fields so editing Roman Urdu never overwrites original Urdu text.
+- **LRC Timestamps:** Inline `[mm:ss.xx]` timestamps and structured `synced_lines` are preserved on create and update.
+
