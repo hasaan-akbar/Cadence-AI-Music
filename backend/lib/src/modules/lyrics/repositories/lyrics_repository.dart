@@ -61,7 +61,7 @@ class MongoLyricsRepository implements LyricsRepository {
     required String trackId,
     required String userId,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.lyrics);
+    final collection = await _connection.getCollection(DatabaseCollections.lyrics);
     final docs = await collection
         .find(
           where
@@ -77,7 +77,7 @@ class MongoLyricsRepository implements LyricsRepository {
 
   @override
   Future<LyricsRecord?> findCanonicalLyrics(String trackId) async {
-    final collection = _connection.collection(DatabaseCollections.lyrics);
+    final collection = await _connection.getCollection(DatabaseCollections.lyrics);
     final docs = await collection
         .find(
           where
@@ -93,7 +93,7 @@ class MongoLyricsRepository implements LyricsRepository {
 
   @override
   Future<LyricsRecord> saveLyricsVersion(LyricsRecord record) async {
-    final collection = _connection.collection(DatabaseCollections.lyrics);
+    final collection = await _connection.getCollection(DatabaseCollections.lyrics);
     await collection.insertOne(record.toDocument());
     return record;
   }
@@ -103,7 +103,7 @@ class MongoLyricsRepository implements LyricsRepository {
     required String trackId,
     required String userId,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.lyrics);
+    final collection = await _connection.getCollection(DatabaseCollections.lyrics);
     final docs = await collection
         .find(
           where
@@ -117,7 +117,7 @@ class MongoLyricsRepository implements LyricsRepository {
 
   @override
   Future<LyricsRecord?> findByLyricsId(String lyricsId) async {
-    final collection = _connection.collection(DatabaseCollections.lyrics);
+    final collection = await _connection.getCollection(DatabaseCollections.lyrics);
     final doc = await collection.findOne(where.eq('lyricsId', lyricsId));
     if (doc == null) return null;
     return LyricsRecord.fromDocument(doc);
@@ -127,7 +127,7 @@ class MongoLyricsRepository implements LyricsRepository {
   Future<LyricsRecord?> updatePersonalVersion(LyricsRecord record) async {
     final ownerId = record.ownerId;
     if (ownerId == null || ownerId.isEmpty) return null;
-    final collection = _connection.collection(DatabaseCollections.lyrics);
+    final collection = await _connection.getCollection(DatabaseCollections.lyrics);
     final existing = await collection.findOne(
       where.eq('lyricsId', record.lyricsId).eq('ownerId', ownerId),
     );
@@ -147,7 +147,7 @@ class MongoLyricsRepository implements LyricsRepository {
     required String versionName,
     required DateTime updatedAt,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.lyrics);
+    final collection = await _connection.getCollection(DatabaseCollections.lyrics);
     final existing = await collection.findOne(
       where.eq('lyricsId', lyricsId).eq('ownerId', ownerId),
     );
@@ -167,7 +167,7 @@ class MongoLyricsRepository implements LyricsRepository {
     required String lyricsId,
     required String ownerId,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.lyrics);
+    final collection = await _connection.getCollection(DatabaseCollections.lyrics);
     final existing = await collection.findOne(
       where.eq('lyricsId', lyricsId).eq('ownerId', ownerId),
     );

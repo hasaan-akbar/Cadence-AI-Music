@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:mongo_dart/mongo_dart.dart';
 
 import '../config/app_config.dart';
+import '../shared/exceptions/api_exception.dart';
 
 /// Manages the MongoDB [Db] connection lifecycle for the Cadence AI backend.
 ///
@@ -12,13 +13,19 @@ import '../config/app_config.dart';
 /// `mongodb+srv://` URIs when `mongo_dart`'s built-in `basic_utils` lookup
 /// (`https://dns.google.com/resolve`) fails TLS handshakes on some networks.
 class MongoConnection {
-  MongoConnection({required this.connectionUri});
+  MongoConnection({
+    required this.connectionUri,
+    this._dbConnector,
+    this._defaultRetryCooldown = const Duration(seconds: 5),
+  });
 
   factory MongoConnection.fromConfig(AppConfig config) {
     return MongoConnection(connectionUri: config.resolvedMongoUri);
   }
 
   final String connectionUri;
+  final Future<Db> Function(String uri)? _dbConnector;
+  final Duration _defaultRetryCooldown;
   Db? _db;
   Future<void>? _connecting;
   DateTime? _lastReconnectFailureAt;
@@ -76,6 +83,12 @@ class MongoConnection {
   }
 
   Future<void> _connectInternal() async {
+    final customConnector = _dbConnector;
+    if (customConnector != null) {
+      final instance = await customConnector(connectionUri);
+      _db = instance;
+      return;
+    }
     final Db instance;
     if (connectionUri.startsWith('mongodb+srv://')) {
       instance = await _createSrvDb(connectionUri);
@@ -232,7 +245,31 @@ class MongoConnection {
     _db = null;
   }
 
+  /// Ensures the MongoDB connection is active (performing a single-flight
+  /// reconnect via [ensureConnected] if disconnected) and returns a fresh
+  /// [DbCollection] handle for [collectionName].
+  ///
+  /// Throws a controlled [ServiceUnavailableException] without leaking
+  /// connection URIs or credentials if MongoDB remains unreachable.
+  Future<DbCollection> getCollection(
+    String collectionName, {
+    Duration? retryCooldown,
+  }) async {
+    final connected = await ensureConnected(
+      retryCooldown: retryCooldown ?? _defaultRetryCooldown,
+    );
+    if (!connected || !isConnected) {
+      throw const ServiceUnavailableException(
+        'Database service is temporarily unavailable.',
+        'database_unavailable',
+      );
+    }
+    return db.collection(collectionName);
+  }
+
   /// Returns a [DbCollection] handle for [collectionName].
+  ///
+  /// Prefer [getCollection] for degraded-startup and reconnect resilience.
   DbCollection collection(String collectionName) =>
       db.collection(collectionName);
 }

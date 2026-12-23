@@ -45,7 +45,7 @@ class MongoRadioRepository implements RadioRepository {
   Future<List<RadioStationRecord>> fetchAccessibleStations({
     String? userId,
   }) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.radioStations,
     );
     final byId = <String, RadioStationRecord>{};
@@ -83,7 +83,7 @@ class MongoRadioRepository implements RadioRepository {
 
   @override
   Future<RadioStationRecord?> findStationById(String stationId) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.radioStations,
     );
     final doc = await collection.findOne(where.eq('stationId', stationId));
@@ -93,7 +93,7 @@ class MongoRadioRepository implements RadioRepository {
 
   @override
   Future<RadioStationRecord> createStation(RadioStationRecord station) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.radioStations,
     );
     await collection.insertOne(station.toDocument());
@@ -105,7 +105,7 @@ class MongoRadioRepository implements RadioRepository {
     required String stationId,
     required String ownerId,
   }) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.radioStations,
     );
     final result = await collection.deleteOne(
@@ -119,7 +119,7 @@ class MongoRadioRepository implements RadioRepository {
     List<String> trackIds,
   ) async {
     if (trackIds.isEmpty) return const <CatalogTrackRecord>[];
-    final collection = _connection.collection(DatabaseCollections.tracks);
+    final collection = await _connection.getCollection(DatabaseCollections.tracks);
     final docs = await collection
         .find(where.oneFrom('trackId', trackIds))
         .toList();
@@ -142,7 +142,7 @@ class MongoRadioRepository implements RadioRepository {
     int? maxBpm,
     int limit = 15,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.tracks);
+    final collection = await _connection.getCollection(DatabaseCollections.tracks);
     final filters = <Map<String, Object?>>[];
 
     if (artistId != null && artistId.trim().isNotEmpty) {

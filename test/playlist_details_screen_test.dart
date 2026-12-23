@@ -249,6 +249,7 @@ void main() {
         readAccessToken: () async => 'valid-token',
       );
       final playerProvider = PlayerProvider();
+      addTearDown(playerProvider.dispose);
       final queueProvider = QueueProvider();
 
       await tester.pumpWidget(
@@ -326,6 +327,7 @@ void main() {
         readAccessToken: () async => 'valid-token',
       );
       final playerProvider = PlayerProvider();
+      addTearDown(playerProvider.dispose);
       final queueProvider = QueueProvider();
 
       await tester.pumpWidget(
@@ -409,6 +411,7 @@ void main() {
       );
       final playlistProvider = PlaylistProvider(repository: repo);
       final playerProvider = PlayerProvider();
+      addTearDown(playerProvider.dispose);
       final queueProvider = QueueProvider();
 
       await tester.pumpWidget(

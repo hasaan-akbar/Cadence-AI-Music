@@ -150,10 +150,9 @@ class PersistedPlaybackSession {
 /// older async write can never overwrite a newer session snapshot.
 class PlaybackSessionStorageService {
   PlaybackSessionStorageService({
-    LocalMusicPlatformGateway? gateway,
+    this._gateway,
     String? storageFilePath,
-  }) : _gateway = gateway,
-       _explicitStorageFilePath = storageFilePath;
+  }) : _explicitStorageFilePath = storageFilePath;
 
   static const String _sessionFileName = 'cadence_playback_session_v1.json';
 

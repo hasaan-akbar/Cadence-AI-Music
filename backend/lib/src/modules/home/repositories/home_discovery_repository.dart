@@ -48,7 +48,7 @@ class MongoHomeDiscoveryRepository implements HomeDiscoveryRepository {
     String? category,
     int limit = 40,
   }) async {
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     var selector = where.sortBy('trendingScore', descending: true).limit(limit);
     if (category != null &&
         category.isNotEmpty &&
@@ -65,7 +65,7 @@ class MongoHomeDiscoveryRepository implements HomeDiscoveryRepository {
 
   @override
   Future<CatalogTrackRecord?> findTrackById(String trackId) async {
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final doc = await tracks.findOne(where.eq('trackId', trackId));
     if (doc == null) return null;
     return CatalogTrackRecord.fromDocument(doc);
@@ -73,7 +73,7 @@ class MongoHomeDiscoveryRepository implements HomeDiscoveryRepository {
 
   @override
   Future<List<String>> fetchUserFavoriteGenres(String userId) async {
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final doc = await users.findOne(where.eq('userId', userId));
     if (doc == null) return const <String>[];
 
@@ -89,7 +89,7 @@ class MongoHomeDiscoveryRepository implements HomeDiscoveryRepository {
     String userId, {
     int limit = 10,
   }) async {
-    final history = _connection.collection(
+    final history = await _connection.getCollection(
       DatabaseCollections.listeningHistory,
     );
     final events = await history
@@ -113,7 +113,7 @@ class MongoHomeDiscoveryRepository implements HomeDiscoveryRepository {
     }
     if (orderedIds.isEmpty) return const <CatalogTrackRecord>[];
 
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final docs = await tracks
         .find(where.oneFrom('trackId', orderedIds))
         .toList();
@@ -131,7 +131,7 @@ class MongoHomeDiscoveryRepository implements HomeDiscoveryRepository {
 
   @override
   Future<Set<String>> fetchLikedTrackIds(String userId) async {
-    final liked = _connection.collection(DatabaseCollections.likedTracks);
+    final liked = await _connection.getCollection(DatabaseCollections.likedTracks);
     final docs = await liked.find(where.eq('userId', userId)).toList();
     return docs
         .map((doc) => doc['trackId'])
@@ -148,7 +148,7 @@ class MongoHomeDiscoveryRepository implements HomeDiscoveryRepository {
     required String source,
   }) async {
     final now = DateTime.now().toUtc();
-    final history = _connection.collection(
+    final history = await _connection.getCollection(
       DatabaseCollections.listeningHistory,
     );
     await history.insertOne(<String, Object?>{
@@ -159,7 +159,7 @@ class MongoHomeDiscoveryRepository implements HomeDiscoveryRepository {
       'playedAt': now,
     });
 
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     await tracks.updateOne(
       where.eq('trackId', trackId),
       modify.inc('playCount', 1).set('updatedAt', now),
@@ -171,7 +171,7 @@ class MongoHomeDiscoveryRepository implements HomeDiscoveryRepository {
     required String userId,
     required String trackId,
   }) async {
-    final liked = _connection.collection(DatabaseCollections.likedTracks);
+    final liked = await _connection.getCollection(DatabaseCollections.likedTracks);
     final existing = await liked.findOne(
       where.eq('userId', userId).eq('trackId', trackId),
     );

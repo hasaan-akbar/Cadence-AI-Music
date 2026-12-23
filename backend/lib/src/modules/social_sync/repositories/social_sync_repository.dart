@@ -46,7 +46,7 @@ class MongoSocialSyncRepository implements SocialSyncRepository {
   Future<List<SyncSessionRecord>> listActiveSessionsForUser(
     String userId,
   ) async {
-    final collection = _connection.collection(DatabaseCollections.syncSessions);
+    final collection = await _connection.getCollection(DatabaseCollections.syncSessions);
     final docs = await collection
         .find(
           where
@@ -61,7 +61,7 @@ class MongoSocialSyncRepository implements SocialSyncRepository {
 
   @override
   Future<SyncSessionRecord?> findSessionById(String sessionId) async {
-    final collection = _connection.collection(DatabaseCollections.syncSessions);
+    final collection = await _connection.getCollection(DatabaseCollections.syncSessions);
     final doc = await collection.findOne(where.eq('sessionId', sessionId));
     if (doc == null) return null;
     return SyncSessionRecord.fromDocument(doc);
@@ -71,7 +71,7 @@ class MongoSocialSyncRepository implements SocialSyncRepository {
   Future<SyncSessionRecord?> findActiveSessionByInviteCode(
     String inviteCode,
   ) async {
-    final collection = _connection.collection(DatabaseCollections.syncSessions);
+    final collection = await _connection.getCollection(DatabaseCollections.syncSessions);
     final doc = await collection.findOne(
       where.eq('inviteCode', inviteCode).eq('status', 'active'),
     );
@@ -81,14 +81,14 @@ class MongoSocialSyncRepository implements SocialSyncRepository {
 
   @override
   Future<SyncSessionRecord> createSession(SyncSessionRecord record) async {
-    final collection = _connection.collection(DatabaseCollections.syncSessions);
+    final collection = await _connection.getCollection(DatabaseCollections.syncSessions);
     await collection.insertOne(record.toDocument());
     return record;
   }
 
   @override
   Future<SyncSessionRecord> updateSession(SyncSessionRecord record) async {
-    final collection = _connection.collection(DatabaseCollections.syncSessions);
+    final collection = await _connection.getCollection(DatabaseCollections.syncSessions);
     await collection.updateOne(
       where.eq('sessionId', record.sessionId),
       modify
@@ -108,7 +108,7 @@ class MongoSocialSyncRepository implements SocialSyncRepository {
     required String hostUserId,
   }) async {
     if (userIds.isEmpty) return const <SyncSessionMemberRecord>[];
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final docs = await users.find(where.oneFrom('userId', userIds)).toList();
     final byId = <String, Map<String, dynamic>>{
       for (final d in docs)
@@ -135,7 +135,7 @@ class MongoSocialSyncRepository implements SocialSyncRepository {
 
   @override
   Future<SyncTrackSnapshot?> findTrackById(String trackId) async {
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final doc = await tracks.findOne(where.eq('trackId', trackId));
     if (doc == null) return null;
     return SyncTrackSnapshot(
@@ -155,7 +155,7 @@ class MongoSocialSyncRepository implements SocialSyncRepository {
     required String playlistId,
     required String userId,
   }) async {
-    final playlists = _connection.collection(DatabaseCollections.playlists);
+    final playlists = await _connection.getCollection(DatabaseCollections.playlists);
     final doc = await playlists.findOne(where.eq('playlistId', playlistId));
     if (doc == null) return false;
     final ownerId = doc['ownerId'] as String?;
@@ -167,7 +167,7 @@ class MongoSocialSyncRepository implements SocialSyncRepository {
   Future<PersonalSonicSummaryRecord> computePersonalSonicSummary(
     String userId,
   ) async {
-    final history = _connection.collection(
+    final history = await _connection.getCollection(
       DatabaseCollections.listeningHistory,
     );
     final events = await history
@@ -187,7 +187,7 @@ class MongoSocialSyncRepository implements SocialSyncRepository {
         .whereType<String>()
         .toSet()
         .toList();
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final trackDocs = trackIds.isEmpty
         ? const <Map<String, dynamic>>[]
         : await tracks.find(where.oneFrom('trackId', trackIds)).toList();
@@ -231,7 +231,7 @@ class MongoSocialSyncRepository implements SocialSyncRepository {
 
   @override
   Future<List<SyncablePlaylistRecord>> listUserPlaylists(String userId) async {
-    final playlists = _connection.collection(DatabaseCollections.playlists);
+    final playlists = await _connection.getCollection(DatabaseCollections.playlists);
     final docs = await playlists
         .find(
           where

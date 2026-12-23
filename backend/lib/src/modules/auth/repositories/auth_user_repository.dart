@@ -132,7 +132,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
     String normalizedEmail,
   ) async {
     await _connection.ensureConnected();
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final doc = await users.findOne(where.eq('email', normalizedEmail));
     if (doc == null) return null;
 
@@ -164,7 +164,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
     required DateTime acceptedTermsAt,
   }) async {
     await _connection.ensureConnected();
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final now = DateTime.now().toUtc();
 
     final document = <String, Object?>{
@@ -228,7 +228,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
     required DateTime expiresAt,
   }) async {
     final now = DateTime.now().toUtc();
-    final verifications = _connection.collection(
+    final verifications = await _connection.getCollection(
       DatabaseCollections.emailVerifications,
     );
     await verifications.insertOne(<String, Object?>{
@@ -246,7 +246,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
   Future<EmailVerificationRecord?> findEmailVerificationByTokenHash(
     String tokenHash,
   ) async {
-    final verifications = _connection.collection(
+    final verifications = await _connection.getCollection(
       DatabaseCollections.emailVerifications,
     );
     final doc = await verifications.findOne(where.eq('tokenHash', tokenHash));
@@ -276,7 +276,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
     required String userId,
   }) async {
     final now = DateTime.now().toUtc();
-    final verifications = _connection.collection(
+    final verifications = await _connection.getCollection(
       DatabaseCollections.emailVerifications,
     );
     await verifications.updateOne(
@@ -284,7 +284,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
       modify.set('used', true).set('usedAt', now),
     );
 
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     await users.updateOne(
       where.eq('userId', userId),
       modify.set('isEmailVerified', true).set('updatedAt', now),
@@ -300,7 +300,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
     required DateTime expiresAt,
   }) async {
     final now = DateTime.now().toUtc();
-    final resets = _connection.collection(DatabaseCollections.passwordResets);
+    final resets = await _connection.getCollection(DatabaseCollections.passwordResets);
 
     // Invalidate any prior unused reset tokens for this account so only the
     // latest issued recovery link remains valid.
@@ -324,7 +324,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
   Future<PasswordResetRecord?> findPasswordResetByTokenHash(
     String tokenHash,
   ) async {
-    final resets = _connection.collection(DatabaseCollections.passwordResets);
+    final resets = await _connection.getCollection(DatabaseCollections.passwordResets);
     final doc = await resets.findOne(where.eq('tokenHash', tokenHash));
     if (doc == null) return null;
 
@@ -354,26 +354,26 @@ class MongoAuthRepository implements AuthRepositoryContract {
   }) async {
     final now = DateTime.now().toUtc();
 
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     await users.updateOne(
       where.eq('userId', userId),
       modify.set('passwordHash', newPasswordHash).set('updatedAt', now),
     );
 
-    final resets = _connection.collection(DatabaseCollections.passwordResets);
+    final resets = await _connection.getCollection(DatabaseCollections.passwordResets);
     await resets.updateOne(
       where.eq('resetId', resetId),
       modify.set('used', true).set('usedAt', now),
     );
 
     // Revoke all active sessions & refresh tokens after a password change.
-    final sessions = _connection.collection(DatabaseCollections.sessions);
+    final sessions = await _connection.getCollection(DatabaseCollections.sessions);
     await sessions.updateMany(
       where.eq('userId', userId).eq('revoked', false),
       modify.set('revoked', true).set('revokedAt', now),
     );
 
-    final refreshTokens = _connection.collection(
+    final refreshTokens = await _connection.getCollection(
       DatabaseCollections.refreshTokens,
     );
     await refreshTokens.updateMany(
@@ -391,7 +391,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
   }) async {
     await _connection.ensureConnected();
     final now = DateTime.now().toUtc();
-    final sessions = _connection.collection(DatabaseCollections.sessions);
+    final sessions = await _connection.getCollection(DatabaseCollections.sessions);
     await sessions.insertOne(<String, Object?>{
       'sessionId': sessionId,
       'userId': userId,
@@ -400,7 +400,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
       'expiresAt': expiresAt.toUtc(),
     });
 
-    final refreshTokens = _connection.collection(
+    final refreshTokens = await _connection.getCollection(
       DatabaseCollections.refreshTokens,
     );
     await refreshTokens.insertOne(<String, Object?>{
@@ -417,13 +417,13 @@ class MongoAuthRepository implements AuthRepositoryContract {
   Future<void> revokeSession(String sessionId) async {
     await _connection.ensureConnected();
     final now = DateTime.now().toUtc();
-    final sessions = _connection.collection(DatabaseCollections.sessions);
+    final sessions = await _connection.getCollection(DatabaseCollections.sessions);
     await sessions.updateOne(
       where.eq('sessionId', sessionId),
       modify.set('revoked', true).set('revokedAt', now),
     );
 
-    final refreshTokens = _connection.collection(
+    final refreshTokens = await _connection.getCollection(
       DatabaseCollections.refreshTokens,
     );
     await refreshTokens.updateMany(
@@ -435,7 +435,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
   @override
   Future<RefreshTokenRecord?> findRefreshTokenByHash(String tokenHash) async {
     await _connection.ensureConnected();
-    final refreshTokens = _connection.collection(
+    final refreshTokens = await _connection.getCollection(
       DatabaseCollections.refreshTokens,
     );
     final doc = await refreshTokens.findOne(where.eq('tokenHash', tokenHash));
@@ -461,7 +461,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
   @override
   Future<AuthSessionRecord?> findSessionById(String sessionId) async {
     await _connection.ensureConnected();
-    final sessions = _connection.collection(DatabaseCollections.sessions);
+    final sessions = await _connection.getCollection(DatabaseCollections.sessions);
     final doc = await sessions.findOne(where.eq('sessionId', sessionId));
     if (doc == null) return null;
 
@@ -484,7 +484,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
   @override
   Future<AuthUserRecord?> findUserById(String userId) async {
     await _connection.ensureConnected();
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final doc = await users.findOne(where.eq('userId', userId));
     if (doc == null) return null;
 
@@ -510,7 +510,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
   }) async {
     await _connection.ensureConnected();
     final now = DateTime.now().toUtc();
-    final refreshTokens = _connection.collection(
+    final refreshTokens = await _connection.getCollection(
       DatabaseCollections.refreshTokens,
     );
     await refreshTokens.updateOne(
@@ -525,7 +525,7 @@ class MongoAuthRepository implements AuthRepositoryContract {
       'createdAt': now,
       'expiresAt': expiresAt.toUtc(),
     });
-    final sessions = _connection.collection(DatabaseCollections.sessions);
+    final sessions = await _connection.getCollection(DatabaseCollections.sessions);
     await sessions.updateOne(
       where.eq('sessionId', sessionId),
       modify.set('lastRefreshedAt', now),

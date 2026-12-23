@@ -39,7 +39,7 @@ class MongoDownloadsRepository implements DownloadsRepository {
 
   @override
   Future<List<DownloadRecordModel>> listUserDownloads(String userId) async {
-    final collection = _connection.collection(DatabaseCollections.downloads);
+    final collection = await _connection.getCollection(DatabaseCollections.downloads);
     final docs = await collection
         .find(where.eq('userId', userId).sortBy('updatedAt', descending: true))
         .toList();
@@ -51,7 +51,7 @@ class MongoDownloadsRepository implements DownloadsRepository {
     required String userId,
     required String trackId,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.downloads);
+    final collection = await _connection.getCollection(DatabaseCollections.downloads);
     final doc = await collection.findOne(
       where.eq('userId', userId).eq('trackId', trackId),
     );
@@ -61,7 +61,7 @@ class MongoDownloadsRepository implements DownloadsRepository {
 
   @override
   Future<DownloadableTrackCandidate?> findTrackCandidate(String trackId) async {
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final doc = await tracks.findOne(where.eq('trackId', trackId));
     if (doc == null) return null;
     return DownloadableTrackCandidate.fromTrackDocument(doc);
@@ -71,7 +71,7 @@ class MongoDownloadsRepository implements DownloadsRepository {
   Future<List<DownloadableTrackCandidate>> listDownloadableCatalog({
     int limit = 25,
   }) async {
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final docs = await tracks
         .find(where.sortBy('trendingScore', descending: true).limit(limit))
         .toList();
@@ -83,7 +83,7 @@ class MongoDownloadsRepository implements DownloadsRepository {
 
   @override
   Future<DownloadRecordModel> upsertDownload(DownloadRecordModel record) async {
-    final collection = _connection.collection(DatabaseCollections.downloads);
+    final collection = await _connection.getCollection(DatabaseCollections.downloads);
     await collection.replaceOne(
       where.eq('userId', record.userId).eq('trackId', record.trackId),
       record.toDocument(),
@@ -97,7 +97,7 @@ class MongoDownloadsRepository implements DownloadsRepository {
     required String userId,
     required String trackId,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.downloads);
+    final collection = await _connection.getCollection(DatabaseCollections.downloads);
     final result = await collection.deleteOne(
       where.eq('userId', userId).eq('trackId', trackId),
     );
@@ -106,7 +106,7 @@ class MongoDownloadsRepository implements DownloadsRepository {
 
   @override
   Future<int> clearUserDownloads(String userId) async {
-    final collection = _connection.collection(DatabaseCollections.downloads);
+    final collection = await _connection.getCollection(DatabaseCollections.downloads);
     final result = await collection.deleteMany(where.eq('userId', userId));
     return result.nRemoved;
   }

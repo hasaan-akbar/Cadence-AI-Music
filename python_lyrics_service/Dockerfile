@@ -18,9 +18,9 @@ WORKDIR /app
 # Create a dedicated non-root system user.
 RUN useradd --system --create-home --shell /usr/sbin/nologin cadence
 
-# Install runtime dependencies first for optimal Docker layer caching.
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+# Install pinned runtime dependencies from requirements.lock for deterministic builds.
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --no-deps -r requirements.lock
 
 # Copy application source code only.
 COPY app ./app

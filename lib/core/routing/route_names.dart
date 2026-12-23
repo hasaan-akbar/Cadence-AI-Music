@@ -29,6 +29,7 @@ abstract final class RouteNames {
   static const String playlistDetails = '/playlists/details';
   static const String createPlaylist = '/playlists/create';
   static const String aiAssistant = '/ai-assistant';
+  static const String moodActivityDiscovery = '/ai-assistant/mood-activity';
   static const String aiPlaylistGenerator = '/ai-playlist';
   static const String moodAcousticSelection = '/ai-playlist/mood-acoustic';
   static const String playlistGenerationResult = '/ai-playlist/result';

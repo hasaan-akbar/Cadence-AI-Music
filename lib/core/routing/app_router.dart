@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../features/ai_assistant/screens/ai_assistant_screen.dart';
+import '../../features/ai_assistant/screens/mood_activity_discovery_screen.dart';
 import '../../features/authentication/providers/auth_provider.dart';
 import '../../features/ai_playlist/screens/ai_playlist_generator_screen.dart';
 import '../../features/ai_playlist/screens/mood_acoustic_selection_screen.dart';
@@ -130,6 +131,8 @@ abstract final class AppRouter {
         return _protectedPage(const CreatePlaylistScreen(), settings);
       case RouteNames.aiAssistant:
         return _protectedPage(const AiAssistantScreen(), settings);
+      case RouteNames.moodActivityDiscovery:
+        return _protectedPage(const MoodActivityDiscoveryScreen(), settings);
       case RouteNames.aiPlaylistGenerator:
         return _page(const AiPlaylistGeneratorScreen(), settings);
       case RouteNames.moodAcousticSelection:

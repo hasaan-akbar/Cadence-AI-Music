@@ -111,7 +111,7 @@ class MongoSearchRepository implements SearchRepositoryContract {
     SearchTrackCriteria criteria = const SearchTrackCriteria(),
     int limit = 15,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.tracks);
+    final collection = await _connection.getCollection(DatabaseCollections.tracks);
     final filters = <Map<String, Object?>>[];
     if (query.isNotEmpty) {
       final pattern = _regexMatch(query);
@@ -242,7 +242,7 @@ class MongoSearchRepository implements SearchRepositoryContract {
     List<String> moods = const <String>[],
     int limit = 10,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.artists);
+    final collection = await _connection.getCollection(DatabaseCollections.artists);
     final filters = <Map<String, Object?>>[];
     if (query.isNotEmpty) {
       final pattern = _regexMatch(query);
@@ -295,7 +295,7 @@ class MongoSearchRepository implements SearchRepositoryContract {
     String? timeline,
     int limit = 10,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.albums);
+    final collection = await _connection.getCollection(DatabaseCollections.albums);
     final filters = <Map<String, Object?>>[];
     if (query.isNotEmpty) {
       final pattern = _regexMatch(query);
@@ -357,7 +357,7 @@ class MongoSearchRepository implements SearchRepositoryContract {
     String? userId,
     int limit = 10,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.playlists);
+    final collection = await _connection.getCollection(DatabaseCollections.playlists);
     final pattern = _regexMatch(query);
 
     // Enforce visibility & ownership: public playlists or user-owned playlists.
@@ -405,7 +405,7 @@ class MongoSearchRepository implements SearchRepositoryContract {
     String userId, {
     int limit = 10,
   }) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.recentSearches,
     );
     final docs = await collection
@@ -447,7 +447,7 @@ class MongoSearchRepository implements SearchRepositoryContract {
     final now = DateTime.now().toUtc();
     final cleaned = query.trim().replaceAll(RegExp(r'\s+'), ' ');
     final normalized = cleaned.toLowerCase();
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.recentSearches,
     );
 
@@ -494,7 +494,7 @@ class MongoSearchRepository implements SearchRepositoryContract {
     required String userId,
     required String searchId,
   }) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.recentSearches,
     );
     final result = await collection.deleteOne(
@@ -505,7 +505,7 @@ class MongoSearchRepository implements SearchRepositoryContract {
 
   @override
   Future<void> clearRecentSearches(String userId) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.recentSearches,
     );
     await collection.deleteMany(where.eq('userId', userId));

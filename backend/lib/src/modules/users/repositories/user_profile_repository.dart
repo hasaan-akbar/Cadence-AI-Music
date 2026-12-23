@@ -25,23 +25,23 @@ class MongoUserProfileRepository implements UserProfileRepository {
 
   @override
   Future<UserProfileModel?> findProfileByUserId(String userId) async {
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final doc = await users.findOne(where.eq('userId', userId));
     if (doc == null) return null;
 
-    final playlistsCol = _connection.collection(DatabaseCollections.playlists);
-    final likedCol = _connection.collection(DatabaseCollections.likedTracks);
-    final followedCol = _connection.collection(
+    final playlistsCol = await _connection.getCollection(DatabaseCollections.playlists);
+    final likedCol = await _connection.getCollection(DatabaseCollections.likedTracks);
+    final followedCol = await _connection.getCollection(
       DatabaseCollections.followedArtists,
     );
-    final savedAlbumsCol = _connection.collection(
+    final savedAlbumsCol = await _connection.getCollection(
       DatabaseCollections.savedAlbums,
     );
-    final aiTasksCol = _connection.collection(DatabaseCollections.aiTasks);
-    final historyCol = _connection.collection(
+    final aiTasksCol = await _connection.getCollection(DatabaseCollections.aiTasks);
+    final historyCol = await _connection.getCollection(
       DatabaseCollections.listeningHistory,
     );
-    final subscriptionsCol = _connection.collection(
+    final subscriptionsCol = await _connection.getCollection(
       DatabaseCollections.subscriptions,
     );
 
@@ -157,7 +157,7 @@ class MongoUserProfileRepository implements UserProfileRepository {
     required String userId,
     required UpdateProfileDto update,
   }) async {
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final now = DateTime.now().toUtc();
     var modifier = modify.set('updatedAt', now);
 
@@ -243,7 +243,7 @@ class MongoUserProfileRepository implements UserProfileRepository {
           .toSet();
       final tracksById = <String, Map<String, dynamic>>{};
       if (trackIds.isNotEmpty) {
-        final tracksCol = _connection.collection(DatabaseCollections.tracks);
+        final tracksCol = await _connection.getCollection(DatabaseCollections.tracks);
         final trackDocs = await tracksCol
             .find(where.oneFrom('trackId', trackIds.toList(growable: false)))
             .toList();

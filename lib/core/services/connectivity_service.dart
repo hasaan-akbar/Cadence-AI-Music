@@ -4,9 +4,7 @@ import 'dart:io';
 /// Monitors network reachability for online/offline mode switching and
 /// event-driven playback reconnection recovery without continuous polling.
 class ConnectivityService {
-  ConnectivityService({
-    Future<bool> Function(String host)? lookupOverride,
-  }) : _lookupOverride = lookupOverride;
+  ConnectivityService({this._lookupOverride});
 
   final Future<bool> Function(String host)? _lookupOverride;
   final StreamController<bool> _controller = StreamController<bool>.broadcast();

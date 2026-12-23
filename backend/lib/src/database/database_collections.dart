@@ -20,6 +20,9 @@ abstract final class DatabaseCollections {
   static const String lyrics = 'lyrics';
   static const String userLyrics = 'user_lyrics';
   static const String assistantMessages = 'assistant_messages';
+  static const String assistantConversations = 'assistant_conversations';
+  static const String recommendationSnapshots = 'recommendation_snapshots';
+  static const String personalizationEvents = 'personalization_events';
   static const String aiTasks = 'ai_tasks';
   static const String radioStations = 'radio_stations';
   static const String notifications = 'notifications';

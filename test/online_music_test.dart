@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:cadence_ai/core/config/app_environment.dart';
 import 'package:cadence_ai/core/network/api_client.dart';
 import 'package:cadence_ai/features/music_player/models/track_model.dart';
-import 'package:cadence_ai/features/online_music/models/online_track_model.dart';
 import 'package:cadence_ai/features/online_music/providers/online_music_provider.dart';
 import 'package:cadence_ai/features/online_music/services/online_music_service.dart';
 import 'package:cadence_ai/shared/enums/audio_source_type.dart';

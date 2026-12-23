@@ -37,7 +37,7 @@ class MongoAlbumDetailsRepository implements AlbumDetailsRepository {
 
   @override
   Future<AlbumRecord?> findAlbumById(String albumId) async {
-    final albums = _connection.collection(DatabaseCollections.albums);
+    final albums = await _connection.getCollection(DatabaseCollections.albums);
     final doc = await albums.findOne(where.eq('albumId', albumId));
     if (doc == null) return null;
     return AlbumRecord.fromDocument(doc);
@@ -46,7 +46,7 @@ class MongoAlbumDetailsRepository implements AlbumDetailsRepository {
   @override
   Future<AlbumArtistSummary?> findArtistById(String artistId) async {
     if (artistId.isEmpty) return null;
-    final artists = _connection.collection(DatabaseCollections.artists);
+    final artists = await _connection.getCollection(DatabaseCollections.artists);
     final doc = await artists.findOne(where.eq('artistId', artistId));
     if (doc == null) return null;
     return AlbumArtistSummary.fromDocument(doc);
@@ -57,7 +57,7 @@ class MongoAlbumDetailsRepository implements AlbumDetailsRepository {
     required String albumId,
     required List<String> trackIds,
   }) async {
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final byId = <String, CatalogTrackRecord>{};
 
     if (trackIds.isNotEmpty) {
@@ -99,7 +99,7 @@ class MongoAlbumDetailsRepository implements AlbumDetailsRepository {
     required String userId,
     required String albumId,
   }) async {
-    final saved = _connection.collection(DatabaseCollections.savedAlbums);
+    final saved = await _connection.getCollection(DatabaseCollections.savedAlbums);
     final doc = await saved.findOne(
       where.eq('userId', userId).eq('albumId', albumId),
     );
@@ -112,7 +112,7 @@ class MongoAlbumDetailsRepository implements AlbumDetailsRepository {
     required List<String> trackIds,
   }) async {
     if (trackIds.isEmpty) return const <String>{};
-    final liked = _connection.collection(DatabaseCollections.likedTracks);
+    final liked = await _connection.getCollection(DatabaseCollections.likedTracks);
     final docs = await liked
         .find(where.eq('userId', userId).oneFrom('trackId', trackIds))
         .toList();

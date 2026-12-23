@@ -282,6 +282,7 @@ void main() {
         readAccessToken: () async => 'test-token',
       );
       addTearDown(studioProvider.dispose);
+      addTearDown(playerProvider.dispose);
 
       await tester.pumpWidget(buildApp(studioProvider));
       await tester.pumpAndSettle();
@@ -381,6 +382,7 @@ void main() {
         readAccessToken: () async => 'test-token',
       );
       addTearDown(studioProvider.dispose);
+      addTearDown(playerProvider.dispose);
 
       await tester.pumpWidget(buildApp(studioProvider));
       await tester.pumpAndSettle();

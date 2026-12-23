@@ -157,7 +157,7 @@ class MongoAiPlaylistProposalRepository
     required bool customStemsOnly,
     int limit = 120,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.tracks);
+    final collection = await _connection.getCollection(DatabaseCollections.tracks);
     final filters = <Map<String, Object?>>[];
 
     if (losslessOnly) {
@@ -222,7 +222,7 @@ class MongoAiPlaylistProposalRepository
   @override
   Future<Set<String>> fetchUserLikedTrackIds(String userId) async {
     if (userId.isEmpty) return const <String>{};
-    final liked = _connection.collection(DatabaseCollections.likedTracks);
+    final liked = await _connection.getCollection(DatabaseCollections.likedTracks);
     final docs = await liked.find(where.eq('userId', userId)).toList();
     return docs.map((d) => d['trackId']).whereType<String>().toSet();
   }

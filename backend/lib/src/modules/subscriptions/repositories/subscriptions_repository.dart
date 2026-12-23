@@ -47,7 +47,7 @@ class MongoSubscriptionsRepository implements SubscriptionsRepository {
 
   @override
   Future<SubscriptionRecord?> findByUserId(String userId) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.subscriptions,
     );
     final doc = await collection.findOne(where.eq('userId', userId));
@@ -59,7 +59,7 @@ class MongoSubscriptionsRepository implements SubscriptionsRepository {
   Future<SubscriptionRecord> upsertSubscription(
     SubscriptionRecord record,
   ) async {
-    final subscriptions = _connection.collection(
+    final subscriptions = await _connection.getCollection(
       DatabaseCollections.subscriptions,
     );
     final existing = await subscriptions.findOne(
@@ -85,7 +85,7 @@ class MongoSubscriptionsRepository implements SubscriptionsRepository {
 
     // Mirror compact read-only reference summary onto `users.entitlementRef`
     // (SRS §10.1) so profile/admin queries stay aligned without trusting client writes.
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     await users.updateOne(
       where.eq('userId', record.userId),
       modify
@@ -106,7 +106,7 @@ class MongoSubscriptionsRepository implements SubscriptionsRepository {
     required String userId,
     required DateTime monthStartUtc,
   }) async {
-    final tasks = _connection.collection(DatabaseCollections.aiTasks);
+    final tasks = await _connection.getCollection(DatabaseCollections.aiTasks);
     return tasks.count(
       where
           .eq('userId', userId)
@@ -121,7 +121,7 @@ class MongoSubscriptionsRepository implements SubscriptionsRepository {
   Future<PaymentTransactionRecord?> findTransactionById(
     String transactionId,
   ) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.paymentTransactions,
     );
     final doc = await collection.findOne(
@@ -136,7 +136,7 @@ class MongoSubscriptionsRepository implements SubscriptionsRepository {
     required String userId,
     required String idempotencyKey,
   }) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.paymentTransactions,
     );
     final doc = await collection.findOne(
@@ -150,7 +150,7 @@ class MongoSubscriptionsRepository implements SubscriptionsRepository {
   Future<PaymentTransactionRecord> createTransaction(
     PaymentTransactionRecord record,
   ) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.paymentTransactions,
     );
     await collection.insertOne(record.toDocument());
@@ -161,7 +161,7 @@ class MongoSubscriptionsRepository implements SubscriptionsRepository {
   Future<PaymentTransactionRecord> updateTransaction(
     PaymentTransactionRecord record,
   ) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.paymentTransactions,
     );
     await collection.updateOne(
@@ -180,7 +180,7 @@ class MongoSubscriptionsRepository implements SubscriptionsRepository {
     required String userId,
     int limit = 20,
   }) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.paymentTransactions,
     );
     final docs = await collection

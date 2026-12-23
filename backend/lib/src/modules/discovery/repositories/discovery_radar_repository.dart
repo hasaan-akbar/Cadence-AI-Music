@@ -45,7 +45,7 @@ class MongoDiscoveryRadarRepository implements DiscoveryRadarRepository {
     int? maxBpm,
     int limit = 60,
   }) async {
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     var selector = where;
     if (onlyAiSynthesized) {
       selector = selector.eq('isAiSynthesized', true);
@@ -75,7 +75,7 @@ class MongoDiscoveryRadarRepository implements DiscoveryRadarRepository {
       return const <String, RadarArtistProfileRecord>{};
     }
 
-    final artists = _connection.collection(DatabaseCollections.artists);
+    final artists = await _connection.getCollection(DatabaseCollections.artists);
     final docs = await artists
         .find(where.oneFrom('artistId', uniqueIds))
         .toList();
@@ -90,7 +90,7 @@ class MongoDiscoveryRadarRepository implements DiscoveryRadarRepository {
   Future<RadarUserPreferenceSnapshot> fetchUserPreferenceSnapshot(
     String userId,
   ) async {
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final doc = await users.findOne(where.eq('userId', userId));
     if (doc == null) {
       return const RadarUserPreferenceSnapshot();
@@ -112,7 +112,7 @@ class MongoDiscoveryRadarRepository implements DiscoveryRadarRepository {
 
   @override
   Future<Set<String>> fetchLikedTrackIds(String userId) async {
-    final liked = _connection.collection(DatabaseCollections.likedTracks);
+    final liked = await _connection.getCollection(DatabaseCollections.likedTracks);
     final docs = await liked.find(where.eq('userId', userId)).toList();
     return docs
         .map((doc) => doc['trackId'])
@@ -126,7 +126,7 @@ class MongoDiscoveryRadarRepository implements DiscoveryRadarRepository {
     String userId, {
     int limit = 12,
   }) async {
-    final history = _connection.collection(
+    final history = await _connection.getCollection(
       DatabaseCollections.listeningHistory,
     );
     final events = await history
@@ -150,7 +150,7 @@ class MongoDiscoveryRadarRepository implements DiscoveryRadarRepository {
     }
     if (orderedIds.isEmpty) return const <CatalogTrackRecord>[];
 
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final docs = await tracks
         .find(where.oneFrom('trackId', orderedIds))
         .toList();

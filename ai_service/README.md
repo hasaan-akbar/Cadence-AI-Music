@@ -1,4 +1,9 @@
-# Cadence AI — Independent Python AI Service
+# Cadence AI — Independent Python AI Service (DEPRECATED / INACTIVE PLACEHOLDER)
+
+> **Architectural Status (Updated Sprint 0, Stage 2):**  
+> This directory (`ai_service/`) is an **inactive, unimplemented legacy placeholder** and is **NOT part of Cadence AI's runtime, backend, or deployment architecture**.  
+> The active, tested, production AI Lyrics Service lives in **`python_lyrics_service/`** (FastAPI + LRCLIB/Musixmatch + Gemini/OpenAI + 10-language multilingual registry + Urdu ↔ Roman Urdu transliteration).  
+> Do not add new features or deployment configs here. Removal of this legacy directory is tracked for explicit approval.
 
 ## Status
 **Phase 5 / Stage 1 — Structure Created** (placeholder scaffolding only; no AI models, dependencies, or transcription logic have been implemented yet).

@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import '../../../config/environment.dart';
-import '../../../src/shared/exceptions/api_exception.dart';
+import '../../../config/jamendo_environment.dart';
+import '../../../shared/exceptions/api_exception.dart';
 import '../models/online_track.dart';
 
 /// Lightweight HTTP response container used by [JamendoService] so tests can
@@ -85,18 +85,13 @@ class _CacheEntry<T> {
 /// short-TTL in-memory caching to avoid redundant upstream requests.
 class JamendoService {
   JamendoService({
-    required JamendoEnvironment environment,
-    JamendoHttpFetcher? fetcher,
-    HttpClient? httpClient,
-    Duration cacheTtl = const Duration(minutes: 5),
-    Duration searchCacheTtl = const Duration(minutes: 2),
-    Duration genresCacheTtl = const Duration(minutes: 15),
-  }) : _environment = environment,
-       _fetcher = fetcher,
-       _httpClient = httpClient,
-       _cacheTtl = cacheTtl,
-       _searchCacheTtl = searchCacheTtl,
-       _genresCacheTtl = genresCacheTtl;
+    required this._environment,
+    this._fetcher,
+    this._httpClient,
+    this._cacheTtl = const Duration(minutes: 5),
+    this._searchCacheTtl = const Duration(minutes: 2),
+    this._genresCacheTtl = const Duration(minutes: 15),
+  });
 
   static const int defaultLimit = 20;
   static const int maxLimit = 50;

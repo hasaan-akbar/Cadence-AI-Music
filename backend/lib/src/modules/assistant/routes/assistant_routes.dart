@@ -36,6 +36,66 @@ class AssistantRoutes {
       return guard((req) => controller.deleteMessage(req, messageId))(request);
     });
 
+    router.get('/conversations', guard(controller.listConversations));
+    router.post('/conversations', guard(controller.createConversation));
+    router.get('/conversations/<conversationId>', (
+      Request request,
+      String conversationId,
+    ) {
+      return guard((req) => controller.getConversation(req, conversationId))(
+        request,
+      );
+    });
+    router.patch('/conversations/<conversationId>', (
+      Request request,
+      String conversationId,
+    ) {
+      return guard((req) => controller.updateConversation(req, conversationId))(
+        request,
+      );
+    });
+    router.delete('/conversations/<conversationId>', (
+      Request request,
+      String conversationId,
+    ) {
+      return guard((req) => controller.deleteConversation(req, conversationId))(
+        request,
+      );
+    });
+
+    router.post('/recommendations', guard(controller.getRecommendations));
+    router.get(
+      '/recommendations/feed',
+      guard(controller.getRecommendationFeed),
+    );
+    router.get(
+      '/recommendations/mood-activity',
+      guard(controller.getMoodActivityDiscovery),
+    );
+    router.get('/recommendations/similar/<trackId>', (
+      Request request,
+      String trackId,
+    ) {
+      return guard((req) => controller.getSimilarTracks(req, trackId))(request);
+    });
+
+    router.post(
+      '/personalization/events',
+      guard(controller.recordPersonalizationEvents),
+    );
+    router.get(
+      '/personalization/profile',
+      guard(controller.getUserMusicProfile),
+    );
+    router.get(
+      '/personalization/insights',
+      guard(controller.getPersonalMusicInsights),
+    );
+    router.delete(
+      '/personalization/history',
+      guard(controller.clearPersonalizationHistory),
+    );
+
     return router;
   }
 }

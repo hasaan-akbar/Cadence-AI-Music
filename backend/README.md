@@ -57,6 +57,10 @@ When `APP_ENV=production`:
    - `JWT_SECRET=<generate 48+ random chars>` (template placeholders such as `replace_with...` are rejected at startup)
    - `JAMENDO_CLIENT_ID=<your Jamendo client id>` (required in production)
    - `TRUSTED_PROXY_HOPS=1` (already in `render.yaml`; required so per-IP rate limiting sees real client IPs)
+   - `LYRICS_SERVICE_BASE_URL=https://<your-python-lyrics-service>.onrender.com` (optional; when set in production, `LYRICS_SERVICE_API_KEY` is required)
+   - `LYRICS_SERVICE_API_KEY=<generate 32+ random chars>` (must match `INTERNAL_API_KEY` on `cadence-python-lyrics-service`)
+   - `LYRICS_SERVICE_TIMEOUT_SECONDS=12`
+   - On `cadence-python-lyrics-service`: set `INTERNAL_API_KEY` (matching `LYRICS_SERVICE_API_KEY`) and `DART_BACKEND_URL` (HTTPS URL of `cadence-ai-backend`).
 4. Render automatically provisions TLS/HTTPS and probes `/health` (liveness, no DB). Use `/ready` (503 when MongoDB is unreachable) for readiness checks on platforms that support them. `/api/v1/health` additionally reports DB latency.
 
 ### Option B: Docker / Railway / Fly.io / Google Cloud Run

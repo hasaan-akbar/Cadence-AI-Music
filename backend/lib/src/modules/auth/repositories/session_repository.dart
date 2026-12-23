@@ -61,7 +61,7 @@ class MongoSessionRepository implements SessionRepository {
   @override
   Future<AuthSessionRecord?> findSessionById(String sessionId) async {
     await _connection.ensureConnected();
-    final collection = _connection.collection(DatabaseCollections.sessions);
+    final collection = await _connection.getCollection(DatabaseCollections.sessions);
     final doc = await collection.findOne(where.eq('sessionId', sessionId));
     if (doc == null) return null;
 
@@ -79,7 +79,7 @@ class MongoSessionRepository implements SessionRepository {
   @override
   Future<AuthUserRecord?> findUserById(String userId) async {
     await _connection.ensureConnected();
-    final collection = _connection.collection(DatabaseCollections.users);
+    final collection = await _connection.getCollection(DatabaseCollections.users);
     final doc = await collection.findOne(where.eq('userId', userId));
     if (doc == null) return null;
 

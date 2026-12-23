@@ -46,6 +46,9 @@ class AiProviderConfig {
     this.timeoutSeconds = 25,
     this.maxPromptLength = 1000,
     this.rateLimitPerMinute = 20,
+    this.conversationHistoryLimit = 12,
+    this.recommendationLimit = 6,
+    this.personalizationEnabled = true,
   });
 
   factory AiProviderConfig.fromEnvironment(EnvironmentConfig env) {
@@ -68,6 +71,18 @@ class AiProviderConfig {
         'AI_RATE_LIMIT_PER_MINUTE',
         defaultValue: 20,
       ),
+      conversationHistoryLimit: env
+          .getInt('AI_CONVERSATION_HISTORY_LIMIT', defaultValue: 12)
+          .clamp(1, 50),
+      recommendationLimit: env
+          .getInt('AI_RECOMMENDATION_LIMIT', defaultValue: 6)
+          .clamp(1, 20),
+      personalizationEnabled:
+          env
+              .getString('AI_PERSONALIZATION_ENABLED', defaultValue: 'true')
+              .trim()
+              .toLowerCase() !=
+          'false',
     );
   }
 
@@ -80,6 +95,9 @@ class AiProviderConfig {
   final int timeoutSeconds;
   final int maxPromptLength;
   final int rateLimitPerMinute;
+  final int conversationHistoryLimit;
+  final int recommendationLimit;
+  final bool personalizationEnabled;
 
   bool get hasPythonAgent => pythonAgentBaseUrl.trim().isNotEmpty;
 
@@ -261,6 +279,13 @@ class AppConfig {
         'JWT_SECRET must be set and at least '
         '${SecurityConfig.minProductionJwtSecretLength} characters long '
         'when APP_ENV=production.',
+      );
+    }
+
+    if (lyricsService.baseUrl.trim().isNotEmpty &&
+        lyricsService.apiKey.trim().isEmpty) {
+      throw StateError(
+        'LYRICS_SERVICE_API_KEY must be set when LYRICS_SERVICE_BASE_URL is configured in production.',
       );
     }
 

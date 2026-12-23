@@ -15,8 +15,15 @@ class _InMemoryAssistantStore
   Future<List<AssistantMessageRecord>> fetchMessages({
     required String userId,
     int limit = 50,
+    String? conversationId,
   }) async {
-    final owned = messages.where((m) => m.userId == userId).toList()
+    final owned = messages
+        .where(
+          (m) =>
+              m.userId == userId &&
+              (conversationId == null || m.conversationId == conversationId),
+        )
+        .toList()
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     if (owned.length <= limit) return owned;
     return owned.sublist(owned.length - limit);
@@ -60,9 +67,13 @@ class _InMemoryAssistantStore
   }
 
   @override
-  Future<int> clearUserMessages(String userId) async {
+  Future<int> clearUserMessages(String userId, {String? conversationId}) async {
     final before = messages.length;
-    messages.removeWhere((m) => m.userId == userId);
+    messages.removeWhere(
+      (m) =>
+          m.userId == userId &&
+          (conversationId == null || m.conversationId == conversationId),
+    );
     return before - messages.length;
   }
 

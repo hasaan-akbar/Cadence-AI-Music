@@ -29,10 +29,10 @@ import 'queue_provider.dart';
 class PlayerProvider extends ChangeNotifier {
   PlayerProvider({
     PlayerRepository? repository,
-    QueueProvider? queueProvider,
-    LyricsProvider? lyricsProvider,
+    this._queueProvider,
+    this._lyricsProvider,
     AudioSettingsProvider? audioSettingsProvider,
-    BackgroundMediaBridge? mediaBridge,
+    this._mediaBridge,
     MediaArtworkCacheService? artworkCacheService,
     OnlineMusicService? onlineMusicService,
     ConnectivityService? connectivityService,
@@ -44,9 +44,6 @@ class PlayerProvider extends ChangeNotifier {
     this.onLocalTrackStarted,
     this.ensureNotificationPermission,
   }) : _repository = repository ?? PlayerRepository(),
-       _queueProvider = queueProvider,
-       _lyricsProvider = lyricsProvider,
-       _mediaBridge = mediaBridge,
        _artworkCache = artworkCacheService ?? MediaArtworkCacheService(),
        _onlineMusicService = onlineMusicService ?? OnlineMusicService(),
        _ownsConnectivityService = connectivityService == null,
@@ -1428,8 +1425,10 @@ class PlayerProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_isDisposed) return;
     _isDisposed = true;
     _persistDebounce?.cancel();
+    _persistDebounce = null;
     _queueProvider?.removeListener(_onQueueChanged);
     unawaited(_visualizerService.dispose());
     _mediaBridge?.unbindCallbacks();

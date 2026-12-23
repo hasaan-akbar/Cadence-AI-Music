@@ -292,6 +292,7 @@ class AssistantHistoryPayload {
 class AssistantResponseModel {
   const AssistantResponseModel({
     required this.replyText,
+    this.conversationId,
     this.userMessage,
     this.assistantMessage,
     this.recommendedTrackIds = const <String>[],
@@ -302,10 +303,13 @@ class AssistantResponseModel {
     this.badgeLabel,
     this.provider,
     this.modelVersion,
+    this.personalizationApplied = false,
+    this.processingLatencyMs,
     this.replayed = false,
   });
 
   final String replyText;
+  final String? conversationId;
   final ChatMessageModel? userMessage;
   final ChatMessageModel? assistantMessage;
   final List<String> recommendedTrackIds;
@@ -316,6 +320,8 @@ class AssistantResponseModel {
   final String? badgeLabel;
   final String? provider;
   final String? modelVersion;
+  final bool personalizationApplied;
+  final int? processingLatencyMs;
   final bool replayed;
 
   factory AssistantResponseModel.fromMap(Map<String, dynamic> map) {
@@ -340,6 +346,8 @@ class AssistantResponseModel {
 
     return AssistantResponseModel(
       replyText: (map['replyText'] as String?) ?? assistantMsg?.content ?? '',
+      conversationId:
+          (map['conversationId'] as String?) ?? assistantMsg?.conversationId,
       userMessage: userMsg,
       assistantMessage: assistantMsg,
       recommendedTrackIds: List<String>.from(
@@ -359,6 +367,13 @@ class AssistantResponseModel {
       provider: (map['provider'] as String?) ?? assistantMsg?.provider,
       modelVersion:
           (map['modelVersion'] as String?) ?? assistantMsg?.modelVersion,
+      personalizationApplied:
+          (map['personalizationApplied'] as bool?) ??
+          assistantMsg?.personalizationApplied ??
+          false,
+      processingLatencyMs:
+          (map['processingLatencyMs'] as num?)?.toInt() ??
+          assistantMsg?.processingLatencyMs,
       replayed: (map['replayed'] as bool?) ?? false,
     );
   }
@@ -366,6 +381,7 @@ class AssistantResponseModel {
   Map<String, dynamic> toMap() {
     return <String, dynamic>{
       'replyText': replyText,
+      if (conversationId != null) 'conversationId': conversationId,
       'recommendedTrackIds': recommendedTrackIds,
       'suggestedPrompts': suggestedPrompts,
       'intent': intent,
@@ -374,6 +390,9 @@ class AssistantResponseModel {
       if (stemPreview != null) 'stemPreview': stemPreview!.toMap(),
       if (provider != null) 'provider': provider,
       if (modelVersion != null) 'modelVersion': modelVersion,
+      'personalizationApplied': personalizationApplied,
+      if (processingLatencyMs != null)
+        'processingLatencyMs': processingLatencyMs,
       'replayed': replayed,
     };
   }

@@ -75,14 +75,18 @@ class MongoGridFsMediaRepository implements MediaRepository {
       createdAt: createdAt.toUtc(),
     );
 
-    final metadata = connection.collection(DatabaseCollections.mediaMetadata);
+    final metadata = await connection.getCollection(
+      DatabaseCollections.mediaMetadata,
+    );
     await metadata.insertOne(record.toDocument());
     return record;
   }
 
   @override
   Future<MediaRecord?> findMediaById(String mediaId) async {
-    final metadata = connection.collection(DatabaseCollections.mediaMetadata);
+    final metadata = await connection.getCollection(
+      DatabaseCollections.mediaMetadata,
+    );
     final doc = await metadata.findOne(where.eq('mediaId', mediaId));
     if (doc == null) return null;
     return MediaRecord.fromDocument(doc);

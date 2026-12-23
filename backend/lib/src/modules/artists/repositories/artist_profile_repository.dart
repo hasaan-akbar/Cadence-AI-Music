@@ -56,7 +56,7 @@ class MongoArtistProfileRepository implements ArtistProfileRepository {
 
   @override
   Future<ArtistRecord?> findArtistById(String artistId) async {
-    final artists = _connection.collection(DatabaseCollections.artists);
+    final artists = await _connection.getCollection(DatabaseCollections.artists);
     final doc = await artists.findOne(where.eq('artistId', artistId));
     if (doc == null) return null;
     return ArtistRecord.fromDocument(doc);
@@ -67,7 +67,7 @@ class MongoArtistProfileRepository implements ArtistProfileRepository {
     String artistId, {
     int limit = 10,
   }) async {
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final docs = await tracks
         .find(
           where
@@ -82,7 +82,7 @@ class MongoArtistProfileRepository implements ArtistProfileRepository {
 
   @override
   Future<List<AlbumRecord>> findAlbumsByArtist(String artistId) async {
-    final albums = _connection.collection(DatabaseCollections.albums);
+    final albums = await _connection.getCollection(DatabaseCollections.albums);
     final docs = await albums
         .find(
           where
@@ -101,7 +101,7 @@ class MongoArtistProfileRepository implements ArtistProfileRepository {
     int limit = 6,
   }) async {
     if (trackIds.isEmpty) return const <ArtistAppearsOnPlaylist>[];
-    final playlists = _connection.collection(DatabaseCollections.playlists);
+    final playlists = await _connection.getCollection(DatabaseCollections.playlists);
     final docs = await playlists
         .find(where.oneFrom('trackIds', trackIds).limit(limit * 3))
         .toList();
@@ -126,7 +126,7 @@ class MongoArtistProfileRepository implements ArtistProfileRepository {
     required List<String> genres,
     int limit = 8,
   }) async {
-    final artists = _connection.collection(DatabaseCollections.artists);
+    final artists = await _connection.getCollection(DatabaseCollections.artists);
     final selector = genres.isNotEmpty
         ? where.ne('artistId', artistId).oneFrom('genres', genres).limit(limit)
         : where.ne('artistId', artistId).limit(limit);
@@ -139,7 +139,7 @@ class MongoArtistProfileRepository implements ArtistProfileRepository {
     required String userId,
     required String artistId,
   }) async {
-    final followed = _connection.collection(
+    final followed = await _connection.getCollection(
       DatabaseCollections.followedArtists,
     );
     final doc = await followed.findOne(
@@ -154,7 +154,7 @@ class MongoArtistProfileRepository implements ArtistProfileRepository {
     required List<String> trackIds,
   }) async {
     if (trackIds.isEmpty) return const <String>{};
-    final liked = _connection.collection(DatabaseCollections.likedTracks);
+    final liked = await _connection.getCollection(DatabaseCollections.likedTracks);
     final docs = await liked
         .find(where.eq('userId', userId).oneFrom('trackId', trackIds))
         .toList();
@@ -167,7 +167,7 @@ class MongoArtistProfileRepository implements ArtistProfileRepository {
     required List<String> albumIds,
   }) async {
     if (albumIds.isEmpty) return const <String>{};
-    final saved = _connection.collection(DatabaseCollections.savedAlbums);
+    final saved = await _connection.getCollection(DatabaseCollections.savedAlbums);
     final docs = await saved
         .find(where.eq('userId', userId).oneFrom('albumId', albumIds))
         .toList();

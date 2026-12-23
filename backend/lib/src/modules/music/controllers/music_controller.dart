@@ -1,14 +1,13 @@
 import 'package:shelf/shelf.dart';
 
-import '../../../src/shared/exceptions/api_exception.dart';
-import '../../../src/shared/responses/api_response.dart';
+import '../../../shared/exceptions/api_exception.dart';
+import '../../../shared/responses/api_response.dart';
 import '../services/jamendo_service.dart';
 
 /// REST controller for online Jamendo music discovery, search, track details,
 /// and genre browsing under `/api/v1/music/online/*`.
 class MusicController {
-  const MusicController({required JamendoService jamendoService})
-    : _jamendoService = jamendoService;
+  const MusicController({required this._jamendoService});
 
   static const int _maxQueryLength = 120;
   static const int _maxGenreLength = 60;

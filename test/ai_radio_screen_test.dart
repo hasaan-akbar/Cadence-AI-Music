@@ -328,6 +328,7 @@ void main() {
         readAccessToken: () async => 'test-token',
       );
       addTearDown(radioProvider.dispose);
+      addTearDown(playerProvider.dispose);
 
       await tester.pumpWidget(buildTestApp(radioProvider));
       await tester.pumpAndSettle();
@@ -368,6 +369,7 @@ void main() {
         readAccessToken: () async => 'test-token',
       );
       addTearDown(radioProvider.dispose);
+      addTearDown(playerProvider.dispose);
 
       await tester.pumpWidget(buildTestApp(radioProvider));
       await tester.pumpAndSettle();
@@ -419,6 +421,7 @@ void main() {
         readAccessToken: () async => 'test-token',
       );
       addTearDown(radioProvider.dispose);
+      addTearDown(playerProvider.dispose);
 
       await tester.pumpWidget(buildTestApp(radioProvider));
       await tester.pumpAndSettle();

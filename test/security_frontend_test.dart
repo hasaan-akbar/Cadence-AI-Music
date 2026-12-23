@@ -57,6 +57,11 @@ class _StubLocalGateway implements LocalMusicPlatformGateway {
   }
 
   @override
+  Future<Map<String, String?>> extractArtworkBatch(
+    List<ArtworkExtractionRequest> requests,
+  ) async => const <String, String?>{};
+
+  @override
   Future<Map<String, bool>> checkUrisAccessible(List<String> uris) async =>
       <String, bool>{for (final u in uris) u: true};
 

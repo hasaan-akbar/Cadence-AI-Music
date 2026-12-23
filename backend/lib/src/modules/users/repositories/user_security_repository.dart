@@ -49,7 +49,7 @@ class MongoUserSecurityRepository implements UserSecurityRepository {
 
   @override
   Future<SecurityAccountRecord?> findSecurityAccount(String userId) async {
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final doc = await users.findOne(where.eq('userId', userId));
     if (doc == null) return null;
 
@@ -70,7 +70,7 @@ class MongoUserSecurityRepository implements UserSecurityRepository {
     required String? currentSessionId,
   }) async {
     final now = DateTime.now().toUtc();
-    final sessions = _connection.collection(DatabaseCollections.sessions);
+    final sessions = await _connection.getCollection(DatabaseCollections.sessions);
     final docs = await sessions
         .find(
           where
@@ -115,7 +115,7 @@ class MongoUserSecurityRepository implements UserSecurityRepository {
     required String sessionId,
   }) async {
     final now = DateTime.now().toUtc();
-    final sessions = _connection.collection(DatabaseCollections.sessions);
+    final sessions = await _connection.getCollection(DatabaseCollections.sessions);
     final result = await sessions.updateOne(
       where
           .eq('sessionId', sessionId)
@@ -127,7 +127,7 @@ class MongoUserSecurityRepository implements UserSecurityRepository {
       return false;
     }
 
-    final refreshTokens = _connection.collection(
+    final refreshTokens = await _connection.getCollection(
       DatabaseCollections.refreshTokens,
     );
     await refreshTokens.updateMany(
@@ -146,7 +146,7 @@ class MongoUserSecurityRepository implements UserSecurityRepository {
     required String? keepSessionId,
   }) async {
     final now = DateTime.now().toUtc();
-    final sessions = _connection.collection(DatabaseCollections.sessions);
+    final sessions = await _connection.getCollection(DatabaseCollections.sessions);
     var selector = where.eq('userId', userId).eq('revoked', false);
     if (keepSessionId != null && keepSessionId.isNotEmpty) {
       selector = selector.ne('sessionId', keepSessionId);
@@ -156,7 +156,7 @@ class MongoUserSecurityRepository implements UserSecurityRepository {
       modify.set('revoked', true).set('revokedAt', now),
     );
 
-    final refreshTokens = _connection.collection(
+    final refreshTokens = await _connection.getCollection(
       DatabaseCollections.refreshTokens,
     );
     var refreshSelector = where.eq('userId', userId).eq('revoked', false);
@@ -178,7 +178,7 @@ class MongoUserSecurityRepository implements UserSecurityRepository {
     required String? keepSessionId,
   }) async {
     final now = DateTime.now().toUtc();
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     await users.updateOne(
       where.eq('userId', userId),
       modify
@@ -192,35 +192,31 @@ class MongoUserSecurityRepository implements UserSecurityRepository {
 
   @override
   Future<AccountDataExportModel?> buildAccountDataExport(String userId) async {
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final userDoc = await users.findOne(where.eq('userId', userId));
     if (userDoc == null) return null;
 
-    final playlistsDocs = await _connection
-        .collection(DatabaseCollections.playlists)
-        .find(where.eq('ownerId', userId))
-        .toList();
-    final likedDocs = await _connection
-        .collection(DatabaseCollections.likedTracks)
-        .find(where.eq('userId', userId))
-        .toList();
-    final savedAlbumDocs = await _connection
-        .collection(DatabaseCollections.savedAlbums)
-        .find(where.eq('userId', userId))
-        .toList();
-    final followedDocs = await _connection
-        .collection(DatabaseCollections.followedArtists)
-        .find(where.eq('userId', userId))
-        .toList();
-    final historyCount = await _connection
-        .collection(DatabaseCollections.listeningHistory)
-        .count(where.eq('userId', userId));
-    final aiTasksCount = await _connection
-        .collection(DatabaseCollections.aiTasks)
-        .count(where.eq('userId', userId));
-    final downloadsCount = await _connection
-        .collection(DatabaseCollections.downloads)
-        .count(where.eq('userId', userId));
+    final playlistsDocs = await (await _connection.getCollection(
+      DatabaseCollections.playlists,
+    )).find(where.eq('ownerId', userId)).toList();
+    final likedDocs = await (await _connection.getCollection(
+      DatabaseCollections.likedTracks,
+    )).find(where.eq('userId', userId)).toList();
+    final savedAlbumDocs = await (await _connection.getCollection(
+      DatabaseCollections.savedAlbums,
+    )).find(where.eq('userId', userId)).toList();
+    final followedDocs = await (await _connection.getCollection(
+      DatabaseCollections.followedArtists,
+    )).find(where.eq('userId', userId)).toList();
+    final historyCount = await (await _connection.getCollection(
+      DatabaseCollections.listeningHistory,
+    )).count(where.eq('userId', userId));
+    final aiTasksCount = await (await _connection.getCollection(
+      DatabaseCollections.aiTasks,
+    )).count(where.eq('userId', userId));
+    final downloadsCount = await (await _connection.getCollection(
+      DatabaseCollections.downloads,
+    )).count(where.eq('userId', userId));
 
     final rawPrefs = userDoc['preferences'];
     final prefs = rawPrefs is Map
@@ -286,67 +282,67 @@ class MongoUserSecurityRepository implements UserSecurityRepository {
 
   @override
   Future<int> clearListeningHistory(String userId) async {
-    final historyResult = await _connection
-        .collection(DatabaseCollections.listeningHistory)
-        .deleteMany(where.eq('userId', userId));
-    await _connection
-        .collection(DatabaseCollections.listeningInsights)
-        .deleteMany(where.eq('userId', userId));
+    final historyResult = await (await _connection.getCollection(
+      DatabaseCollections.listeningHistory,
+    )).deleteMany(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.listeningInsights,
+    )).deleteMany(where.eq('userId', userId));
     return historyResult.nRemoved;
   }
 
   @override
   Future<int> clearSearchHistory(String userId) async {
-    final searchResult = await _connection
-        .collection(DatabaseCollections.recentSearches)
-        .deleteMany(where.eq('userId', userId));
+    final searchResult = await (await _connection.getCollection(
+      DatabaseCollections.recentSearches,
+    )).deleteMany(where.eq('userId', userId));
     return searchResult.nRemoved;
   }
 
   @override
   Future<void> deleteAccountAndUserData(String userId) async {
-    await _connection
-        .collection(DatabaseCollections.sessions)
-        .deleteMany(where.eq('userId', userId));
-    await _connection
-        .collection(DatabaseCollections.refreshTokens)
-        .deleteMany(where.eq('userId', userId));
-    await _connection
-        .collection(DatabaseCollections.playlists)
-        .deleteMany(where.eq('ownerId', userId));
-    await _connection
-        .collection(DatabaseCollections.likedTracks)
-        .deleteMany(where.eq('userId', userId));
-    await _connection
-        .collection(DatabaseCollections.savedAlbums)
-        .deleteMany(where.eq('userId', userId));
-    await _connection
-        .collection(DatabaseCollections.followedArtists)
-        .deleteMany(where.eq('userId', userId));
-    await _connection
-        .collection(DatabaseCollections.listeningHistory)
-        .deleteMany(where.eq('userId', userId));
-    await _connection
-        .collection(DatabaseCollections.recentSearches)
-        .deleteMany(where.eq('userId', userId));
-    await _connection
-        .collection(DatabaseCollections.aiTasks)
-        .deleteMany(where.eq('userId', userId));
-    await _connection
-        .collection(DatabaseCollections.assistantMessages)
-        .deleteMany(where.eq('userId', userId));
-    await _connection
-        .collection(DatabaseCollections.downloads)
-        .deleteMany(where.eq('userId', userId));
-    await _connection
-        .collection(DatabaseCollections.notifications)
-        .deleteMany(where.eq('userId', userId));
-    await _connection
-        .collection(DatabaseCollections.listeningInsights)
-        .deleteMany(where.eq('userId', userId));
-    await _connection
-        .collection(DatabaseCollections.users)
-        .deleteOne(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.sessions,
+    )).deleteMany(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.refreshTokens,
+    )).deleteMany(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.playlists,
+    )).deleteMany(where.eq('ownerId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.likedTracks,
+    )).deleteMany(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.savedAlbums,
+    )).deleteMany(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.followedArtists,
+    )).deleteMany(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.listeningHistory,
+    )).deleteMany(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.recentSearches,
+    )).deleteMany(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.aiTasks,
+    )).deleteMany(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.assistantMessages,
+    )).deleteMany(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.downloads,
+    )).deleteMany(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.notifications,
+    )).deleteMany(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.listeningInsights,
+    )).deleteMany(where.eq('userId', userId));
+    await (await _connection.getCollection(
+      DatabaseCollections.users,
+    )).deleteOne(where.eq('userId', userId));
   }
 
   static DateTime? _parseDate(Object? raw) {

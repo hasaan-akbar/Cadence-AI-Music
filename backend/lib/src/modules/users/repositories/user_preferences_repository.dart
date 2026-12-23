@@ -24,7 +24,7 @@ class MongoUserPreferencesRepository implements UserPreferencesRepository {
 
   @override
   Future<UserPreferencesModel?> findPreferencesByUserId(String userId) async {
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final doc = await users.findOne(where.eq('userId', userId));
     if (doc == null) return null;
     return _mapDocument(userId, doc);
@@ -35,7 +35,7 @@ class MongoUserPreferencesRepository implements UserPreferencesRepository {
     required String userId,
     required UpdatePreferencesDto update,
   }) async {
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final now = DateTime.now().toUtc();
     var modifier = modify.set('updatedAt', now);
 

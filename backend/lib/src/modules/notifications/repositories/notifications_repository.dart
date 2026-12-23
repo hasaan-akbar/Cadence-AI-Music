@@ -46,7 +46,7 @@ class MongoNotificationsRepository implements NotificationsRepository {
     required String userId,
     required ListNotificationsQueryDto query,
   }) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.notifications,
     );
 
@@ -84,7 +84,7 @@ class MongoNotificationsRepository implements NotificationsRepository {
     required String userId,
     required String notificationId,
   }) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.notifications,
     );
     final now = DateTime.now().toUtc();
@@ -106,7 +106,7 @@ class MongoNotificationsRepository implements NotificationsRepository {
 
   @override
   Future<int> markAllAsRead(String userId) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.notifications,
     );
     final now = DateTime.now().toUtc();
@@ -122,7 +122,7 @@ class MongoNotificationsRepository implements NotificationsRepository {
     required String userId,
     required String notificationId,
   }) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.notifications,
     );
     final result = await collection.deleteOne(
@@ -133,7 +133,7 @@ class MongoNotificationsRepository implements NotificationsRepository {
 
   @override
   Future<int> clearAllForUser(String userId) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.notifications,
     );
     final result = await collection.deleteMany(where.eq('userId', userId));
@@ -142,7 +142,7 @@ class MongoNotificationsRepository implements NotificationsRepository {
 
   @override
   Future<NotificationPreferencesRecord> getPreferences(String userId) async {
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final doc = await users.findOne(where.eq('userId', userId));
     if (doc == null) return const NotificationPreferencesRecord();
 
@@ -166,7 +166,7 @@ class MongoNotificationsRepository implements NotificationsRepository {
     required String userId,
     required UpdateNotificationPreferencesDto update,
   }) async {
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final now = DateTime.now().toUtc();
     var modifier = modify.set('updatedAt', now);
 

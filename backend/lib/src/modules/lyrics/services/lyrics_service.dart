@@ -11,8 +11,8 @@ import 'python_lyrics_gateway.dart';
 class LyricsService {
   LyricsService(
     this._repository, {
-    PythonLyricsGateway? pythonLyricsGateway,
-  }) : _pythonLyricsGateway = pythonLyricsGateway;
+    this._pythonLyricsGateway,
+  });
 
   final LyricsRepository _repository;
   final PythonLyricsGateway? _pythonLyricsGateway;

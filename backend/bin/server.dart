@@ -212,11 +212,41 @@ Future<void> main() async {
   );
 
   final assistantRepository = MongoAssistantRepository(mongoConnection);
+  final assistantConversationRepository = MongoAssistantConversationRepository(
+    mongoConnection,
+  );
+  final assistantConversationManager = ConversationManagerService(
+    conversationRepository: assistantConversationRepository,
+    messageRepository: assistantRepository,
+  );
+  final personalizationRepository = MongoPersonalizationRepository(
+    mongoConnection,
+  );
+  final personalizationEngine = PersonalizationEngineService(
+    repository: personalizationRepository,
+    preferencesRepository: userPreferencesRepository,
+  );
+  final assistantPreferenceContextService = UserPreferenceContextService(
+    preferencesRepository: userPreferencesRepository,
+    signalsRepository: assistantConversationRepository,
+    personalizationEngine: personalizationEngine,
+    config: config.ai,
+  );
+  final assistantRecommendationService = AiRecommendationService(
+    repository: assistantRepository,
+    snapshotRepository: assistantConversationRepository,
+    config: config.ai,
+  );
   final assistantGateway = ConfiguredAssistantAiGateway(config: config.ai);
   final assistantService = AssistantService(
     repository: assistantRepository,
     gateway: assistantGateway,
     config: config.ai,
+    conversationManager: assistantConversationManager,
+    preferenceContextService: assistantPreferenceContextService,
+    personalizationEngine: personalizationEngine,
+    recommendationService: assistantRecommendationService,
+    logSink: stdout.writeln,
   );
   final assistantRoutes = AssistantRoutes(
     sessionService: authSessionService,

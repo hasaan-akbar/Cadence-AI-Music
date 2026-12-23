@@ -148,6 +148,26 @@ abstract final class ApiEndpoints {
   static const String assistantMessages = '/api/v1/assistant/messages';
   static String assistantMessageItem(String messageId) =>
       '/api/v1/assistant/messages/$messageId';
+  static const String assistantConversations =
+      '/api/v1/assistant/conversations';
+  static String assistantConversationItem(String conversationId) =>
+      '/api/v1/assistant/conversations/$conversationId';
+  static const String assistantRecommendations =
+      '/api/v1/assistant/recommendations';
+  static const String assistantRecommendationsFeed =
+      '/api/v1/assistant/recommendations/feed';
+  static const String assistantMoodActivityDiscovery =
+      '/api/v1/assistant/recommendations/mood-activity';
+  static String assistantSimilarTracks(String trackId) =>
+      '/api/v1/assistant/recommendations/similar/$trackId';
+  static const String assistantPersonalizationEvents =
+      '/api/v1/assistant/personalization/events';
+  static const String assistantPersonalizationProfile =
+      '/api/v1/assistant/personalization/profile';
+  static const String assistantPersonalizationInsights =
+      '/api/v1/assistant/personalization/insights';
+  static const String assistantPersonalizationHistory =
+      '/api/v1/assistant/personalization/history';
 
   // Backend AI Radio Stations (Guest-Safe Public + Owner-Scoped Custom Stations)
   static const String radioStations = '/api/v1/radio/stations';
@@ -183,5 +203,4 @@ abstract final class ApiEndpoints {
   static const String radioStream = '/api/v1/radio/stations';
   static const String studioSynthesize = '/api/v1/studio/synthesize';
   static const String stemIsolation = '/api/v1/studio/stems';
-  static const String lyricsSync = '/ai/lyrics/sync';
 }

@@ -1,4 +1,4 @@
-import '../src/config/environment_config.dart';
+import 'environment_config.dart';
 
 /// Environment configuration loader for external music provider integrations
 /// (Jamendo API v3.0).

@@ -1,3 +1,22 @@
+/// Canonical roles for persisted AI assistant conversation turns.
+abstract final class AssistantMessageRole {
+  static const String user = 'user';
+  static const String assistant = 'assistant';
+  static const String system = 'system';
+}
+
+/// Canonical intent classifications for AI assistant turns.
+abstract final class AssistantIntent {
+  static const String userPrompt = 'user_prompt';
+  static const String general = 'general';
+  static const String playlistProposal = 'playlist_proposal';
+  static const String trackRecommendation = 'track_recommendation';
+  static const String stemPreview = 'stem_preview';
+  static const String musicInfo = 'music_info';
+  static const String clarification = 'clarification';
+  static const String personalization = 'personalization';
+}
+
 /// Track summary attached to an AI assistant recommendation or playlist proposal.
 class AssistantTrackRecord {
   const AssistantTrackRecord({
@@ -200,7 +219,8 @@ class AssistantMessageRecord {
     required this.role,
     required this.content,
     required this.createdAt,
-    this.intent = 'general',
+    this.conversationId,
+    this.intent = AssistantIntent.general,
     this.badgeLabel,
     this.idempotencyKey,
     this.proposal,
@@ -208,11 +228,15 @@ class AssistantMessageRecord {
     this.suggestedPrompts = const <String>[],
     this.provider,
     this.modelVersion,
+    this.personalizationApplied = false,
+    this.processingLatencyMs,
+    this.metadata,
   });
 
   final String messageId;
   final String userId;
-  final String role; // 'user' | 'assistant'
+  final String? conversationId;
+  final String role; // 'user' | 'assistant' | 'system'
   final String content;
   final DateTime createdAt;
   final String intent;
@@ -223,8 +247,11 @@ class AssistantMessageRecord {
   final List<String> suggestedPrompts;
   final String? provider;
   final String? modelVersion;
+  final bool personalizationApplied;
+  final int? processingLatencyMs;
+  final Map<String, Object?>? metadata;
 
-  bool get isUser => role == 'user';
+  bool get isUser => role == AssistantMessageRole.user;
 
   List<String> get recommendedTrackIds =>
       proposal?.tracks.map((t) => t.trackId).toList(growable: false) ??
@@ -240,14 +267,16 @@ class AssistantMessageRecord {
     final rawProposal = doc['proposal'];
     final rawStem = doc['stemPreview'];
     final rawPrompts = doc['suggestedPrompts'];
+    final rawMetadata = doc['metadata'];
 
     return AssistantMessageRecord(
       messageId: (doc['messageId'] as String?) ?? '',
       userId: (doc['userId'] as String?) ?? '',
-      role: (doc['role'] as String?) ?? 'assistant',
+      conversationId: doc['conversationId'] as String?,
+      role: (doc['role'] as String?) ?? AssistantMessageRole.assistant,
       content: (doc['content'] as String?) ?? '',
       createdAt: createdAt,
-      intent: (doc['intent'] as String?) ?? 'general',
+      intent: (doc['intent'] as String?) ?? AssistantIntent.general,
       badgeLabel: doc['badgeLabel'] as String?,
       idempotencyKey: doc['idempotencyKey'] as String?,
       proposal: rawProposal is Map
@@ -265,6 +294,11 @@ class AssistantMessageRecord {
           : const <String>[],
       provider: doc['provider'] as String?,
       modelVersion: doc['modelVersion'] as String?,
+      personalizationApplied: (doc['personalizationApplied'] as bool?) ?? false,
+      processingLatencyMs: (doc['processingLatencyMs'] as num?)?.toInt(),
+      metadata: rawMetadata is Map
+          ? Map<String, Object?>.from(rawMetadata)
+          : null,
     );
   }
 
@@ -272,6 +306,7 @@ class AssistantMessageRecord {
     return <String, dynamic>{
       'messageId': messageId,
       'userId': userId,
+      if (conversationId != null) 'conversationId': conversationId,
       'role': role,
       'content': content,
       'intent': intent,
@@ -282,6 +317,10 @@ class AssistantMessageRecord {
       'suggestedPrompts': suggestedPrompts,
       if (provider != null) 'provider': provider,
       if (modelVersion != null) 'modelVersion': modelVersion,
+      'personalizationApplied': personalizationApplied,
+      if (processingLatencyMs != null)
+        'processingLatencyMs': processingLatencyMs,
+      if (metadata != null && metadata!.isNotEmpty) 'metadata': metadata,
       'createdAt': createdAt.toUtc(),
     };
   }
@@ -290,6 +329,7 @@ class AssistantMessageRecord {
     return <String, Object?>{
       'id': messageId,
       'messageId': messageId,
+      if (conversationId != null) 'conversationId': conversationId,
       'role': role,
       'isUser': isUser,
       'content': content,
@@ -301,6 +341,10 @@ class AssistantMessageRecord {
       'suggestedPrompts': suggestedPrompts,
       'provider': provider,
       'modelVersion': modelVersion,
+      'personalizationApplied': personalizationApplied,
+      if (processingLatencyMs != null)
+        'processingLatencyMs': processingLatencyMs,
+      if (metadata != null && metadata!.isNotEmpty) 'metadata': metadata,
       'timestamp': createdAt.toUtc().toIso8601String(),
     };
   }

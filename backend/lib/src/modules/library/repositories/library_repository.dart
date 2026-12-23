@@ -62,7 +62,7 @@ class MongoLibraryRepository implements LibraryRepository {
 
   @override
   Future<List<LibraryPlaylistRecord>> fetchOwnedPlaylists(String userId) async {
-    final playlists = _connection.collection(DatabaseCollections.playlists);
+    final playlists = await _connection.getCollection(DatabaseCollections.playlists);
     final docs = await playlists
         .find(where.eq('ownerId', userId).sortBy('updatedAt', descending: true))
         .toList();
@@ -71,7 +71,7 @@ class MongoLibraryRepository implements LibraryRepository {
 
   @override
   Future<List<LibraryLikedTrackRecord>> fetchLikedTracks(String userId) async {
-    final liked = _connection.collection(DatabaseCollections.likedTracks);
+    final liked = await _connection.getCollection(DatabaseCollections.likedTracks);
     final likeDocs = await liked
         .find(where.eq('userId', userId).sortBy('createdAt', descending: true))
         .toList();
@@ -93,7 +93,7 @@ class MongoLibraryRepository implements LibraryRepository {
     }
     if (orderedIds.isEmpty) return const <LibraryLikedTrackRecord>[];
 
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final trackDocs = await tracks
         .find(where.oneFrom('trackId', orderedIds))
         .toList();
@@ -112,7 +112,7 @@ class MongoLibraryRepository implements LibraryRepository {
 
   @override
   Future<List<LibrarySavedAlbumRecord>> fetchSavedAlbums(String userId) async {
-    final saved = _connection.collection(DatabaseCollections.savedAlbums);
+    final saved = await _connection.getCollection(DatabaseCollections.savedAlbums);
     final savedDocs = await saved
         .find(where.eq('userId', userId).sortBy('createdAt', descending: true))
         .toList();
@@ -134,7 +134,7 @@ class MongoLibraryRepository implements LibraryRepository {
     }
     if (orderedIds.isEmpty) return const <LibrarySavedAlbumRecord>[];
 
-    final albums = _connection.collection(DatabaseCollections.albums);
+    final albums = await _connection.getCollection(DatabaseCollections.albums);
     final albumDocs = await albums
         .find(where.oneFrom('albumId', orderedIds))
         .toList();
@@ -157,7 +157,7 @@ class MongoLibraryRepository implements LibraryRepository {
   Future<List<LibraryFollowedArtistRecord>> fetchFollowedArtists(
     String userId,
   ) async {
-    final followed = _connection.collection(
+    final followed = await _connection.getCollection(
       DatabaseCollections.followedArtists,
     );
     final followDocs = await followed
@@ -181,7 +181,7 @@ class MongoLibraryRepository implements LibraryRepository {
     }
     if (orderedIds.isEmpty) return const <LibraryFollowedArtistRecord>[];
 
-    final artists = _connection.collection(DatabaseCollections.artists);
+    final artists = await _connection.getCollection(DatabaseCollections.artists);
     final artistDocs = await artists
         .find(where.oneFrom('artistId', orderedIds))
         .toList();
@@ -205,7 +205,7 @@ class MongoLibraryRepository implements LibraryRepository {
     String userId, {
     int limit = 20,
   }) async {
-    final history = _connection.collection(
+    final history = await _connection.getCollection(
       DatabaseCollections.listeningHistory,
     );
     final events = await history
@@ -241,7 +241,7 @@ class MongoLibraryRepository implements LibraryRepository {
     if (ordered.isEmpty) return const <LibraryRecentTrackRecord>[];
 
     final ids = ordered.map((e) => e.trackId).toList(growable: false);
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final docs = await tracks.find(where.oneFrom('trackId', ids)).toList();
     final byId = <String, CatalogTrackRecord>{
       for (final doc in docs)
@@ -249,7 +249,7 @@ class MongoLibraryRepository implements LibraryRepository {
           doc['trackId'] as String: CatalogTrackRecord.fromDocument(doc),
     };
 
-    final liked = _connection.collection(DatabaseCollections.likedTracks);
+    final liked = await _connection.getCollection(DatabaseCollections.likedTracks);
     final likedDocs = await liked
         .find(where.eq('userId', userId).oneFrom('trackId', ids))
         .toList();
@@ -272,7 +272,7 @@ class MongoLibraryRepository implements LibraryRepository {
 
   @override
   Future<bool> trackExists(String trackId) async {
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final doc = await tracks.findOne(where.eq('trackId', trackId));
     return doc != null;
   }
@@ -282,7 +282,7 @@ class MongoLibraryRepository implements LibraryRepository {
     required String userId,
     required String trackId,
   }) async {
-    final liked = _connection.collection(DatabaseCollections.likedTracks);
+    final liked = await _connection.getCollection(DatabaseCollections.likedTracks);
     final existing = await liked.findOne(
       where.eq('userId', userId).eq('trackId', trackId),
     );
@@ -311,7 +311,7 @@ class MongoLibraryRepository implements LibraryRepository {
     required String userId,
     required String trackId,
   }) async {
-    final liked = _connection.collection(DatabaseCollections.likedTracks);
+    final liked = await _connection.getCollection(DatabaseCollections.likedTracks);
     final result = await liked.deleteOne(
       where.eq('userId', userId).eq('trackId', trackId),
     );
@@ -320,7 +320,7 @@ class MongoLibraryRepository implements LibraryRepository {
 
   @override
   Future<bool> albumExists(String albumId) async {
-    final albums = _connection.collection(DatabaseCollections.albums);
+    final albums = await _connection.getCollection(DatabaseCollections.albums);
     final doc = await albums.findOne(where.eq('albumId', albumId));
     return doc != null;
   }
@@ -330,7 +330,7 @@ class MongoLibraryRepository implements LibraryRepository {
     required String userId,
     required String albumId,
   }) async {
-    final saved = _connection.collection(DatabaseCollections.savedAlbums);
+    final saved = await _connection.getCollection(DatabaseCollections.savedAlbums);
     final existing = await saved.findOne(
       where.eq('userId', userId).eq('albumId', albumId),
     );
@@ -358,7 +358,7 @@ class MongoLibraryRepository implements LibraryRepository {
     required String userId,
     required String albumId,
   }) async {
-    final saved = _connection.collection(DatabaseCollections.savedAlbums);
+    final saved = await _connection.getCollection(DatabaseCollections.savedAlbums);
     final result = await saved.deleteOne(
       where.eq('userId', userId).eq('albumId', albumId),
     );
@@ -370,7 +370,7 @@ class MongoLibraryRepository implements LibraryRepository {
     required String userId,
     required String albumId,
   }) async {
-    final saved = _connection.collection(DatabaseCollections.savedAlbums);
+    final saved = await _connection.getCollection(DatabaseCollections.savedAlbums);
     final existing = await saved.findOne(
       where.eq('userId', userId).eq('albumId', albumId),
     );
@@ -388,7 +388,7 @@ class MongoLibraryRepository implements LibraryRepository {
 
   @override
   Future<bool> artistExists(String artistId) async {
-    final artists = _connection.collection(DatabaseCollections.artists);
+    final artists = await _connection.getCollection(DatabaseCollections.artists);
     final doc = await artists.findOne(where.eq('artistId', artistId));
     return doc != null;
   }
@@ -398,7 +398,7 @@ class MongoLibraryRepository implements LibraryRepository {
     required String userId,
     required String artistId,
   }) async {
-    final followed = _connection.collection(
+    final followed = await _connection.getCollection(
       DatabaseCollections.followedArtists,
     );
     final existing = await followed.findOne(

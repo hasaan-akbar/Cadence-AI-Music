@@ -9,10 +9,12 @@ import '../models/assistant_message_model.dart';
 /// history and reading canonical catalog tracks for grounded recommendations
 /// (SRS FR-SEC-01, BR-002, BR-011).
 abstract interface class AssistantRepository {
-  /// Returns chronological conversation messages owned strictly by [userId].
+  /// Returns chronological conversation messages owned strictly by [userId],
+  /// optionally filtered to a specific [conversationId].
   Future<List<AssistantMessageRecord>> fetchMessages({
     required String userId,
     int limit = 50,
+    String? conversationId,
   });
 
   /// Finds existing messages persisted under ([userId], [idempotencyKey]) for
@@ -34,8 +36,9 @@ abstract interface class AssistantRepository {
     required String messageId,
   });
 
-  /// Deletes all conversation messages owned strictly by [userId].
-  Future<int> clearUserMessages(String userId);
+  /// Deletes all conversation messages owned strictly by [userId], or only
+  /// those belonging to [conversationId] when supplied.
+  Future<int> clearUserMessages(String userId, {String? conversationId});
 
   /// Searches canonical `tracks` collection to ground AI proposals in real
   /// playable catalog entries.
@@ -59,17 +62,17 @@ class MongoAssistantRepository implements AssistantRepository {
   Future<List<AssistantMessageRecord>> fetchMessages({
     required String userId,
     int limit = 50,
+    String? conversationId,
   }) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.assistantMessages,
     );
+    var selector = where.eq('userId', userId);
+    if (conversationId != null && conversationId.trim().isNotEmpty) {
+      selector = selector.eq('conversationId', conversationId.trim());
+    }
     final docs = await collection
-        .find(
-          where
-              .eq('userId', userId)
-              .sortBy('createdAt', descending: true)
-              .limit(limit),
-        )
+        .find(selector.sortBy('createdAt', descending: true).limit(limit))
         .toList();
     final messages = docs
         .map(AssistantMessageRecord.fromDocument)
@@ -82,7 +85,7 @@ class MongoAssistantRepository implements AssistantRepository {
     required String userId,
     required String idempotencyKey,
   }) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.assistantMessages,
     );
     final docs = await collection
@@ -100,7 +103,7 @@ class MongoAssistantRepository implements AssistantRepository {
 
   @override
   Future<AssistantMessageRecord?> findMessageById(String messageId) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.assistantMessages,
     );
     final doc = await collection.findOne(where.eq('messageId', messageId));
@@ -112,7 +115,7 @@ class MongoAssistantRepository implements AssistantRepository {
   Future<AssistantMessageRecord> saveMessage(
     AssistantMessageRecord message,
   ) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.assistantMessages,
     );
     await collection.insertOne(message.toDocument());
@@ -124,7 +127,7 @@ class MongoAssistantRepository implements AssistantRepository {
     required String userId,
     required String messageId,
   }) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.assistantMessages,
     );
     final result = await collection.deleteOne(
@@ -134,11 +137,15 @@ class MongoAssistantRepository implements AssistantRepository {
   }
 
   @override
-  Future<int> clearUserMessages(String userId) async {
-    final collection = _connection.collection(
+  Future<int> clearUserMessages(String userId, {String? conversationId}) async {
+    final collection = await _connection.getCollection(
       DatabaseCollections.assistantMessages,
     );
-    final result = await collection.deleteMany(where.eq('userId', userId));
+    var selector = where.eq('userId', userId);
+    if (conversationId != null && conversationId.trim().isNotEmpty) {
+      selector = selector.eq('conversationId', conversationId.trim());
+    }
+    final result = await collection.deleteMany(selector);
     return result.nRemoved;
   }
 
@@ -150,7 +157,9 @@ class MongoAssistantRepository implements AssistantRepository {
     String? language,
     int limit = 6,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.tracks);
+    final collection = await _connection.getCollection(
+      DatabaseCollections.tracks,
+    );
     final filters = <Map<String, Object?>>[];
 
     final cleanKeywords = keywords

@@ -35,3 +35,40 @@ services:
       # origins (comma-separated) only if deploying Flutter Web.
       - key: CORS_ALLOWED_ORIGINS
         value: ""
+      # Independent Python Lyrics Service (Phase 5; server-side only).
+      # Set LYRICS_SERVICE_BASE_URL to the HTTPS URL of cadence-python-lyrics-service
+      # and set LYRICS_SERVICE_API_KEY to the exact same secret as INTERNAL_API_KEY
+      # on cadence-python-lyrics-service.
+      - key: LYRICS_SERVICE_BASE_URL
+        sync: false
+      - key: LYRICS_SERVICE_API_KEY
+        sync: false
+      - key: LYRICS_SERVICE_TIMEOUT_SECONDS
+        value: "12"
+
+  - type: web
+    name: cadence-python-lyrics-service
+    runtime: docker
+    dockerfilePath: ../python_lyrics_service/Dockerfile
+    dockerContext: ../python_lyrics_service
+    healthCheckPath: /health/live
+    autoDeploy: true
+    envVars:
+      - key: SERVICE_ENV
+        value: production
+      - key: SERVICE_HOST
+        value: 0.0.0.0
+      - key: SERVICE_PORT
+        value: "8001"
+      - key: LOG_LEVEL
+        value: INFO
+      # Must be >= 32 random chars and match LYRICS_SERVICE_API_KEY on cadence-ai-backend.
+      - key: INTERNAL_API_KEY
+        sync: false
+      # HTTPS URL of cadence-ai-backend.
+      - key: DART_BACKEND_URL
+        sync: false
+      - key: LYRICS_PROVIDER
+        value: lrclib
+      - key: LYRICS_GENERATION_PROVIDER
+        value: none

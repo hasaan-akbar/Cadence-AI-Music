@@ -11,16 +11,23 @@ import '../../../core/widgets/app_error_widget.dart';
 import '../../../shared/enums/playback_status.dart';
 import '../../../shared/widgets/main_shell.dart';
 import '../../authentication/providers/auth_provider.dart';
+import '../../library/providers/library_provider.dart';
+import '../../local_music/providers/local_music_provider.dart';
 import '../../music_player/providers/player_provider.dart';
 import '../../music_player/providers/queue_provider.dart';
 import '../../music_player/widgets/mini_player.dart';
+import '../../online_music/providers/online_music_provider.dart';
 import '../../playlists/providers/playlist_provider.dart';
+import '../models/assistant_conversation_model.dart';
 import '../models/assistant_response_model.dart';
 import '../models/chat_message_model.dart';
+import '../models/personalization_model.dart';
 import '../providers/assistant_provider.dart';
+import '../services/music_context_provider.dart';
 import '../widgets/assistant_suggestion_card.dart';
 import '../widgets/chat_input_field.dart';
 import '../widgets/chat_message_bubble.dart';
+import '../widgets/conversation_history_sheet.dart';
 import '../widgets/typing_indicator.dart';
 
 /// Cadence AI Assistant / Neural Co-Pilot screen (SRS Screen 01, FR-AI-01..04,
@@ -113,6 +120,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             unawaited(provider.loadHistory());
+            unawaited(provider.loadConversations());
           }
         });
       }
@@ -161,14 +169,68 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   }
 
   Map<String, dynamic>? _currentPlaybackContext() {
-    final track = _maybeRead<PlayerProvider>(context)?.state.currentTrack;
-    if (track == null) return null;
-    return <String, dynamic>{
-      'activeTrackId': track.id,
-      'activeTrackTitle': track.title,
-      'activeArtistName': track.artistName,
-      'activeLanguage': track.language.code,
-    };
+    final contextProvider = MusicContextProvider(
+      playerProvider: _maybeRead<PlayerProvider>(context),
+      queueProvider: _maybeRead<QueueProvider>(context),
+      localMusicProvider: _maybeRead<LocalMusicProvider>(context),
+      onlineMusicProvider: _maybeRead<OnlineMusicProvider>(context),
+      playlistProvider: _maybeRead<PlaylistProvider>(context),
+      libraryProvider: _maybeRead<LibraryProvider>(context),
+    );
+    return contextProvider.captureApiContext();
+  }
+
+  Future<void> _handleNewConversation(AssistantProvider provider) async {
+    final created = await provider.createConversation();
+    if (!mounted) return;
+    if (created != null) {
+      _showSnackBar('Started a new conversation.');
+    } else if (provider.errorMessage != null) {
+      _showSnackBar(provider.errorMessage!);
+    }
+  }
+
+  Future<void> _openConversationsSheet(AssistantProvider provider) async {
+    unawaited(provider.loadConversations());
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => ConversationHistorySheet(
+        conversations: provider.conversations,
+        activeConversationId: provider.activeConversationId,
+        isLoading: provider.isLoadingConversations,
+        onCreateNew: () => unawaited(_handleNewConversation(provider)),
+        onSelectConversation: (id) =>
+            unawaited(provider.selectConversation(id)),
+        onDeleteConversation: (conv) =>
+            unawaited(_confirmDeleteConversation(provider, conv)),
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteConversation(
+    AssistantProvider provider,
+    AssistantConversationModel conversation,
+  ) async {
+    final confirmed = await AppDialog.showConfirmation(
+      context,
+      title: 'Delete Conversation?',
+      message:
+          'Permanently delete "${conversation.title}" and all messages inside it?',
+      confirmLabel: 'Delete',
+      isDestructive: true,
+      confirmButtonKey: const Key('assistant_delete_conversation_confirm'),
+    );
+    if (!mounted || !confirmed) return;
+    final deleted = await provider.deleteConversation(conversation.id);
+    if (!mounted) return;
+    _showSnackBar(
+      deleted
+          ? 'Conversation deleted.'
+          : (provider.errorMessage ?? 'Could not delete conversation.'),
+    );
   }
 
   void _scrollToBottom() {
@@ -209,6 +271,18 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     await player.playTrack(
       track.toTrackModel(),
       contextLabel: 'AI Assistant Preview',
+    );
+    unawaited(
+      _activeProvider?.recordListeningEvents(<ListeningEventInput>[
+        ListeningEventInput(
+          eventType: ListeningEventType.songPlayed,
+          trackId: track.id,
+          trackTitle: track.title,
+          artistId: track.artistId,
+          artistName: track.artistName,
+          genres: track.genres,
+        ),
+      ]),
     );
   }
 
@@ -387,6 +461,22 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
     if (created != null) {
       _activeProvider?.markProposalSaved(message.id);
+      unawaited(
+        _activeProvider?.recordListeningEvents(
+          proposal.tracks
+              .map(
+                (t) => ListeningEventInput(
+                  eventType: ListeningEventType.songAddedToPlaylist,
+                  trackId: t.id,
+                  trackTitle: t.title,
+                  artistId: t.artistId,
+                  artistName: t.artistName,
+                  genres: t.genres,
+                ),
+              )
+              .toList(growable: false),
+        ),
+      );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Saved "${created.title}" to your playlists.'),
@@ -579,6 +669,30 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               ),
             ),
           ),
+          if (!assistant.isUnauthenticated && !assistant.isSessionExpired) ...[
+            IconButton(
+              key: const Key('assistant_conversations_button'),
+              tooltip: 'Conversations',
+              onPressed: () => unawaited(_openConversationsSheet(assistant)),
+              icon: const Icon(
+                Icons.history_rounded,
+                color: _textSecondary,
+                size: 21,
+              ),
+            ),
+            IconButton(
+              key: const Key('assistant_new_chat_button'),
+              tooltip: 'New Conversation',
+              onPressed: assistant.isTyping
+                  ? null
+                  : () => unawaited(_handleNewConversation(assistant)),
+              icon: const Icon(
+                Icons.add_comment_outlined,
+                color: _primaryViolet,
+                size: 20,
+              ),
+            ),
+          ],
           PopupMenuButton<String>(
             key: const Key('assistant_more_menu'),
             tooltip: 'More Options',
@@ -594,6 +708,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   unawaited(assistant.loadHistory(refresh: true));
                 case 'clear':
                   unawaited(_confirmClearHistory(assistant));
+                case 'mood_discovery':
+                  Navigator.of(context)
+                      .pushNamed(RouteNames.moodActivityDiscovery);
                 case 'playlist_generator':
                   Navigator.of(context)
                       .pushNamed(RouteNames.aiPlaylistGenerator);
@@ -608,6 +725,19 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     SizedBox(width: 10),
                     Text(
                       'Refresh History',
+                      style: TextStyle(color: _textPrimary),
+                    ),
+                  ],
+                ),
+              ),
+              const PopupMenuItem<String>(
+                value: 'mood_discovery',
+                child: Row(
+                  children: [
+                    Icon(Icons.mood_rounded, size: 18, color: _secondaryBlue),
+                    SizedBox(width: 10),
+                    Text(
+                      'Mood & Activity Discovery',
                       style: TextStyle(color: _textPrimary),
                     ),
                   ],
@@ -711,12 +841,15 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               ? 'SIGN IN REQUIRED'
               : assistant.providerStatus.displayLabel.toUpperCase());
 
+    final activeConvTitle = assistant.activeConversation?.title;
     final String contextText =
         activeTrackTitle != null && activeTrackTitle.isNotEmpty
         ? activeTrackTitle
-        : (assistant.hasMessages
-              ? '${assistant.messages.length} ${assistant.messages.length == 1 ? 'message' : 'messages'}'
-              : 'Ready to assist');
+        : (activeConvTitle != null && activeConvTitle.isNotEmpty
+              ? activeConvTitle
+              : (assistant.hasMessages
+                    ? '${assistant.messages.length} ${assistant.messages.length == 1 ? 'message' : 'messages'}'
+                    : 'Ready to assist'));
 
     final String pillText =
         activeTrackDuration != null && activeTrackDuration > Duration.zero

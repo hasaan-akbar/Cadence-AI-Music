@@ -15,9 +15,8 @@ import '../models/track_model.dart';
 class MediaArtworkCacheService {
   MediaArtworkCacheService({
     Directory? cacheDirectory,
-    Future<Uint8List?> Function()? fallbackAssetLoader,
-  }) : _explicitCacheDir = cacheDirectory,
-       _fallbackAssetLoader = fallbackAssetLoader;
+    this._fallbackAssetLoader,
+  }) : _explicitCacheDir = cacheDirectory;
 
   final Directory? _explicitCacheDir;
   final Future<Uint8List?> Function()? _fallbackAssetLoader;

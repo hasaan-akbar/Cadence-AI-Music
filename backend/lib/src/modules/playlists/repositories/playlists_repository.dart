@@ -48,7 +48,7 @@ class MongoPlaylistsRepository implements PlaylistsRepository {
   Future<List<PlaylistRecord>> fetchAccessiblePlaylists({
     String? userId,
   }) async {
-    final playlists = _connection.collection(DatabaseCollections.playlists);
+    final playlists = await _connection.getCollection(DatabaseCollections.playlists);
     final byId = <String, PlaylistRecord>{};
 
     if (userId != null && userId.isNotEmpty) {
@@ -85,7 +85,7 @@ class MongoPlaylistsRepository implements PlaylistsRepository {
 
   @override
   Future<PlaylistRecord?> findPlaylistById(String playlistId) async {
-    final playlists = _connection.collection(DatabaseCollections.playlists);
+    final playlists = await _connection.getCollection(DatabaseCollections.playlists);
     final doc = await playlists.findOne(where.eq('playlistId', playlistId));
     if (doc == null) return null;
     return PlaylistRecord.fromDocument(doc);
@@ -93,14 +93,14 @@ class MongoPlaylistsRepository implements PlaylistsRepository {
 
   @override
   Future<PlaylistRecord> createPlaylist(PlaylistRecord record) async {
-    final playlists = _connection.collection(DatabaseCollections.playlists);
+    final playlists = await _connection.getCollection(DatabaseCollections.playlists);
     await playlists.insertOne(record.toDocument());
     return record;
   }
 
   @override
   Future<PlaylistRecord> updatePlaylist(PlaylistRecord record) async {
-    final playlists = _connection.collection(DatabaseCollections.playlists);
+    final playlists = await _connection.getCollection(DatabaseCollections.playlists);
     var modifier = modify
         .set('name', record.name)
         .set('description', record.description)
@@ -128,7 +128,7 @@ class MongoPlaylistsRepository implements PlaylistsRepository {
     required String playlistId,
     required String ownerId,
   }) async {
-    final playlists = _connection.collection(DatabaseCollections.playlists);
+    final playlists = await _connection.getCollection(DatabaseCollections.playlists);
     final result = await playlists.deleteOne(
       where.eq('playlistId', playlistId).eq('ownerId', ownerId),
     );
@@ -140,7 +140,7 @@ class MongoPlaylistsRepository implements PlaylistsRepository {
     List<String> trackIds,
   ) async {
     if (trackIds.isEmpty) return const <CatalogTrackRecord>[];
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final docs = await tracks.find(where.oneFrom('trackId', trackIds)).toList();
     final byId = <String, CatalogTrackRecord>{
       for (final doc in docs)
@@ -155,7 +155,7 @@ class MongoPlaylistsRepository implements PlaylistsRepository {
 
   @override
   Future<CatalogTrackRecord?> findTrackById(String trackId) async {
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final doc = await tracks.findOne(where.eq('trackId', trackId));
     if (doc == null) return null;
     return CatalogTrackRecord.fromDocument(doc);
@@ -167,7 +167,7 @@ class MongoPlaylistsRepository implements PlaylistsRepository {
     required List<String> trackIds,
   }) async {
     if (userId.isEmpty || trackIds.isEmpty) return const <String>{};
-    final liked = _connection.collection(DatabaseCollections.likedTracks);
+    final liked = await _connection.getCollection(DatabaseCollections.likedTracks);
     final docs = await liked
         .find(where.eq('userId', userId).oneFrom('trackId', trackIds))
         .toList();

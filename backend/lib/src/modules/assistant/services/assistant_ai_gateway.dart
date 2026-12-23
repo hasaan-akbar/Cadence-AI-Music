@@ -7,6 +7,9 @@ import '../../../security/url_safety.dart';
 import '../../../shared/exceptions/api_exception.dart';
 import '../dto/send_assistant_message_dto.dart';
 import '../models/assistant_message_model.dart';
+import '../models/mood_activity_profiles.dart';
+import '../models/user_preference_context_model.dart';
+import 'ai_response_processor.dart';
 
 /// Input payload handed from [AssistantService] to the configured AI provider
 /// gateway (Python AI Agent, external LLM API, or catalog-grounded engine).
@@ -17,8 +20,10 @@ class AssistantGatewayRequest {
     required this.prompt,
     required this.recentMessages,
     required this.catalogCandidates,
+    this.conversationId,
     this.idempotencyKey,
     this.playbackContext,
+    this.preferenceContext,
   });
 
   final String userId;
@@ -26,8 +31,10 @@ class AssistantGatewayRequest {
   final String prompt;
   final List<AssistantMessageRecord> recentMessages;
   final List<AssistantTrackRecord> catalogCandidates;
+  final String? conversationId;
   final String? idempotencyKey;
   final AssistantPlaybackContextDto? playbackContext;
+  final UserPreferenceContext? preferenceContext;
 }
 
 /// Normalized structured result produced by [AssistantAiGateway].
@@ -69,11 +76,15 @@ abstract interface class AssistantAiGateway {
 /// OpenAI-compatible endpoint (`AI_API_KEY`), with an honest catalog-grounded
 /// fallback engine when no external provider credentials are configured.
 class ConfiguredAssistantAiGateway implements AssistantAiGateway {
-  ConfiguredAssistantAiGateway({required this.config, HttpClient? httpClient})
-    : _httpClient = httpClient ?? HttpClient();
+  ConfiguredAssistantAiGateway({
+    required this.config,
+    HttpClient? httpClient,
+    this.responseProcessor = const AiResponseProcessor(),
+  }) : _httpClient = httpClient ?? HttpClient();
 
   final AiProviderConfig config;
   final HttpClient _httpClient;
+  final AiResponseProcessor responseProcessor;
 
   @override
   String get activeProvider => config.resolvedProvider;
@@ -114,11 +125,16 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
     final payload = <String, Object?>{
       'requestId': request.requestId,
       'userId': request.userId,
+      if (request.conversationId != null)
+        'conversationId': request.conversationId,
       if (request.idempotencyKey != null)
         'idempotencyKey': request.idempotencyKey,
       'prompt': request.prompt,
       if (request.playbackContext != null)
         'playbackContext': request.playbackContext!.toJson(),
+      if (request.preferenceContext != null)
+        'userPreferenceContext': request.preferenceContext!
+            .toSanitizedPromptContext(),
       'recentMessages': request.recentMessages
           .take(10)
           .map((m) => <String, Object?>{'role': m.role, 'content': m.content})
@@ -140,7 +156,7 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
     final data = json['data'] is Map
         ? Map<String, dynamic>.from(json['data'] as Map)
         : json;
-    return _normalizeStructuredOutput(
+    return responseProcessor.normalizeStructuredOutput(
       data,
       candidates: request.catalogCandidates,
       provider: 'python_agent',
@@ -208,7 +224,7 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
         ? ((parts.first as Map)['text'] as String? ?? '')
         : '';
 
-    return _parseLlmJsonOutput(
+    return responseProcessor.parseRawLlmOutput(
       rawText,
       candidates: request.catalogCandidates,
       provider: 'gemini',
@@ -264,7 +280,7 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
     final message = first is Map ? first['message'] : null;
     final rawText = message is Map ? (message['content'] as String? ?? '') : '';
 
-    return _parseLlmJsonOutput(
+    return responseProcessor.parseRawLlmOutput(
       rawText,
       candidates: request.catalogCandidates,
       provider: 'openai',
@@ -335,174 +351,6 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
     }
   }
 
-  AssistantGatewayResult _parseLlmJsonOutput(
-    String rawText, {
-    required List<AssistantTrackRecord> candidates,
-    required String provider,
-    required String modelVersion,
-  }) {
-    final trimmed = rawText.trim();
-    if (trimmed.isEmpty) {
-      throw const ServiceUnavailableException(
-        'The AI assistant returned an empty reply. Please try again.',
-        'ai_empty_response',
-      );
-    }
-
-    var jsonCandidate = trimmed;
-    final fenced = RegExp(r'```(?:json)?\s*([\s\S]*?)```').firstMatch(trimmed);
-    if (fenced != null && fenced.group(1) != null) {
-      jsonCandidate = fenced.group(1)!.trim();
-    }
-
-    try {
-      final decoded = jsonDecode(jsonCandidate);
-      if (decoded is Map<String, dynamic>) {
-        return _normalizeStructuredOutput(
-          decoded,
-          candidates: candidates,
-          provider: provider,
-          modelVersion: modelVersion,
-        );
-      }
-    } on FormatException {
-      // Fall back to plain conversational reply if provider returned plain text.
-    }
-
-    return AssistantGatewayResult(
-      replyText: trimmed,
-      intent: 'general',
-      badgeLabel: 'Music Assistant',
-      provider: provider,
-      modelVersion: modelVersion,
-      suggestedPrompts: _defaultFollowUpPrompts,
-    );
-  }
-
-  AssistantGatewayResult _normalizeStructuredOutput(
-    Map<String, dynamic> data, {
-    required List<AssistantTrackRecord> candidates,
-    required String provider,
-    required String modelVersion,
-  }) {
-    final replyText = (data['replyText'] as String? ?? '').trim();
-    if (replyText.isEmpty) {
-      throw const ServiceUnavailableException(
-        'The AI assistant returned an empty reply. Please try again.',
-        'ai_empty_response',
-      );
-    }
-
-    final intent = (data['intent'] as String? ?? 'general').trim();
-    final badgeLabel =
-        (data['badgeLabel'] as String?)?.trim().isNotEmpty == true
-        ? (data['badgeLabel'] as String).trim()
-        : _badgeForIntent(intent);
-
-    // Only allow track IDs that actually exist in our verified catalog
-    // candidates so the AI can never fabricate track IDs (SRS FR-AI-03).
-    final byId = <String, AssistantTrackRecord>{
-      for (final track in candidates) track.trackId: track,
-    };
-
-    AssistantProposalRecord? proposal;
-    final rawProposal = data['proposal'];
-    final rawTrackIds = data['recommendedTrackIds'];
-    final selectedTracks = <AssistantTrackRecord>[];
-    if (rawTrackIds is List) {
-      for (final id in rawTrackIds.whereType<String>()) {
-        final match = byId[id];
-        if (match != null &&
-            !selectedTracks.any((t) => t.trackId == match.trackId)) {
-          selectedTracks.add(match);
-        }
-      }
-    }
-    if (rawProposal is Map) {
-      final proposalMap = Map<String, dynamic>.from(rawProposal);
-      final rawPropTracks = proposalMap['trackIds'] ?? proposalMap['tracks'];
-      if (rawPropTracks is List) {
-        for (final entry in rawPropTracks) {
-          final id = entry is String
-              ? entry
-              : (entry is Map
-                    ? (entry['trackId'] as String? ?? entry['id'] as String?)
-                    : null);
-          if (id != null &&
-              byId.containsKey(id) &&
-              !selectedTracks.any((t) => t.trackId == id)) {
-            selectedTracks.add(byId[id]!);
-          }
-        }
-      }
-      if (selectedTracks.isNotEmpty) {
-        final durationSum = _computeTotalDuration(selectedTracks);
-        proposal = AssistantProposalRecord(
-          title: (proposalMap['title'] as String?)?.trim().isNotEmpty == true
-              ? (proposalMap['title'] as String).trim()
-              : 'Proposed Playlist',
-          subtitle: (proposalMap['subtitle'] as String?)?.trim(),
-          categoryLabel:
-              (proposalMap['categoryLabel'] as String?)?.trim().isNotEmpty ==
-                  true
-              ? (proposalMap['categoryLabel'] as String).trim()
-              : 'Playlist Proposal',
-          tracks: selectedTracks,
-          totalDurationSeconds: durationSum.totalSeconds,
-          hasApproximateDuration: durationSum.hasApproximate,
-        );
-      }
-    } else if (selectedTracks.isNotEmpty) {
-      final durationSum = _computeTotalDuration(selectedTracks);
-      proposal = AssistantProposalRecord(
-        title: 'Recommended Tracks',
-        categoryLabel: 'Catalogue Match',
-        tracks: selectedTracks,
-        totalDurationSeconds: durationSum.totalSeconds,
-        hasApproximateDuration: durationSum.hasApproximate,
-      );
-    }
-
-    AssistantStemPreviewRecord? stemPreview;
-    final rawStem = data['stemPreview'];
-    if (rawStem is Map) {
-      final parsed = AssistantStemPreviewRecord.fromMap(
-        Map<String, dynamic>.from(rawStem),
-      );
-      if (parsed.stems.isNotEmpty) {
-        stemPreview = AssistantStemPreviewRecord(
-          notice: parsed.notice,
-          isPreviewOnly:
-              true, // Always preview-only until real DSP pipeline exists
-          stems: parsed.stems,
-        );
-      }
-    }
-
-    final rawPrompts = data['suggestedPrompts'];
-    final suggestedPrompts = rawPrompts is List
-        ? rawPrompts
-              .whereType<String>()
-              .map((s) => s.trim())
-              .where((s) => s.isNotEmpty)
-              .take(4)
-              .toList(growable: false)
-        : _defaultFollowUpPrompts;
-
-    return AssistantGatewayResult(
-      replyText: replyText,
-      intent: intent,
-      badgeLabel: badgeLabel,
-      proposal: proposal,
-      stemPreview: stemPreview,
-      suggestedPrompts: suggestedPrompts.isEmpty
-          ? _defaultFollowUpPrompts
-          : suggestedPrompts,
-      provider: provider,
-      modelVersion: modelVersion,
-    );
-  }
-
   /// Deterministic, honest catalog-grounded assistant used when no external
   /// Python AI Agent or LLM API key is configured in backend `.env`.
   AssistantGatewayResult _buildCatalogGroundedReply(
@@ -511,8 +359,21 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
     final prompt = request.prompt.trim();
     final lower = prompt.toLowerCase();
     final tracks = request.catalogCandidates;
-    final activeTrackTitle = request.playbackContext?.activeTrackTitle;
-    final activeArtist = request.playbackContext?.activeArtistName;
+    final ctx = request.playbackContext;
+    final activeTrackTitle = ctx?.activeTrackTitle;
+    final activeArtist = ctx?.activeArtistName;
+
+    // 0. Context-aware queries about currently playing track, saved playlists,
+    //    favorites, local music, or online music (Phase 7.2 — strictly honest).
+    final contextReply = _tryBuildContextAwareReply(
+      lower: lower,
+      ctx: ctx,
+      tracks: tracks,
+      preferenceContext: request.preferenceContext,
+    );
+    if (contextReply != null) {
+      return contextReply;
+    }
 
     // 1. Stem / mix / EQ requests -> honest preview-only card (SRS Screen 01, FR-AI-03, FR-STUDIO-03)
     if (_matchesAny(lower, const <String>[
@@ -627,35 +488,85 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
       );
     }
 
-    // 3. Playlist proposal or song recommendation grounded strictly in MongoDB catalog
-    final isPlaylistRequest = _matchesAny(lower, const <String>[
-      'playlist',
-      'mix',
-      'arc',
-      'transition',
-      'queue',
-      'minutes',
-      'workout',
-      'focus',
-      'study',
-      'chill',
-      'sleep',
-      'night',
+    // 3. Mood-based, artist/genre discovery, song discovery, or playlist proposal
+    final isArtistDiscovery = _matchesAny(lower, const <String>[
+      'artist',
+      'artists',
+      'singer',
+      'band',
+      'musician',
+      'who sings',
+      'more from',
+      'more by',
+    ]);
+    final isGenreDiscovery = _matchesAny(lower, const <String>[
+      'genre',
+      'genres',
+      'style',
       'ambient',
       'lo-fi',
       'lofi',
       'techno',
       'synth',
       'acoustic',
-      'recommend',
-      'similar',
-      'suggest',
-      'find',
-      'songs',
-      'tracks',
-      'music',
-      'bpm',
+      'jazz',
+      'rock',
+      'pop',
+      'electronic',
+      'classical',
+      'sufi',
+      'indie',
+      'hip-hop',
+      'hip hop',
     ]);
+    final detectedMoodActivity = MoodActivityProfiles.detectFromPrompt(prompt);
+    final isMoodRequest =
+        detectedMoodActivity.mood != null ||
+        detectedMoodActivity.activity != null ||
+        _matchesAny(lower, const <String>[
+          'mood',
+          'vibe',
+          'feeling',
+          'stressed',
+          'concentration',
+          'workout',
+          'gym',
+          'focus',
+          'study',
+          'chill',
+          'relax',
+          'calm',
+          'sleep',
+          'night',
+          'happy',
+          'sad',
+          'energetic',
+          'upbeat',
+          'party',
+          'melancholy',
+          'drive',
+        ]);
+    final isPlaylistRequest =
+        isArtistDiscovery ||
+        isGenreDiscovery ||
+        isMoodRequest ||
+        _matchesAny(lower, const <String>[
+          'playlist',
+          'mix',
+          'arc',
+          'transition',
+          'queue',
+          'minutes',
+          'recommend',
+          'similar',
+          'suggest',
+          'find',
+          'discover',
+          'songs',
+          'tracks',
+          'music',
+          'bpm',
+        ]);
 
     if (isPlaylistRequest) {
       if (tracks.isEmpty) {
@@ -675,7 +586,7 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
         );
       }
 
-      final durationSum = _computeTotalDuration(tracks);
+      final durationSum = AiResponseProcessor.computeTotalDuration(tracks);
       final title = _deriveProposalTitle(prompt, tracks);
       final bpmValues = tracks
           .map((t) => t.bpm)
@@ -685,13 +596,67 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
           ? ' spanning ${bpmValues.reduce((a, b) => a < b ? a : b)}–${bpmValues.reduce((a, b) => a > b ? a : b)} BPM'
           : (bpmValues.length == 1 ? ' around ${bpmValues.first} BPM' : '');
 
+      final bool explicitPlaylist =
+          lower.contains('playlist') ||
+          lower.contains('mix') ||
+          lower.contains('arc');
+      final String intent;
+      final String badgeLabel;
+      final String categoryLabel;
+      final String replyLead;
+
+      if (explicitPlaylist) {
+        intent = 'playlist_proposal';
+        badgeLabel = 'Playlist Proposal';
+        categoryLabel = 'Playlist Proposal';
+        replyLead =
+            'I assembled a playlist proposal with ${tracks.length} catalogue ${tracks.length == 1 ? "track" : "tracks"}';
+      } else if (isArtistDiscovery) {
+        intent = 'track_recommendation';
+        badgeLabel = 'Artist Discovery';
+        categoryLabel = 'Artist Discovery';
+        final artistNames = tracks
+            .map((t) => t.artistName)
+            .toSet()
+            .take(3)
+            .join(', ');
+        replyLead =
+            'Here are ${tracks.length} catalogue ${tracks.length == 1 ? "track" : "tracks"} featuring $artistNames';
+      } else if (isMoodRequest) {
+        intent = 'track_recommendation';
+        final detectedLabel =
+            detectedMoodActivity.mood?.label ??
+            detectedMoodActivity.activity?.label;
+        badgeLabel = 'Mood Match';
+        categoryLabel = detectedLabel != null
+            ? '$detectedLabel Match'
+            : 'Mood Match';
+        replyLead =
+            detectedMoodActivity.mood != null &&
+                detectedMoodActivity.activity != null
+            ? 'Here are ${tracks.length} ${detectedMoodActivity.mood!.label.toLowerCase()} tracks tailored for ${detectedMoodActivity.activity!.label.toLowerCase()}'
+            : (detectedLabel != null
+                  ? 'Here are ${tracks.length} tracks curated for $detectedLabel'
+                  : 'Here are ${tracks.length} tracks suited to that mood');
+      } else if (isGenreDiscovery) {
+        intent = 'track_recommendation';
+        badgeLabel = 'Genre Discovery';
+        categoryLabel = 'Genre Discovery';
+        replyLead =
+            'Here are ${tracks.length} matching genre ${tracks.length == 1 ? "track" : "tracks"} from the Cadence catalogue';
+      } else {
+        intent = 'track_recommendation';
+        badgeLabel = 'Catalogue Match';
+        categoryLabel = 'Catalogue Match';
+        replyLead =
+            'I found ${tracks.length} catalogue ${tracks.length == 1 ? "track" : "tracks"} for your request';
+      }
+
       final proposal = AssistantProposalRecord(
         title: title,
         subtitle:
             'Proposed from ${tracks.length} catalogue ${tracks.length == 1 ? "track" : "tracks"}$bpmSummary',
-        categoryLabel: lower.contains('playlist') || lower.contains('arc')
-            ? 'Playlist Proposal'
-            : 'Catalogue Match',
+        categoryLabel: categoryLabel,
         tracks: tracks,
         totalDurationSeconds: durationSum.totalSeconds,
         hasApproximateDuration: durationSum.hasApproximate,
@@ -700,15 +665,15 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
       final durationText = _formatDuration(durationSum.totalSeconds);
       return AssistantGatewayResult(
         replyText:
-            'I assembled a proposal with ${tracks.length} catalogue ${tracks.length == 1 ? "track" : "tracks"} ($durationText${durationSum.hasApproximate ? " approx." : ""})$bpmSummary. Preview any track below, then confirm whether you want to load it into your queue or save it as a playlist.',
-        intent: 'playlist_proposal',
-        badgeLabel: 'Playlist Proposal',
+            '$replyLead ($durationText${durationSum.hasApproximate ? " approx." : ""})$bpmSummary. Preview any track below, then confirm whether you want to load it into your queue or save it as a playlist.',
+        intent: intent,
+        badgeLabel: badgeLabel,
         proposal: proposal,
         suggestedPrompts: const <String>[
           'Make it slower for late-night focus',
           'Suggest a higher-energy workout mix',
-          'Preview stem balance with punchier drums',
-          'Find similar tracks to track 1',
+          'Discover more artists like this',
+          'Show what is in my library',
         ],
         provider: 'catalog_assistant',
         modelVersion: config.resolvedModel,
@@ -817,23 +782,6 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
     return 'Cadence AI Playlist Proposal';
   }
 
-  static String _badgeForIntent(String intent) {
-    switch (intent) {
-      case 'playlist_proposal':
-        return 'Playlist Proposal';
-      case 'track_recommendation':
-        return 'Catalogue Match';
-      case 'stem_preview':
-        return 'Stem Preview';
-      case 'music_info':
-        return 'Music Guide';
-      case 'clarification':
-        return 'Clarification';
-      default:
-        return 'Music Assistant';
-    }
-  }
-
   static bool _matchesAny(String text, List<String> needles) {
     for (final needle in needles) {
       if (text.contains(needle)) return true;
@@ -841,14 +789,274 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
     return false;
   }
 
+  AssistantGatewayResult? _tryBuildContextAwareReply({
+    required String lower,
+    required AssistantPlaybackContextDto? ctx,
+    required List<AssistantTrackRecord> tracks,
+    required UserPreferenceContext? preferenceContext,
+  }) {
+    final isRecommendationLikeQuery = _matchesAny(lower, const <String>[
+      'recommend',
+      'suggest',
+      'similar',
+      'like my',
+      'find',
+      'discover',
+    ]);
+
+    // A. Currently playing song / artist query
+    if (!isRecommendationLikeQuery &&
+        _matchesAny(lower, const <String>[
+          'what is playing',
+          "what's playing",
+          'currently playing',
+          'current song',
+          'current track',
+          'current artist',
+          'what am i listening to',
+        ])) {
+      if (ctx?.activeTrackTitle != null &&
+          ctx!.activeTrackTitle!.trim().isNotEmpty) {
+        final artistPart = ctx.activeArtistName != null
+            ? ' by ${ctx.activeArtistName}'
+            : '';
+        final albumPart = ctx.activeAlbumTitle != null
+            ? ' from "${ctx.activeAlbumTitle}"'
+            : '';
+        final statusPart = ctx.playbackStatus != null
+            ? ' (status: ${ctx.playbackStatus})'
+            : '';
+        return AssistantGatewayResult(
+          replyText:
+              'You are currently listening to "${ctx.activeTrackTitle}"$artistPart$albumPart$statusPart. Ask me for similar tracks or a mood playlist inspired by this song.',
+          intent: 'music_info',
+          badgeLabel: 'Now Playing',
+          suggestedPrompts: const <String>[
+            'Recommend tracks similar to what I am playing',
+            'Build a playlist around this artist',
+            'Show my saved playlists',
+            'What are my favorite tracks?',
+          ],
+          provider: 'catalog_assistant',
+          modelVersion: config.resolvedModel,
+        );
+      }
+      return AssistantGatewayResult(
+        replyText: 'No track is currently active in the player. Start playing any local or online song, or ask me to recommend tracks from the catalogue.',
+        intent: 'music_info',
+        badgeLabel: 'Now Playing',
+        suggestedPrompts: const <String>[
+          'Recommend relaxing ambient tracks',
+          'Show what is in my library',
+          'Build an upbeat workout mix',
+        ],
+        provider: 'catalog_assistant',
+        modelVersion: config.resolvedModel,
+      );
+    }
+
+    // B. User's saved playlists query
+    if (_matchesAny(lower, const <String>[
+      'my playlist',
+      'my playlists',
+      'saved playlist',
+      'saved playlists',
+      'list playlists',
+    ])) {
+      final playlists = ctx?.savedPlaylistNames ?? const <String>[];
+      if (playlists.isNotEmpty) {
+        final summary = playlists.take(8).join(', ');
+        return AssistantGatewayResult(
+          replyText:
+              'I can see ${playlists.length} saved ${playlists.length == 1 ? "playlist" : "playlists"} in your current session: $summary. Would you like me to propose a new playlist or suggest tracks to complement one of them?',
+          intent: 'music_info',
+          badgeLabel: 'Your Playlists',
+          suggestedPrompts: const <String>[
+            'Create a late-night focus playlist',
+            'Recommend tracks for a workout playlist',
+            'What are my favorite tracks?',
+          ],
+          provider: 'catalog_assistant',
+          modelVersion: config.resolvedModel,
+        );
+      }
+      return AssistantGatewayResult(
+        replyText: 'No saved playlists are currently loaded in this session. Open your Playlists tab to refresh them, or ask me to propose a new playlist you can review and save.',
+        intent: 'music_info',
+        badgeLabel: 'Your Playlists',
+        suggestedPrompts: const <String>[
+          'Create a calm acoustic study playlist',
+          'Build an energetic workout mix',
+          'Show what is in my library',
+        ],
+        provider: 'catalog_assistant',
+        modelVersion: config.resolvedModel,
+      );
+    }
+
+    // C. User's favorite / liked tracks query (only when asking to list/show them,
+    //    not when asking to recommend songs *like* their favorites)
+    if (!isRecommendationLikeQuery &&
+        _matchesAny(lower, const <String>[
+          'my favorite',
+          'my favourites',
+          'favorite tracks',
+          'favorite songs',
+          'liked songs',
+          'liked tracks',
+        ])) {
+      final favorites = ctx?.favoriteTrackSamples ?? const <String>[];
+      if (favorites.isNotEmpty) {
+        final summary = favorites.take(6).join(', ');
+        return AssistantGatewayResult(
+          replyText:
+              'Here are favorite tracks currently available in your session: $summary. Ask me to find similar songs or build a playlist inspired by your favorites.',
+          intent: 'music_info',
+          badgeLabel: 'Your Favorites',
+          suggestedPrompts: const <String>[
+            'Recommend tracks similar to my favorites',
+            'Build a playlist from my taste',
+            'Show my saved playlists',
+          ],
+          provider: 'catalog_assistant',
+          modelVersion: config.resolvedModel,
+        );
+      }
+      return AssistantGatewayResult(
+        replyText: 'No favorite tracks are currently loaded in your session. Like songs in your library or local music to personalize recommendations.',
+        intent: 'music_info',
+        badgeLabel: 'Your Favorites',
+        suggestedPrompts: const <String>[
+          'Recommend ambient or lo-fi tracks',
+          'Discover trending music',
+          'Show what is in my library',
+        ],
+        provider: 'catalog_assistant',
+        modelVersion: config.resolvedModel,
+      );
+    }
+
+    // D. Local music / online music / general library query
+    if (_matchesAny(lower, const <String>[
+      'my library',
+      'in my library',
+      'local music',
+      'local songs',
+      'local tracks',
+      'online music',
+      'available music',
+    ])) {
+      final parts = <String>[];
+      if (ctx?.localTrackCount != null && ctx!.localTrackCount! > 0) {
+        final sampleText = ctx.localTrackSamples.isNotEmpty
+            ? ' (including ${ctx.localTrackSamples.take(3).join(", ")})'
+            : '';
+        parts.add(
+          '${ctx.localTrackCount} local ${ctx.localTrackCount == 1 ? "track" : "tracks"}$sampleText',
+        );
+      }
+      if (ctx?.onlineTrackCount != null && ctx!.onlineTrackCount! > 0) {
+        final genreText = ctx.onlineGenres.isNotEmpty
+            ? ' across genres like ${ctx.onlineGenres.take(4).join(", ")}'
+            : '';
+        parts.add(
+          '${ctx.onlineTrackCount} online discovery ${ctx.onlineTrackCount == 1 ? "track" : "tracks"}$genreText',
+        );
+      }
+      if (ctx?.savedPlaylistNames.isNotEmpty == true) {
+        parts.add(
+          '${ctx!.savedPlaylistNames.length} saved ${ctx.savedPlaylistNames.length == 1 ? "playlist" : "playlists"}',
+        );
+      }
+      if (ctx?.favoriteTrackSamples.isNotEmpty == true) {
+        parts.add(
+          '${ctx!.favoriteTrackSamples.length} loaded favorite ${ctx.favoriteTrackSamples.length == 1 ? "track" : "tracks"}',
+        );
+      }
+
+      if (parts.isEmpty) {
+        return AssistantGatewayResult(
+          replyText: 'No local tracks, online discovery feed, or saved playlists are loaded in your current session context yet. Open your Library or Online Music tab to sync them, or ask me to search the Cadence catalogue.',
+          intent: 'music_info',
+          badgeLabel: 'Music Library',
+          suggestedPrompts: const <String>[
+            'Recommend relaxing evening music',
+            'Find ambient or lo-fi tracks',
+            'Build an upbeat workout mix',
+          ],
+          provider: 'catalog_assistant',
+          modelVersion: config.resolvedModel,
+        );
+      }
+
+      final prefNote =
+          (preferenceContext != null &&
+              preferenceContext.canPersonalize &&
+              preferenceContext.effectiveGenres.isNotEmpty)
+          ? ' Your preferred genres include ${preferenceContext.effectiveGenres.take(4).join(", ")}.'
+          : '';
+      return AssistantGatewayResult(
+        replyText:
+            'In your current Cadence session I can see ${parts.join("; ")}.$prefNote Tell me a mood, genre, or artist and I can recommend matching tracks for you to preview.',
+        intent: 'music_info',
+        badgeLabel: 'Music Library',
+        suggestedPrompts: const <String>[
+          'Recommend tracks matching my taste',
+          'Create a late-night focus playlist',
+          'What is currently playing?',
+        ],
+        provider: 'catalog_assistant',
+        modelVersion: config.resolvedModel,
+      );
+    }
+
+    return null;
+  }
+
   static String _buildUserTurnWithContext(AssistantGatewayRequest request) {
     final buffer = StringBuffer()..writeln('User request: ${request.prompt}');
     final ctx = request.playbackContext;
-    if (ctx != null && ctx.activeTrackTitle != null) {
-      buffer.writeln(
-        'Currently playing: ${ctx.activeTrackTitle}'
-        '${ctx.activeArtistName != null ? " by ${ctx.activeArtistName}" : ""}',
-      );
+    if (ctx != null) {
+      if (ctx.activeTrackTitle != null) {
+        buffer.writeln(
+          'Currently playing: ${ctx.activeTrackTitle}'
+          '${ctx.activeArtistName != null ? " by ${ctx.activeArtistName}" : ""}'
+          '${ctx.playbackStatus != null ? " (${ctx.playbackStatus})" : ""}',
+        );
+      }
+      if (ctx.localTrackCount != null && ctx.localTrackCount! > 0) {
+        buffer.writeln(
+          'Local music available: ${ctx.localTrackCount} tracks'
+          '${ctx.localTrackSamples.isNotEmpty ? " (${ctx.localTrackSamples.take(4).join("; ")})" : ""}',
+        );
+      }
+      if (ctx.onlineTrackCount != null && ctx.onlineTrackCount! > 0) {
+        buffer.writeln(
+          'Online discovery loaded: ${ctx.onlineTrackCount} tracks'
+          '${ctx.onlineGenres.isNotEmpty ? " | genres: ${ctx.onlineGenres.take(5).join(", ")}" : ""}',
+        );
+      }
+      if (ctx.savedPlaylistNames.isNotEmpty) {
+        buffer.writeln(
+          'User saved playlists: ${ctx.savedPlaylistNames.take(8).join(", ")}',
+        );
+      }
+      if (ctx.favoriteTrackSamples.isNotEmpty) {
+        buffer.writeln(
+          'User favorite tracks: ${ctx.favoriteTrackSamples.take(6).join("; ")}',
+        );
+      }
+    }
+    final prefs = request.preferenceContext;
+    if (prefs != null && prefs.canPersonalize) {
+      if (prefs.effectiveGenres.isNotEmpty) {
+        buffer.writeln(
+          'User preferred genres: ${prefs.effectiveGenres.join(", ")}',
+        );
+      }
+      if (prefs.preferredLanguage.isNotEmpty) {
+        buffer.writeln('User preferred language: ${prefs.preferredLanguage}');
+      }
     }
     if (request.catalogCandidates.isNotEmpty) {
       buffer.writeln(

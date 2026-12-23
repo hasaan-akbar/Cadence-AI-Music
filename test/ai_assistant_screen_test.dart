@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cadence_ai/core/network/network_exceptions.dart';
 import 'package:cadence_ai/core/theme/app_theme.dart';
+import 'package:cadence_ai/features/ai_assistant/models/assistant_conversation_model.dart';
 import 'package:cadence_ai/features/ai_assistant/models/assistant_response_model.dart';
 import 'package:cadence_ai/features/ai_assistant/models/chat_message_model.dart';
 import 'package:cadence_ai/features/ai_assistant/providers/assistant_provider.dart';
@@ -31,6 +32,7 @@ class _FakeAssistantRepository extends AssistantRepository {
   Future<AssistantHistoryPayload> fetchHistory({
     required String accessToken,
     int limit = 50,
+    String? conversationId,
   }) async {
     return AssistantHistoryPayload(
       messages: initialMessages,
@@ -50,6 +52,7 @@ class _FakeAssistantRepository extends AssistantRepository {
   Future<AssistantResponseModel> askAssistant(
     String prompt, {
     String? accessToken,
+    String? conversationId,
     String? idempotencyKey,
     Map<String, dynamic>? playbackContext,
   }) async {
@@ -131,7 +134,33 @@ class _FakeAssistantRepository extends AssistantRepository {
   }
 
   @override
-  Future<int> clearHistory({required String accessToken}) async {
+  Future<List<AssistantConversationModel>> listConversations({
+    required String accessToken,
+    int limit = 20,
+    bool includeArchived = false,
+  }) async {
+    return const <AssistantConversationModel>[];
+  }
+
+  @override
+  Future<AssistantConversationModel> createConversation({
+    required String accessToken,
+    String? title,
+  }) async {
+    final now = DateTime.now();
+    return AssistantConversationModel(
+      id: 'conv_test_1',
+      title: title ?? 'New Conversation',
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
+  @override
+  Future<int> clearHistory({
+    required String accessToken,
+    String? conversationId,
+  }) async {
     clearCalls++;
     initialMessages = const <ChatMessageModel>[];
     return 2;

@@ -1,6 +1,6 @@
 import 'package:shelf_router/shelf_router.dart';
 
-import '../features/music/controllers/music_controller.dart';
+import '../controllers/music_controller.dart';
 
 /// Registers online music discovery and streaming endpoints under `/api/v1/music`.
 ///
@@ -16,8 +16,7 @@ import '../features/music/controllers/music_controller.dart';
 /// - `GET /api/v1/music/online/albums/<id>`
 /// - `GET /api/v1/music/online/albums/<id>/tracks`
 class MusicRoutes {
-  const MusicRoutes({required MusicController controller})
-    : _controller = controller;
+  const MusicRoutes({required this._controller});
 
   final MusicController _controller;
 

@@ -523,17 +523,40 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
                           children: [
                             Row(
                               children: [
+                                PlaylistCover(
+                                  coverUrl: previewTrack.artworkUrl,
+                                  size: 32,
+                                  borderRadius: 6,
+                                  seedKey: previewTrack.id,
+                                ),
+                                const SizedBox(width: 8),
                                 Expanded(
-                                  child: Text(
-                                    'Track ${(safeIdx + 1).toString().padLeft(2, '0')}: ${previewTrack.title}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontFamily: AppFonts.interactive,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: _textPrimary,
-                                    ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        previewTrack.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontFamily: AppFonts.interactive,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: _textPrimary,
+                                        ),
+                                      ),
+                                      Text(
+                                        previewTrack.artistName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontFamily: AppFonts.primary,
+                                          fontSize: 11,
+                                          color: _textSecondary,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                                 const SizedBox(width: 6),

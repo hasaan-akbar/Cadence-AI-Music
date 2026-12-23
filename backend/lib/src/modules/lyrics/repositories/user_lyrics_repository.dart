@@ -58,16 +58,8 @@ class MongoUserLyricsRepository implements UserLyricsRepository {
 
   final MongoConnection _connection;
 
-  DbCollection _collection() {
-    try {
-      return _connection.collection(DatabaseCollections.userLyrics);
-    } on StateError {
-      throw const ServiceUnavailableException(
-        'Database service is temporarily unavailable.',
-        'database_unavailable',
-      );
-    }
-  }
+  Future<DbCollection> _collection() =>
+      _connection.getCollection(DatabaseCollections.userLyrics);
 
   Future<T> _guardMongo<T>(Future<T> Function() action) async {
     try {
@@ -85,7 +77,8 @@ class MongoUserLyricsRepository implements UserLyricsRepository {
   @override
   Future<UserLyricsRecord> create(UserLyricsRecord record) {
     return _guardMongo(() async {
-      await _collection().insertOne(record.toMongoMap());
+      final collection = await _collection();
+      await collection.insertOne(record.toMongoMap());
       return record;
     });
   }
@@ -130,7 +123,7 @@ class MongoUserLyricsRepository implements UserLyricsRepository {
         _ => true,
       };
 
-      final collection = _collection();
+      final collection = await _collection();
       final total = await collection.count(filter);
       final skip = (page - 1) * limit;
 
@@ -160,7 +153,8 @@ class MongoUserLyricsRepository implements UserLyricsRepository {
     required String userId,
   }) {
     return _guardMongo(() async {
-      final doc = await _collection().findOne(
+      final collection = await _collection();
+      final doc = await collection.findOne(
         where.eq('lyricsId', lyricsId).eq('userId', userId),
       );
       if (doc == null) return null;
@@ -174,7 +168,7 @@ class MongoUserLyricsRepository implements UserLyricsRepository {
     int? expectedVersion,
   }) {
     return _guardMongo(() async {
-      final collection = _collection();
+      final collection = await _collection();
       final selector = where
           .eq('lyricsId', updatedRecord.lyricsId)
           .eq('userId', updatedRecord.userId);
@@ -240,7 +234,8 @@ class MongoUserLyricsRepository implements UserLyricsRepository {
     required String userId,
   }) {
     return _guardMongo(() async {
-      final result = await _collection().deleteOne(
+      final collection = await _collection();
+      final result = await collection.deleteOne(
         where.eq('lyricsId', lyricsId).eq('userId', userId),
       );
       return result.nRemoved > 0;
@@ -255,7 +250,7 @@ class MongoUserLyricsRepository implements UserLyricsRepository {
     required DateTime updatedAt,
   }) {
     return _guardMongo(() async {
-      final collection = _collection();
+      final collection = await _collection();
       final result = await collection.updateOne(
         where.eq('lyricsId', lyricsId).eq('userId', userId),
         ModifierBuilder()

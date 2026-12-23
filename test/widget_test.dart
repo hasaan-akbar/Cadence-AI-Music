@@ -76,12 +76,10 @@ class _ScriptedAuthRepository extends AuthRepository {
   _ScriptedAuthRepository({
     this.signInError,
     this.registerError,
-    this.resetError,
   });
 
   final Object? signInError;
   final Object? registerError;
-  final Object? resetError;
   final List<String> calls = <String>[];
 
   @override
@@ -116,7 +114,6 @@ class _ScriptedAuthRepository extends AuthRepository {
   @override
   Future<void> sendPasswordReset(String email) async {
     calls.add('reset:$email');
-    if (resetError != null) throw resetError!;
   }
 }
 
@@ -303,6 +300,7 @@ void main() {
 
     testWidgets('mini-player appears when a track is loaded', (tester) async {
       final player = PlayerProvider();
+      addTearDown(player.dispose);
       await tester.pumpWidget(_shellApp(player));
       await tester.pumpAndSettle();
       expect(find.byType(MiniPlayer), findsNothing);

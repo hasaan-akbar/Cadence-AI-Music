@@ -42,7 +42,7 @@ class MongoInsightsRepository implements InsightsRepository {
     required String userId,
     DateTime? sinceUtc,
   }) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.listeningHistory,
     );
     var selector = where.eq('userId', userId);
@@ -59,7 +59,7 @@ class MongoInsightsRepository implements InsightsRepository {
     Set<String> trackIds,
   ) async {
     if (trackIds.isEmpty) return const <String, InsightsTrackMetadata>{};
-    final tracks = _connection.collection(DatabaseCollections.tracks);
+    final tracks = await _connection.getCollection(DatabaseCollections.tracks);
     final docs = await tracks
         .find(where.oneFrom('trackId', trackIds.toList(growable: false)))
         .toList();
@@ -75,7 +75,7 @@ class MongoInsightsRepository implements InsightsRepository {
     Set<String> artistIds,
   ) async {
     if (artistIds.isEmpty) return const <String, InsightsArtistMetadata>{};
-    final artists = _connection.collection(DatabaseCollections.artists);
+    final artists = await _connection.getCollection(DatabaseCollections.artists);
     final docs = await artists
         .find(where.oneFrom('artistId', artistIds.toList(growable: false)))
         .toList();
@@ -88,7 +88,7 @@ class MongoInsightsRepository implements InsightsRepository {
 
   @override
   Future<int> countUserLikedTracks(String userId) async {
-    final liked = _connection.collection(DatabaseCollections.likedTracks);
+    final liked = await _connection.getCollection(DatabaseCollections.likedTracks);
     return liked.count(where.eq('userId', userId));
   }
 
@@ -97,7 +97,7 @@ class MongoInsightsRepository implements InsightsRepository {
     required String userId,
     DateTime? sinceUtc,
   }) async {
-    final tasks = _connection.collection(DatabaseCollections.aiTasks);
+    final tasks = await _connection.getCollection(DatabaseCollections.aiTasks);
     var selector = where.eq('userId', userId);
     if (sinceUtc != null) {
       selector = selector.gte('createdAt', sinceUtc.toUtc());
@@ -112,7 +112,7 @@ class MongoInsightsRepository implements InsightsRepository {
 
   @override
   Future<void> saveInsightsSnapshot(ListeningInsightsSnapshot snapshot) async {
-    final collection = _connection.collection(
+    final collection = await _connection.getCollection(
       DatabaseCollections.listeningInsights,
     );
     await collection.replaceOne(

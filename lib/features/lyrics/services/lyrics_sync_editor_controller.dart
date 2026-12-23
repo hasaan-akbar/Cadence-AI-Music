@@ -36,11 +36,10 @@ class LyricsSyncEditorController extends ChangeNotifier {
     LyricsModel? trackLyrics,
     LyricsSyncService? syncService,
     LyricsSyncDraftService? draftService,
-    Duration autosaveDebounce = const Duration(milliseconds: 800),
+    this._autosaveDebounce = const Duration(milliseconds: 800),
     int initialStepMs = 100,
   }) : _syncService = syncService ?? const LyricsSyncService(),
        _draftService = draftService ?? LyricsSyncDraftService(),
-       _autosaveDebounce = autosaveDebounce,
        _userLyrics = userLyrics,
        _trackLyrics = trackLyrics,
        _stepMs = initialStepMs > 0 ? initialStepMs : 100 {

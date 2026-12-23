@@ -290,6 +290,45 @@ class DatabaseIndexes {
       sparse: true,
     ),
     const IndexDefinition(
+      collection: DatabaseCollections.assistantMessages,
+      name: 'idx_assistant_messages_user_conversation_created',
+      keys: <String, Object>{'userId': 1, 'conversationId': 1, 'createdAt': 1},
+      sparse: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.assistantConversations,
+      name: 'idx_assistant_conversations_id_unique',
+      keys: <String, Object>{'conversationId': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.assistantConversations,
+      name: 'idx_assistant_conversations_user_updated',
+      keys: <String, Object>{'userId': 1, 'updatedAt': -1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.recommendationSnapshots,
+      name: 'idx_recommendation_snapshots_user_category_unique',
+      keys: <String, Object>{'userId': 1, 'category': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.personalizationEvents,
+      name: 'idx_personalization_events_id_unique',
+      keys: <String, Object>{'eventId': 1},
+      unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.personalizationEvents,
+      name: 'idx_personalization_events_user_occurred',
+      keys: <String, Object>{'userId': 1, 'occurredAt': -1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.personalizationEvents,
+      name: 'idx_personalization_events_user_type_occurred',
+      keys: <String, Object>{'userId': 1, 'eventType': 1, 'occurredAt': -1},
+    ),
+    const IndexDefinition(
       collection: DatabaseCollections.radioStations,
       name: 'idx_radio_stations_station_id_unique',
       keys: <String, Object>{'stationId': 1},

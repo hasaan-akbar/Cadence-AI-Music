@@ -1600,7 +1600,7 @@ class _OnlineSearchResultsSection extends StatelessWidget {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: online.searchResults.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final track = online.searchResults[index];
                   final isActive = currentTrackId == 'jamendo_${track.id}';

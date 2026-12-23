@@ -39,7 +39,7 @@ class MongoSponsoredAudioRepository implements SponsoredAudioRepository {
 
   @override
   Future<UserSponsoredStateRecord> getUserSponsoredState(String userId) async {
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final doc = await users.findOne(where.eq('userId', userId));
     if (doc == null) return const UserSponsoredStateRecord();
 
@@ -78,7 +78,7 @@ class MongoSponsoredAudioRepository implements SponsoredAudioRepository {
     required String userId,
     required bool consentAccepted,
   }) async {
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     final now = DateTime.now().toUtc();
     await users.updateOne(
       where.eq('userId', userId),
@@ -109,7 +109,7 @@ class MongoSponsoredAudioRepository implements SponsoredAudioRepository {
       offer,
       ...current.savedOffers.where((o) => o.campaignId != offer.campaignId),
     ];
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     await users.updateOne(
       where.eq('userId', userId),
       modify
@@ -131,7 +131,7 @@ class MongoSponsoredAudioRepository implements SponsoredAudioRepository {
     final updated = current.savedOffers
         .where((o) => o.campaignId != campaignId)
         .toList(growable: false);
-    final users = _connection.collection(DatabaseCollections.users);
+    final users = await _connection.getCollection(DatabaseCollections.users);
     await users.updateOne(
       where.eq('userId', userId),
       modify

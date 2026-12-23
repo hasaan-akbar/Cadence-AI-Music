@@ -56,7 +56,7 @@ class MongoStudioRepository implements StudioRepository {
     required String userId,
     int limit = 20,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.aiTasks);
+    final collection = await _connection.getCollection(DatabaseCollections.aiTasks);
     final docs = await collection
         .find(
           where
@@ -70,7 +70,7 @@ class MongoStudioRepository implements StudioRepository {
 
   @override
   Future<StudioTaskRecord?> findTaskById(String taskId) async {
-    final collection = _connection.collection(DatabaseCollections.aiTasks);
+    final collection = await _connection.getCollection(DatabaseCollections.aiTasks);
     final doc = await collection.findOne(where.eq('taskId', taskId));
     if (doc == null) return null;
     return StudioTaskRecord.fromDocument(doc);
@@ -81,7 +81,7 @@ class MongoStudioRepository implements StudioRepository {
     required String userId,
     required String idempotencyKey,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.aiTasks);
+    final collection = await _connection.getCollection(DatabaseCollections.aiTasks);
     final doc = await collection.findOne(
       where.eq('userId', userId).eq('idempotencyKey', idempotencyKey),
     );
@@ -91,14 +91,14 @@ class MongoStudioRepository implements StudioRepository {
 
   @override
   Future<StudioTaskRecord> saveTask(StudioTaskRecord task) async {
-    final collection = _connection.collection(DatabaseCollections.aiTasks);
+    final collection = await _connection.getCollection(DatabaseCollections.aiTasks);
     await collection.insertOne(task.toDocument());
     return task;
   }
 
   @override
   Future<StudioTaskRecord> updateTask(StudioTaskRecord task) async {
-    final collection = _connection.collection(DatabaseCollections.aiTasks);
+    final collection = await _connection.getCollection(DatabaseCollections.aiTasks);
     await collection.replaceOne(
       where.eq('taskId', task.taskId).eq('userId', task.userId),
       task.toDocument(),
@@ -112,7 +112,7 @@ class MongoStudioRepository implements StudioRepository {
     required String taskId,
     required String userId,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.aiTasks);
+    final collection = await _connection.getCollection(DatabaseCollections.aiTasks);
     final result = await collection.deleteOne(
       where.eq('taskId', taskId).eq('userId', userId),
     );
@@ -121,7 +121,7 @@ class MongoStudioRepository implements StudioRepository {
 
   @override
   Future<CatalogTrackRecord?> findTrackById(String trackId) async {
-    final collection = _connection.collection(DatabaseCollections.tracks);
+    final collection = await _connection.getCollection(DatabaseCollections.tracks);
     final doc = await collection.findOne(where.eq('trackId', trackId));
     if (doc == null) return null;
     return CatalogTrackRecord.fromDocument(doc);
@@ -131,7 +131,7 @@ class MongoStudioRepository implements StudioRepository {
   Future<List<CatalogTrackRecord>> fetchSelectableTracks({
     int limit = 12,
   }) async {
-    final collection = _connection.collection(DatabaseCollections.tracks);
+    final collection = await _connection.getCollection(DatabaseCollections.tracks);
     final docs = await collection
         .find(where.sortBy('trendingScore', descending: true).limit(limit))
         .toList();
@@ -143,7 +143,7 @@ class MongoStudioRepository implements StudioRepository {
 
   @override
   Future<CatalogTrackRecord?> findHiddenGemTrack() async {
-    final collection = _connection.collection(DatabaseCollections.tracks);
+    final collection = await _connection.getCollection(DatabaseCollections.tracks);
     final docs = await collection
         .find(
           where
@@ -169,7 +169,7 @@ class MongoStudioRepository implements StudioRepository {
   }) async {
     final trackIds = <String>{};
 
-    final historyCollection = _connection.collection(
+    final historyCollection = await _connection.getCollection(
       DatabaseCollections.listeningHistory,
     );
     final historyDocs = await historyCollection
@@ -187,7 +187,7 @@ class MongoStudioRepository implements StudioRepository {
       }
     }
 
-    final likedCollection = _connection.collection(
+    final likedCollection = await _connection.getCollection(
       DatabaseCollections.likedTracks,
     );
     final likedDocs = await likedCollection
@@ -202,7 +202,7 @@ class MongoStudioRepository implements StudioRepository {
 
     if (trackIds.isEmpty) return const <CatalogTrackRecord>[];
 
-    final tracksCollection = _connection.collection(DatabaseCollections.tracks);
+    final tracksCollection = await _connection.getCollection(DatabaseCollections.tracks);
     final trackDocs = await tracksCollection
         .find(where.oneFrom('trackId', trackIds.take(limit).toList()))
         .toList();
