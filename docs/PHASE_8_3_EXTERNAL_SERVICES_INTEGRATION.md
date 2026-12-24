@@ -53,7 +53,7 @@ The Python Lyrics Service (`cadence_ai/python_lyrics_service`) remains an **inde
 | **Root Directory** | `python_lyrics_service` |
 | **Runtime** | `Docker` |
 | **Dockerfile Path** | `./Dockerfile` (honors Render-injected `PORT`) |
-| **Health Check Path** | `/health/live` |
+| **Health Check Path** | `/healthz` |
 
 ### Required Python Service Environment Variables
 | Key | Value / Format | Notes |

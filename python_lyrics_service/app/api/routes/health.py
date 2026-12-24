@@ -18,6 +18,26 @@ router = APIRouter(tags=["health"])
 
 
 @router.get(
+    "/healthz",
+    summary="Render / platform lightweight health check",
+)
+async def get_healthz(
+    request: Request,
+    response: Response,
+) -> dict[str, str]:
+    """Lightweight unauthenticated health check for Render and container probes.
+
+    Returns ``200 OK`` with ``{"status": "ok"}`` once application lifespan
+    startup has completed, or ``503 Service Unavailable`` while starting.
+    Never exposes API keys, configuration, or internal infrastructure details.
+    """
+    if not bool(getattr(request.app.state, "ready", False)):
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "starting"}
+    return {"status": "ok"}
+
+
+@router.get(
     "/health",
     response_model=SuccessResponse[HealthStatusData],
     summary="Service health metadata",

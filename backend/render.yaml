@@ -66,7 +66,7 @@ services:
     runtime: docker
     dockerfilePath: ../python_lyrics_service/Dockerfile
     dockerContext: ../python_lyrics_service
-    healthCheckPath: /health/live
+    healthCheckPath: /healthz
     autoDeploy: true
     envVars:
       - key: SERVICE_ENV

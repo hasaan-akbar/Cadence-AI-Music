@@ -82,6 +82,15 @@ def test_readiness_endpoint_returns_503_when_internal_key_missing() -> None:
     assert body["data"]["checks"]["internal_auth"] == "unconfigured"
 
 
+def test_healthz_endpoint_returns_200_without_auth_or_secrets(client: TestClient) -> None:
+    response = client.get("/healthz")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+    assert "x-request-id" in response.headers
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
 def test_production_disables_public_openapi_docs() -> None:
     prod_settings = Settings(
         _env_file=None,
@@ -95,8 +104,11 @@ def test_production_disables_public_openapi_docs() -> None:
         docs_res = prod_client.get("/docs")
         openapi_res = prod_client.get("/openapi.json")
         health_res = prod_client.get("/health")
+        healthz_res = prod_client.get("/healthz")
 
     assert docs_res.status_code == 404
     assert openapi_res.status_code == 404
     assert health_res.status_code == 200
+    assert healthz_res.status_code == 200
+    assert healthz_res.json() == {"status": "ok"}
     assert "strict-transport-security" in health_res.headers
