@@ -36,7 +36,12 @@ class ApiRouter {
     final router = routeRegistry.buildRouter();
     final limiter = rateLimiter ?? SlidingWindowRateLimiter();
     return const Pipeline()
-        .addMiddleware(requestLoggingMiddleware(sink: logSink))
+        .addMiddleware(
+          requestLoggingMiddleware(
+            sink: logSink,
+            structuredJson: config.isProduction,
+          ),
+        )
         .addMiddleware(
           securityHeadersMiddleware(
             isProduction: config.isProduction,
@@ -57,9 +62,7 @@ class ApiRouter {
           ),
         )
         .addMiddleware(
-          requestGuardMiddleware(
-            requireContentTypeHeader: config.isProduction,
-          ),
+          requestGuardMiddleware(requireContentTypeHeader: config.isProduction),
         )
         .addHandler(router.call);
   }

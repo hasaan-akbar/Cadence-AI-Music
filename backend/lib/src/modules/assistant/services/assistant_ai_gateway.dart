@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../../config/app_config.dart';
+import '../../../security/circuit_breaker.dart';
 import '../../../security/url_safety.dart';
 import '../../../shared/exceptions/api_exception.dart';
 import '../dto/send_assistant_message_dto.dart';
@@ -79,11 +80,23 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
   ConfiguredAssistantAiGateway({
     required this.config,
     HttpClient? httpClient,
+    CircuitBreaker? circuitBreaker,
+    this.fallbackToCatalogOnOutage = true,
     this.responseProcessor = const AiResponseProcessor(),
-  }) : _httpClient = httpClient ?? HttpClient();
+  }) : _ownsHttpClient = httpClient == null,
+       _circuitBreaker = circuitBreaker ?? CircuitBreaker(),
+       _httpClient =
+           httpClient ??
+           (HttpClient()
+             ..connectionTimeout = Duration(
+               seconds: config.timeoutSeconds.clamp(5, 60),
+             ));
 
   final AiProviderConfig config;
+  final bool _ownsHttpClient;
   final HttpClient _httpClient;
+  final CircuitBreaker _circuitBreaker;
+  final bool fallbackToCatalogOnOutage;
   final AiResponseProcessor responseProcessor;
 
   @override
@@ -95,6 +108,20 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
   @override
   bool get isExternalConfigured => config.isExternalConfigured;
 
+  /// Sanitized availability summary safe for health endpoints and diagnostics.
+  Map<String, Object?> availabilityStatus() => <String, Object?>{
+    'provider': activeProvider,
+    'externalConfigured': isExternalConfigured,
+    'circuit': _circuitBreaker.toStatusJson(),
+  };
+
+  /// Releases the internally owned [HttpClient] on server shutdown.
+  void close({bool force = false}) {
+    if (_ownsHttpClient) {
+      _httpClient.close(force: force);
+    }
+  }
+
   Duration get _timeout =>
       Duration(seconds: config.timeoutSeconds.clamp(5, 60));
 
@@ -102,15 +129,38 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
   Future<AssistantGatewayResult> generateReply(
     AssistantGatewayRequest request,
   ) async {
-    switch (activeProvider) {
-      case 'python_agent':
-        return _callPythonAgent(request);
-      case 'gemini':
-        return _callGemini(request);
-      case 'openai':
-        return _callOpenAiCompatible(request);
-      default:
+    if (activeProvider == 'catalog_assistant') {
+      return _buildCatalogGroundedReply(request);
+    }
+    if (!_circuitBreaker.allowRequest()) {
+      if (fallbackToCatalogOnOutage) {
         return _buildCatalogGroundedReply(request);
+      }
+      throw const ServiceUnavailableException(
+        'The AI assistant provider is temporarily paused due to repeated outages. Please try again shortly.',
+        'ai_circuit_open',
+      );
+    }
+    try {
+      final AssistantGatewayResult result;
+      switch (activeProvider) {
+        case 'python_agent':
+          result = await _callPythonAgent(request);
+        case 'gemini':
+          result = await _callGemini(request);
+        case 'openai':
+          result = await _callOpenAiCompatible(request);
+        default:
+          return _buildCatalogGroundedReply(request);
+      }
+      _circuitBreaker.recordSuccess();
+      return result;
+    } on ServiceUnavailableException {
+      _circuitBreaker.recordFailure();
+      if (fallbackToCatalogOnOutage) {
+        return _buildCatalogGroundedReply(request);
+      }
+      rethrow;
     }
   }
 
@@ -342,6 +392,16 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
       throw const ServiceUnavailableException(
         'Unable to reach the configured AI assistant service right now.',
         'ai_unreachable',
+      );
+    } on TlsException {
+      throw const ServiceUnavailableException(
+        'Secure connection to the configured AI assistant service failed.',
+        'ai_tls_error',
+      );
+    } on HttpException {
+      throw const ServiceUnavailableException(
+        'Connection to the configured AI assistant service was interrupted.',
+        'ai_http_error',
       );
     } on FormatException {
       throw const ServiceUnavailableException(

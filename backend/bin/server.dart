@@ -17,21 +17,36 @@ Future<void> main() async {
     );
   }
 
+  final logger = StructuredLogger(sink: stdout.writeln);
   final mongoConnection = MongoConnection.fromConfig(config);
   try {
-    await mongoConnection.connect();
-    print('Connected to MongoDB database "${config.resolvedMongoDatabase}".');
+    await mongoConnection.connect().timeout(const Duration(seconds: 20));
+    logger.info(
+      'mongodb_connected',
+      fields: <String, Object?>{'database': config.resolvedMongoDatabase},
+    );
   } catch (e) {
-    stderr.writeln(
-      'Warning: MongoDB connection unavailable at startup (${e.runtimeType}). '
-      'Health endpoint will report degraded status until connected.',
+    logger.warn(
+      'mongodb_startup_unavailable',
+      fields: <String, Object?>{
+        'database': config.resolvedMongoDatabase,
+        'errorType': e.runtimeType.toString(),
+      },
     );
   }
 
   final healthCheck = DatabaseHealthCheck(mongoConnection);
+  late final ConfiguredAssistantAiGateway assistantGateway;
+  late final HttpPythonLyricsGateway pythonLyricsGateway;
+  late final JamendoService jamendoService;
   final healthController = HealthController(
     config: config,
     databaseHealthCheck: healthCheck,
+    serviceAvailabilityProvider: () => <String, Object?>{
+      'jamendo': jamendoService.availabilityStatus(),
+      'aiAssistant': assistantGateway.availabilityStatus(),
+      'lyricsService': pythonLyricsGateway.availabilityStatus(),
+    },
   );
 
   final jwtTokenService = JwtTokenService(config.security);
@@ -235,7 +250,7 @@ Future<void> main() async {
     snapshotRepository: assistantConversationRepository,
     config: config.ai,
   );
-  final assistantGateway = ConfiguredAssistantAiGateway(config: config.ai);
+  assistantGateway = ConfiguredAssistantAiGateway(config: config.ai);
   final assistantService = AssistantService(
     repository: assistantRepository,
     gateway: assistantGateway,
@@ -294,9 +309,7 @@ Future<void> main() async {
   final lyricsRepository = MongoLyricsRepository(mongoConnection);
   final userLyricsRepository = MongoUserLyricsRepository(mongoConnection);
   final userLyricsService = UserLyricsService(userLyricsRepository);
-  final pythonLyricsGateway = HttpPythonLyricsGateway(
-    config: config.lyricsService,
-  );
+  pythonLyricsGateway = HttpPythonLyricsGateway(config: config.lyricsService);
   final lyricsService = LyricsService(
     lyricsRepository,
     pythonLyricsGateway: pythonLyricsGateway,
@@ -358,7 +371,7 @@ Future<void> main() async {
     controller: NotificationsController(notificationsService),
   );
 
-  final jamendoService = JamendoService(environment: jamendoEnv);
+  jamendoService = JamendoService(environment: jamendoEnv);
   final musicController = MusicController(jamendoService: jamendoService);
   final musicRoutes = MusicRoutes(controller: musicController);
 
@@ -399,9 +412,18 @@ Future<void> main() async {
   );
   server.autoCompress = true;
 
-  print(
-    'Cadence AI backend listening on http://${server.address.host}:${server.port} '
-    '(env: ${config.environment}, httpsEnforced: ${config.security.enforceHttps})',
+  logger.info(
+    'server_started',
+    fields: <String, Object?>{
+      'host': server.address.host,
+      'port': server.port,
+      'environment': config.environment,
+      'database': config.resolvedMongoDatabase,
+      'httpsEnforced': config.security.enforceHttps,
+      'aiProvider': config.ai.resolvedProvider,
+      'jamendoConfigured': jamendoEnv.isConfigured,
+      'lyricsServiceConfigured': config.lyricsService.isConfigured,
+    },
   );
 
   var shuttingDown = false;
@@ -426,7 +448,17 @@ Future<void> main() async {
     try {
       jamendoService.close(force: false);
     } catch (e) {
-      stderr.writeln('Error while closing Jamendo HTTP client: ${e.runtimeType}');
+      stderr.writeln(
+        'Error while closing Jamendo HTTP client: ${e.runtimeType}',
+      );
+    }
+    try {
+      assistantGateway.close(force: false);
+      pythonLyricsGateway.close(force: false);
+    } catch (e) {
+      stderr.writeln(
+        'Error while closing external service HTTP clients: ${e.runtimeType}',
+      );
     }
     try {
       await mongoConnection.close().timeout(const Duration(seconds: 5));

@@ -94,9 +94,7 @@ class JamendoEnvironment {
         !parsedUri.hasScheme ||
         (parsedUri.scheme != 'https' && parsedUri.scheme != 'http') ||
         parsedUri.host.trim().isEmpty) {
-      throw StateError(
-        'Invalid $apiBaseUrlEnvKey configured for Jamendo API.',
-      );
+      throw StateError('Invalid $apiBaseUrlEnvKey configured for Jamendo API.');
     }
     if (isProduction) {
       final host = parsedUri.host.toLowerCase();

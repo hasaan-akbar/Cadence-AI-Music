@@ -166,7 +166,8 @@ class LyricsServiceConfig {
   final String apiKey;
   final int timeoutSeconds;
 
-  bool get isConfigured => baseUrl.trim().isNotEmpty && apiKey.trim().isNotEmpty;
+  bool get isConfigured =>
+      baseUrl.trim().isNotEmpty && apiKey.trim().isNotEmpty;
 }
 
 /// Top-level immutable configuration for the Cadence AI Dart backend.
@@ -242,9 +243,7 @@ class AppConfig {
     if (!isProduction) return;
 
     if (mongodbUri.trim().isEmpty) {
-      throw StateError(
-        'MONGODB_URI must be set when APP_ENV=production.',
-      );
+      throw StateError('MONGODB_URI must be set when APP_ENV=production.');
     }
     final normalizedMongoUri = mongodbUri.trim();
     if (!normalizedMongoUri.startsWith('mongodb://') &&
@@ -279,9 +278,7 @@ class AppConfig {
     final uriDatabase = _databaseNameFromUri(mongodbUri);
     final configuredDatabase = mongodbDatabase.trim();
     if (resolvedMongoDatabase.isEmpty) {
-      throw StateError(
-        'MONGODB_DATABASE must be set when APP_ENV=production.',
-      );
+      throw StateError('MONGODB_DATABASE must be set when APP_ENV=production.');
     }
     if (uriDatabase != null &&
         configuredDatabase.isNotEmpty &&

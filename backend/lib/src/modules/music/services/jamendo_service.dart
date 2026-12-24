@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../../config/jamendo_environment.dart';
+import '../../../security/circuit_breaker.dart';
 import '../../../shared/exceptions/api_exception.dart';
 import '../models/online_track.dart';
 
@@ -88,10 +89,11 @@ class JamendoService {
     required this._environment,
     this._fetcher,
     this._httpClient,
+    CircuitBreaker? circuitBreaker,
     this._cacheTtl = const Duration(minutes: 5),
     this._searchCacheTtl = const Duration(minutes: 2),
     this._genresCacheTtl = const Duration(minutes: 15),
-  });
+  }) : _circuitBreaker = circuitBreaker ?? CircuitBreaker();
 
   static const int defaultLimit = 20;
   static const int maxLimit = 50;
@@ -136,6 +138,7 @@ class JamendoService {
   final JamendoEnvironment _environment;
   final JamendoHttpFetcher? _fetcher;
   final HttpClient? _httpClient;
+  final CircuitBreaker _circuitBreaker;
   final Duration _cacheTtl;
   final Duration _searchCacheTtl;
   final Duration _genresCacheTtl;
@@ -156,6 +159,12 @@ class JamendoService {
   _CacheEntry<List<OnlineGenre>>? _genresCache;
 
   bool get isConfigured => _environment.isConfigured;
+
+  /// Sanitized availability status safe for health checks and monitoring.
+  Map<String, Object?> availabilityStatus() => <String, Object?>{
+    'configured': isConfigured,
+    'circuit': _circuitBreaker.toStatusJson(),
+  };
 
   /// Closes the internally owned reusable [HttpClient] (if created).
   /// Never closes an externally injected `httpClient`.
@@ -522,7 +531,9 @@ class JamendoService {
     }
 
     final rawCount = headers is Map ? headers['results_count'] : null;
-    final resultsCount = rawCount is num ? rawCount.toInt() : resultsList.length;
+    final resultsCount = rawCount is num
+        ? rawCount.toInt()
+        : resultsList.length;
     final page = JamendoArtistPage(
       artists: List<OnlineArtist>.unmodifiable(artists),
       limit: safeLimit,
@@ -555,11 +566,15 @@ class JamendoService {
     });
     final payload = await _getJson(uri);
     final results = payload['results'];
-    if (results is! List || results.isEmpty || results.first is! Map<String, dynamic>) {
+    if (results is! List ||
+        results.isEmpty ||
+        results.first is! Map<String, dynamic>) {
       throw NotFoundException('Online artist "$trimmed" was not found.');
     }
 
-    final artist = OnlineArtist.fromJamendoJson(results.first as Map<String, dynamic>);
+    final artist = OnlineArtist.fromJamendoJson(
+      results.first as Map<String, dynamic>,
+    );
     if (artist.id.isEmpty) {
       throw NotFoundException('Online artist "$trimmed" was not found.');
     }
@@ -647,7 +662,9 @@ class JamendoService {
     }
 
     final rawCount = headers is Map ? headers['results_count'] : null;
-    final resultsCount = rawCount is num ? rawCount.toInt() : resultsList.length;
+    final resultsCount = rawCount is num
+        ? rawCount.toInt()
+        : resultsList.length;
     final page = JamendoAlbumPage(
       albums: List<OnlineAlbum>.unmodifiable(albums),
       limit: safeLimit,
@@ -681,11 +698,15 @@ class JamendoService {
     });
     final payload = await _getJson(uri);
     final results = payload['results'];
-    if (results is! List || results.isEmpty || results.first is! Map<String, dynamic>) {
+    if (results is! List ||
+        results.isEmpty ||
+        results.first is! Map<String, dynamic>) {
       throw NotFoundException('Online album "$trimmed" was not found.');
     }
 
-    final album = OnlineAlbum.fromJamendoJson(results.first as Map<String, dynamic>);
+    final album = OnlineAlbum.fromJamendoJson(
+      results.first as Map<String, dynamic>,
+    );
     if (album.id.isEmpty) {
       throw NotFoundException('Online album "$trimmed" was not found.');
     }
@@ -783,7 +804,9 @@ class JamendoService {
     }
 
     final rawCount = headers is Map ? headers['results_count'] : null;
-    final resultsCount = rawCount is num ? rawCount.toInt() : resultsList.length;
+    final resultsCount = rawCount is num
+        ? rawCount.toInt()
+        : resultsList.length;
     final hasMore = resultsList.length >= limit;
 
     return JamendoTrackPage(
@@ -796,6 +819,13 @@ class JamendoService {
   }
 
   Future<Map<String, dynamic>> _getJson(Uri uri) async {
+    if (!_circuitBreaker.allowRequest()) {
+      throw const ServiceUnavailableException(
+        'Online music provider is temporarily paused due to repeated upstream failures. Please retry shortly.',
+        'jamendo_circuit_open',
+      );
+    }
+
     JamendoRawResponse? raw;
     ApiException? lastTransientError;
 
@@ -839,6 +869,7 @@ class JamendoService {
           'jamendo_http_error',
         );
       } on TlsException {
+        _circuitBreaker.recordFailure();
         throw const ServiceUnavailableException(
           'Secure connection to the online music provider failed.',
           'jamendo_tls_error',
@@ -847,6 +878,7 @@ class JamendoService {
     }
 
     if (raw == null) {
+      _circuitBreaker.recordFailure();
       throw lastTransientError ??
           const ServiceUnavailableException(
             'Online music provider is temporarily unavailable.',
@@ -887,7 +919,9 @@ class JamendoService {
     final headers = decoded['headers'];
     if (headers is Map) {
       final status = headers['status']?.toString().toLowerCase();
-      final code = headers['code'] is num ? (headers['code'] as num).toInt() : 0;
+      final code = headers['code'] is num
+          ? (headers['code'] as num).toInt()
+          : 0;
       if ((status != null && status != 'success') || code != 0) {
         // Jamendo v3.0 code 5 = invalid client_id; code 22 = rate limit exceeded.
         if (code == 5) {
@@ -908,6 +942,7 @@ class JamendoService {
       }
     }
 
+    _circuitBreaker.recordSuccess();
     return decoded;
   }
 
@@ -933,9 +968,7 @@ class JamendoService {
         .getUrl(uri)
         .timeout(_environment.requestTimeout);
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-    final response = await request.close().timeout(
-      _environment.requestTimeout,
-    );
+    final response = await request.close().timeout(_environment.requestTimeout);
     final body = await response
         .transform(utf8.decoder)
         .join()
@@ -943,11 +976,7 @@ class JamendoService {
     return JamendoRawResponse(statusCode: response.statusCode, body: body);
   }
 
-  void _storePageCache(
-    String key,
-    JamendoTrackPage page, {
-    Duration? ttl,
-  }) {
+  void _storePageCache(String key, JamendoTrackPage page, {Duration? ttl}) {
     _storeBoundedCache(_pageCache, key, page, ttl: ttl);
   }
 

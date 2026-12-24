@@ -53,22 +53,25 @@ void main() {
       );
     });
 
-    test('ApiClient refuses insecure HTTP requests in production mode', () async {
-      final client = ApiClient(
-        baseUrl: 'http://127.0.0.1:8080',
-        environment: AppEnvironment.production,
-      );
-      addTearDown(client.close);
+    test(
+      'ApiClient refuses insecure HTTP requests in production mode',
+      () async {
+        final client = ApiClient(
+          baseUrl: 'http://127.0.0.1:8080',
+          environment: AppEnvironment.production,
+        );
+        addTearDown(client.close);
 
-      await expectLater(
-        () => client.get('/api/v1/health'),
-        throwsA(
-          isA<NetworkException>()
-              .having((e) => e.code, 'code', 'insecure_transport')
-              .having((e) => e.retryable, 'retryable', isFalse),
-        ),
-      );
-    });
+        await expectLater(
+          () => client.get('/api/v1/health'),
+          throwsA(
+            isA<NetworkException>()
+                .having((e) => e.code, 'code', 'insecure_transport')
+                .having((e) => e.retryable, 'retryable', isFalse),
+          ),
+        );
+      },
+    );
 
     test('ConnectivityService defaults to non-local AppEnvironmentConfig.connectivityHost', () async {
       String? probedHost;

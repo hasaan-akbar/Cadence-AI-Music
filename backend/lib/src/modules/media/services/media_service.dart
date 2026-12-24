@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import '../../../database/gridfs/gridfs_config.dart';
 import '../../../security/input_guard.dart';
@@ -35,6 +36,15 @@ class MediaService {
     return record.toApiJson();
   }
 
+  Future<MediaRecord> getMediaRecord(String mediaId) async {
+    final normalized = InputGuard.requireIdentifier(mediaId, name: 'mediaId');
+    final record = await _repository.findMediaById(normalized);
+    if (record == null) {
+      throw const NotFoundException('Media file not found.');
+    }
+    return record;
+  }
+
   Future<MediaStreamPayload> getMediaStream(String mediaId) async {
     final normalized = InputGuard.requireIdentifier(mediaId, name: 'mediaId');
     final payload = await _repository.readMediaStream(normalized);
@@ -42,6 +52,38 @@ class MediaService {
       throw const NotFoundException('Media file not found.');
     }
     return payload;
+  }
+
+  /// Opens a chunked media stream (optionally restricted to [range]) without
+  /// loading full GridFS files into memory when backed by [ChunkedMediaRepository].
+  Future<MediaChunkedStream> openMediaStream(
+    String mediaId, {
+    MediaByteRange? range,
+  }) async {
+    final normalized = InputGuard.requireIdentifier(mediaId, name: 'mediaId');
+    final repo = _repository;
+    if (repo is ChunkedMediaRepository) {
+      final chunked = await repo.openMediaStream(normalized, range: range);
+      if (chunked == null) {
+        throw const NotFoundException('Media file not found.');
+      }
+      return chunked;
+    }
+
+    final payload = await _repository.readMediaStream(normalized);
+    if (payload == null) {
+      throw const NotFoundException('Media file not found.');
+    }
+    final bytes = payload.bytes;
+    final view = range == null
+        ? bytes
+        : Uint8List.sublistView(bytes, range.start, range.end + 1);
+    return MediaChunkedStream(
+      record: payload.record,
+      stream: Stream<List<int>>.value(view),
+      totalLength: bytes.length,
+      range: range,
+    );
   }
 
   String _generateMediaId() {

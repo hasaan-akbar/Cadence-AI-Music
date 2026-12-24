@@ -8,7 +8,10 @@ enum AppEnvironment {
   bool get isProduction => this == AppEnvironment.production;
   bool get isDevelopment => this == AppEnvironment.development;
 
-  static AppEnvironment parse(String raw, {required bool fallbackToProduction}) {
+  static AppEnvironment parse(
+    String raw, {
+    required bool fallbackToProduction,
+  }) {
     final normalized = raw.trim().toLowerCase();
     if (normalized == 'production' || normalized == 'prod') {
       return AppEnvironment.production;
@@ -49,10 +52,8 @@ abstract final class AppEnvironmentConfig {
 
   /// Active runtime environment. Defaults to [AppEnvironment.production] in
   /// release builds and [AppEnvironment.development] in debug/profile builds.
-  static AppEnvironment get current => AppEnvironment.parse(
-    _rawEnv,
-    fallbackToProduction: kReleaseMode,
-  );
+  static AppEnvironment get current =>
+      AppEnvironment.parse(_rawEnv, fallbackToProduction: kReleaseMode);
 
   static bool get isProduction => current.isProduction;
 

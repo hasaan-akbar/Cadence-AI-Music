@@ -43,6 +43,7 @@ Middleware securityHeadersMiddleware({
         'x-frame-options': 'DENY',
         'referrer-policy': 'no-referrer',
         'x-dns-prefetch-control': 'off',
+        'permissions-policy': 'geolocation=(), microphone=(), camera=()',
       };
 
       if (isProduction) {
