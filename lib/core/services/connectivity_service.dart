@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../config/app_environment.dart';
+
 /// Monitors network reachability for online/offline mode switching and
 /// event-driven playback reconnection recovery without continuous polling.
 class ConnectivityService {
@@ -18,15 +20,16 @@ class ConnectivityService {
   /// explicitly reported via [reportConnectivity] / [checkAndNotify].
   Stream<bool> get onConnectivityChanged => _controller.stream;
 
-  Future<bool> hasNetworkConnection({
-    String lookupHost = 'cadence-ai-music.onrender.com',
-  }) async {
+  Future<bool> hasNetworkConnection({String? lookupHost}) async {
+    final targetHost = (lookupHost == null || lookupHost.trim().isEmpty)
+        ? AppEnvironmentConfig.connectivityHost
+        : lookupHost.trim();
     final override = _lookupOverride;
     if (override != null) {
-      return override(lookupHost);
+      return override(targetHost);
     }
     try {
-      final result = await InternetAddress.lookup(lookupHost)
+      final result = await InternetAddress.lookup(targetHost)
           .timeout(const Duration(seconds: 4));
       return result.isNotEmpty && result.first.rawAddress.isNotEmpty;
     } on SocketException {
@@ -49,9 +52,7 @@ class ConnectivityService {
 
   /// Performs a one-shot reachability check and notifies listeners if online
   /// status changed.
-  Future<bool> checkAndNotify({
-    String lookupHost = 'cadence-ai-music.onrender.com',
-  }) async {
+  Future<bool> checkAndNotify({String? lookupHost}) async {
     final online = await hasNetworkConnection(lookupHost: lookupHost);
     reportConnectivity(online);
     return online;

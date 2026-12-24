@@ -9,23 +9,31 @@ class EnvironmentConfig {
 
   /// Loads variables from [envFilePath] if present and merges them with
   /// [Platform.environment] (process environment takes precedence).
+  ///
+  /// When the host process explicitly sets `APP_ENV=production`, loading a
+  /// local `.env` file is skipped by default so production runtimes cannot
+  /// accidentally fall back to local development credentials.
   factory EnvironmentConfig.load({
     String envFilePath = '.env',
     bool includePlatformEnvironment = true,
+    bool allowDotEnvInProduction = false,
   }) {
+    final platformEnv = includePlatformEnvironment
+        ? Platform.environment
+        : const <String, String>{};
+    final platformIsProduction =
+        platformEnv['APP_ENV']?.trim().toLowerCase() == 'production';
     final dotEnv = DotEnv(
       includePlatformEnvironment: includePlatformEnvironment,
       quiet: true,
     );
-    if (File(envFilePath).existsSync()) {
+    final shouldLoadDotEnv =
+        (!platformIsProduction || allowDotEnvInProduction) &&
+        File(envFilePath).existsSync();
+    if (shouldLoadDotEnv) {
       dotEnv.load(<String>[envFilePath]);
     }
-    return EnvironmentConfig._(
-      dotEnv,
-      includePlatformEnvironment
-          ? Platform.environment
-          : const <String, String>{},
-    );
+    return EnvironmentConfig._(dotEnv, platformEnv);
   }
 
   /// Creates an in-memory [EnvironmentConfig] for testing.

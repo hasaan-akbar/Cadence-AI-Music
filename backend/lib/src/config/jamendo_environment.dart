@@ -66,13 +66,28 @@ class JamendoEnvironment {
   /// Validates required Jamendo configuration during backend startup.
   ///
   /// Throws a [StateError] without revealing credential values when required
-  /// configuration is missing or malformed.
-  void validate() {
+  /// configuration is missing, uses a placeholder in production, or is malformed.
+  void validate({bool isProduction = false}) {
     if (clientId.isEmpty) {
       throw StateError(
         'Missing required environment variable: $clientIdEnvKey. '
         'Configure it in the backend .env file or host environment.',
       );
+    }
+    if (isProduction) {
+      final lowerId = clientId.toLowerCase();
+      const placeholders = <String>[
+        'your_client_id',
+        'replace_with',
+        'replace-with',
+        'changeme',
+        'placeholder',
+      ];
+      if (placeholders.any(lowerId.contains)) {
+        throw StateError(
+          '$clientIdEnvKey must not use a template placeholder value in production.',
+        );
+      }
     }
     final parsedUri = Uri.tryParse(apiBaseUrl);
     if (parsedUri == null ||
@@ -82,6 +97,18 @@ class JamendoEnvironment {
       throw StateError(
         'Invalid $apiBaseUrlEnvKey configured for Jamendo API.',
       );
+    }
+    if (isProduction) {
+      final host = parsedUri.host.toLowerCase();
+      if (parsedUri.scheme != 'https' ||
+          host == 'localhost' ||
+          host == '127.0.0.1' ||
+          host == '::1' ||
+          host == '0.0.0.0') {
+        throw StateError(
+          '$apiBaseUrlEnvKey must use a non-local HTTPS URL in production.',
+        );
+      }
     }
   }
 }

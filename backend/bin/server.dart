@@ -8,10 +8,8 @@ Future<void> main() async {
   final config = AppConfig.fromEnvironment(env);
   config.validateForStartup();
   final jamendoEnv = JamendoEnvironment.fromEnvironment(env);
-  if (jamendoEnv.isConfigured) {
-    jamendoEnv.validate();
-  } else if (config.isProduction) {
-    jamendoEnv.validate();
+  if (jamendoEnv.isConfigured || config.isProduction) {
+    jamendoEnv.validate(isProduction: config.isProduction);
   } else {
     stderr.writeln(
       'Warning: JAMENDO_CLIENT_ID is not set. Online Jamendo music endpoints '

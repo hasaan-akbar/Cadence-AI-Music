@@ -30,6 +30,21 @@ services:
         value: "1"
       - key: JAMENDO_CLIENT_ID
         sync: false
+      # AI Assistant / Studio provider configuration (server-side only).
+      # Set AI_PROVIDER (auto, gemini, openai, python_agent, catalog_assistant)
+      # and provide AI_API_KEY / AI_MODEL (or AI_AGENT_BASE_URL for Python agent).
+      - key: AI_PROVIDER
+        value: auto
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_MODEL
+        sync: false
+      - key: AI_API_BASE_URL
+        sync: false
+      - key: AI_AGENT_BASE_URL
+        sync: false
+      - key: AI_AGENT_SERVICE_TOKEN
+        sync: false
       # Empty in production blocks arbitrary browser origins while allowing
       # native Flutter clients (Android/iOS/desktop). Add exact HTTPS web
       # origins (comma-separated) only if deploying Flutter Web.
@@ -58,8 +73,6 @@ services:
         value: production
       - key: SERVICE_HOST
         value: 0.0.0.0
-      - key: SERVICE_PORT
-        value: "8001"
       - key: LOG_LEVEL
         value: INFO
       # Must be >= 32 random chars and match LYRICS_SERVICE_API_KEY on cadence-ai-backend.
@@ -70,5 +83,11 @@ services:
         sync: false
       - key: LYRICS_PROVIDER
         value: lrclib
+      # Set to gemini or openai and configure LYRICS_GENERATION_API_KEY to enable
+      # AI original lyrics generation; leave as none to run in retrieval-only mode.
       - key: LYRICS_GENERATION_PROVIDER
         value: none
+      - key: LYRICS_GENERATION_API_KEY
+        sync: false
+      - key: LYRICS_GENERATION_MODEL
+        sync: false

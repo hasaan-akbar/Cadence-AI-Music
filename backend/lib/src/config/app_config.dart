@@ -246,9 +246,28 @@ class AppConfig {
         'MONGODB_URI must be set when APP_ENV=production.',
       );
     }
-    final parsedMongo = Uri.tryParse(mongodbUri.trim());
+    final normalizedMongoUri = mongodbUri.trim();
+    if (!normalizedMongoUri.startsWith('mongodb://') &&
+        !normalizedMongoUri.startsWith('mongodb+srv://')) {
+      throw StateError(
+        'MONGODB_URI must use mongodb:// or mongodb+srv:// in production.',
+      );
+    }
+    final lowerMongoUri = normalizedMongoUri.toLowerCase();
+    const mongoPlaceholders = <String>[
+      '<db_username>',
+      '<db_password>',
+      '<cluster-host>',
+    ];
+    if (mongoPlaceholders.any(lowerMongoUri.contains)) {
+      throw StateError(
+        'MONGODB_URI must not contain template placeholders in production.',
+      );
+    }
+    final parsedMongo = Uri.tryParse(normalizedMongoUri);
     final mongoHost = (parsedMongo?.host ?? '').toLowerCase();
-    if (mongoHost == 'localhost' ||
+    if (mongoHost.isEmpty ||
+        mongoHost == 'localhost' ||
         mongoHost == '127.0.0.1' ||
         mongoHost == '::1' ||
         mongoHost == '0.0.0.0') {
@@ -282,10 +301,42 @@ class AppConfig {
       );
     }
 
-    if (lyricsService.baseUrl.trim().isNotEmpty &&
-        lyricsService.apiKey.trim().isEmpty) {
+    if (security.allowsAnyOrigin) {
       throw StateError(
-        'LYRICS_SERVICE_API_KEY must be set when LYRICS_SERVICE_BASE_URL is configured in production.',
+        'CORS_ALLOWED_ORIGINS cannot contain wildcard "*" in production.',
+      );
+    }
+    for (final origin in security.corsAllowedOrigins) {
+      final parsedOrigin = Uri.tryParse(origin);
+      final originHost = (parsedOrigin?.host ?? '').toLowerCase();
+      if (parsedOrigin == null ||
+          parsedOrigin.scheme.toLowerCase() != 'https' ||
+          originHost.isEmpty ||
+          originHost == 'localhost' ||
+          originHost == '127.0.0.1' ||
+          originHost == '::1' ||
+          originHost == '0.0.0.0') {
+        throw StateError(
+          'CORS_ALLOWED_ORIGINS entries must be valid non-local HTTPS origins in production.',
+        );
+      }
+    }
+
+    if (lyricsService.baseUrl.trim().isNotEmpty) {
+      final lyricsKey = lyricsService.apiKey.trim();
+      if (lyricsKey.length < SecurityConfig.minProductionJwtSecretLength ||
+          _looksLikePlaceholder(lyricsKey)) {
+        throw StateError(
+          'LYRICS_SERVICE_API_KEY must be set to a strong non-placeholder '
+          'secret (>= ${SecurityConfig.minProductionJwtSecretLength} chars) '
+          'when LYRICS_SERVICE_BASE_URL is configured in production.',
+        );
+      }
+    }
+
+    if (ai.hasExternalLlm && _looksLikePlaceholder(ai.apiKey)) {
+      throw StateError(
+        'AI_API_KEY must not use a template placeholder value in production.',
       );
     }
 
@@ -307,6 +358,21 @@ class AppConfig {
         throw StateError('${entry.key} is not safe for production: $problem');
       }
     }
+  }
+
+  static bool _looksLikePlaceholder(String raw) {
+    final lower = raw.trim().toLowerCase();
+    const placeholders = <String>[
+      'replace_with',
+      'replace-with',
+      'changeme',
+      'change_me',
+      'your_secret',
+      'your_api_key',
+      'your-api-key',
+      'placeholder',
+    ];
+    return placeholders.any(lower.contains);
   }
 
   static String? _databaseNameFromUri(String rawUri) {

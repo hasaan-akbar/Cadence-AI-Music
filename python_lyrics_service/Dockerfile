@@ -31,7 +31,8 @@ USER cadence
 EXPOSE 8001
 
 # Probe liveness using Python stdlib so no extra curl/wget binary is required.
+# Honor cloud-injected PORT first, falling back to SERVICE_PORT, then 8001.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD python -c "import os, urllib.request; port = os.getenv('SERVICE_PORT', '8001'); urllib.request.urlopen(f'http://127.0.0.1:{port}/health/live', timeout=3)" || exit 1
+  CMD python -c "import os, urllib.request; port = os.getenv('PORT') or os.getenv('SERVICE_PORT') or '8001'; urllib.request.urlopen(f'http://127.0.0.1:{port}/health/live', timeout=3)" || exit 1
 
-CMD ["sh", "-c", "uvicorn app.main:app --host ${SERVICE_HOST:-0.0.0.0} --port ${SERVICE_PORT:-8001} --proxy-headers"]
+CMD ["sh", "-c", "uvicorn app.main:app --host ${SERVICE_HOST:-0.0.0.0} --port ${PORT:-${SERVICE_PORT:-8001}} --proxy-headers"]

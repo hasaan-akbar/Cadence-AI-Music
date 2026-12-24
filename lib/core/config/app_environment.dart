@@ -64,6 +64,20 @@ abstract final class AppEnvironmentConfig {
     developmentUrl: _developmentApiBaseUrl,
   );
 
+  /// Non-local hostname suitable for DNS reachability probes.
+  ///
+  /// Uses the active API host when it is a public hostname, otherwise falls
+  /// back to the configured production API host so local development
+  /// (`127.0.0.1`) still checks external internet reachability accurately.
+  static String get connectivityHost {
+    final activeHost = Uri.tryParse(apiBaseUrl)?.host.trim() ?? '';
+    if (activeHost.isNotEmpty && !isLocalOrPrivateHost(activeHost)) {
+      return activeHost;
+    }
+    final prodHost = Uri.tryParse(_productionApiBaseUrl)?.host.trim() ?? '';
+    return prodHost.isNotEmpty ? prodHost : 'cadence-ai-music.onrender.com';
+  }
+
   /// Resolves and normalizes the backend base URL for [environment].
   static String resolveBaseUrl({
     required AppEnvironment environment,

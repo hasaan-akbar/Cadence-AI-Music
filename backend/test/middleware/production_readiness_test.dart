@@ -268,4 +268,138 @@ void main() {
       );
     });
   });
+
+  group('Phase 8.1 production credential & transport hardening', () {
+    test('rejects wildcard and non-HTTPS CORS_ALLOWED_ORIGINS in production', () {
+      final wildcardEnv = EnvironmentConfig.fromMap(const <String, String>{
+        'APP_ENV': 'production',
+        'MONGODB_URI':
+            'mongodb+srv://user:pass@cluster0.example.mongodb.net/?retryWrites=true',
+        'JWT_SECRET': 'a_very_strong_random_jwt_secret_value_at_least_32_chars',
+        'CORS_ALLOWED_ORIGINS': '*',
+      });
+      expect(
+        () => AppConfig.fromEnvironment(wildcardEnv).validateForStartup(),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('CORS_ALLOWED_ORIGINS'),
+          ),
+        ),
+      );
+
+      final httpOriginEnv = EnvironmentConfig.fromMap(const <String, String>{
+        'APP_ENV': 'production',
+        'MONGODB_URI':
+            'mongodb+srv://user:pass@cluster0.example.mongodb.net/?retryWrites=true',
+        'JWT_SECRET': 'a_very_strong_random_jwt_secret_value_at_least_32_chars',
+        'CORS_ALLOWED_ORIGINS': 'http://app.cadence.ai',
+      });
+      expect(
+        () => AppConfig.fromEnvironment(httpOriginEnv).validateForStartup(),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('CORS_ALLOWED_ORIGINS'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects placeholder MONGODB_URI, AI_API_KEY, and LYRICS_SERVICE_API_KEY in production', () {
+      final placeholderMongo = EnvironmentConfig.fromMap(const <String, String>{
+        'APP_ENV': 'production',
+        'MONGODB_URI':
+            'mongodb+srv://<db_username>:<db_password>@<cluster-host>.mongodb.net/?retryWrites=true',
+        'JWT_SECRET': 'a_very_strong_random_jwt_secret_value_at_least_32_chars',
+      });
+      expect(
+        () => AppConfig.fromEnvironment(placeholderMongo).validateForStartup(),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('MONGODB_URI'),
+          ),
+        ),
+      );
+
+      final placeholderLyricsKey = EnvironmentConfig.fromMap(const <String, String>{
+        'APP_ENV': 'production',
+        'MONGODB_URI':
+            'mongodb+srv://user:pass@cluster0.example.mongodb.net/?retryWrites=true',
+        'JWT_SECRET': 'a_very_strong_random_jwt_secret_value_at_least_32_chars',
+        'LYRICS_SERVICE_BASE_URL': 'https://lyrics.cadence.example.com',
+        'LYRICS_SERVICE_API_KEY':
+            'replace-with-a-strong-random-internal-api-key-min-32-chars',
+      });
+      expect(
+        () => AppConfig.fromEnvironment(placeholderLyricsKey).validateForStartup(),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('LYRICS_SERVICE_API_KEY'),
+          ),
+        ),
+      );
+
+      final placeholderAiKey = EnvironmentConfig.fromMap(const <String, String>{
+        'APP_ENV': 'production',
+        'MONGODB_URI':
+            'mongodb+srv://user:pass@cluster0.example.mongodb.net/?retryWrites=true',
+        'JWT_SECRET': 'a_very_strong_random_jwt_secret_value_at_least_32_chars',
+        'AI_API_KEY': 'replace_with_your_api_key',
+      });
+      expect(
+        () => AppConfig.fromEnvironment(placeholderAiKey).validateForStartup(),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('AI_API_KEY'),
+          ),
+        ),
+      );
+    });
+
+    test('JamendoEnvironment rejects placeholder client ID and HTTP URL in production', () {
+      const placeholderJamendo = JamendoEnvironment(
+        clientId: 'YOUR_CLIENT_ID',
+      );
+      expect(
+        () => placeholderJamendo.validate(isProduction: true),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('JAMENDO_CLIENT_ID'),
+          ),
+        ),
+      );
+
+      const insecureJamendo = JamendoEnvironment(
+        clientId: 'real_client_id_value',
+        apiBaseUrl: 'http://api.jamendo.com/v3.0',
+      );
+      expect(
+        () => insecureJamendo.validate(isProduction: true),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('JAMENDO_API_BASE_URL'),
+          ),
+        ),
+      );
+
+      const validJamendo = JamendoEnvironment(
+        clientId: 'real_client_id_value',
+        apiBaseUrl: 'https://api.jamendo.com/v3.0',
+      );
+      expect(() => validJamendo.validate(isProduction: true), returnsNormally);
+    });
+  });
 }
