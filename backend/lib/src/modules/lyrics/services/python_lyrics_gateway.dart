@@ -78,10 +78,10 @@ class PythonLyricsRequest {
 
 /// Outbound request dispatched from the Dart Shelf backend to the independent
 /// Python Lyrics Service (`POST /internal/v1/lyrics/generate`) for Stage 3
-/// AI original lyrics generation.
+/// AI original lyrics generation and one-click automatic song analysis.
 class PythonLyricsGenerationRequest {
   const PythonLyricsGenerationRequest({
-    required this.theme,
+    this.theme,
     this.genre,
     this.mood,
     this.songTitle,
@@ -91,10 +91,12 @@ class PythonLyricsGenerationRequest {
     this.creativeInstructions,
     this.language,
     this.script,
+    this.trackContext,
+    this.autoAnalyze = false,
     this.requestId,
   });
 
-  final String theme;
+  final String? theme;
   final String? genre;
   final String? mood;
   final String? songTitle;
@@ -104,11 +106,13 @@ class PythonLyricsGenerationRequest {
   final String? creativeInstructions;
   final String? language;
   final String? script;
+  final Map<String, Object?>? trackContext;
+  final bool autoAnalyze;
   final String? requestId;
 
   Map<String, Object?> toPythonPayload() {
     return <String, Object?>{
-      'theme': theme.trim(),
+      if (theme != null && theme!.trim().isNotEmpty) 'theme': theme!.trim(),
       if (genre != null && genre!.trim().isNotEmpty) 'genre': genre!.trim(),
       if (mood != null && mood!.trim().isNotEmpty) 'mood': mood!.trim(),
       if (songTitle != null && songTitle!.trim().isNotEmpty)
@@ -123,6 +127,10 @@ class PythonLyricsGenerationRequest {
       if (language != null && language!.trim().isNotEmpty)
         'language': language!.trim(),
       if (script != null && script!.trim().isNotEmpty) 'script': script!.trim(),
+      if (trackContext != null && trackContext!.isNotEmpty)
+        'track_context': trackContext,
+      if (autoAnalyze || (trackContext != null && trackContext!.isNotEmpty))
+        'auto_analyze': true,
     };
   }
 }
@@ -176,28 +184,70 @@ abstract interface class PythonLyricsGateway {
 
 /// Production HTTP client forwarding authenticated internal requests to the
 /// Python Lyrics Service (`/internal/v1/lyrics` and `/internal/v1/lyrics/generate`).
+///
+/// Uses isolated per-capability circuit breakers so transient failures in AI
+/// generation never disable independent LRCLIB lyrics retrieval or vice versa.
 class HttpPythonLyricsGateway implements PythonLyricsGateway {
   HttpPythonLyricsGateway({
     required this.config,
     HttpClient? httpClient,
     CircuitBreaker? circuitBreaker,
+    CircuitBreaker? identifyCircuitBreaker,
+    CircuitBreaker? generateCircuitBreaker,
+    CircuitBreaker? transliterateCircuitBreaker,
+    void Function(String event, Map<String, Object?> fields)? diagnosticLog,
   }) : _ownsHttpClient = httpClient == null,
-       _circuitBreaker = circuitBreaker ?? CircuitBreaker(),
+       _identifyCircuitBreaker =
+           identifyCircuitBreaker ?? circuitBreaker ?? CircuitBreaker(),
+       _generateCircuitBreaker = generateCircuitBreaker ?? CircuitBreaker(),
+       _transliterateCircuitBreaker =
+           transliterateCircuitBreaker ?? CircuitBreaker(),
+       _diagnosticLog = diagnosticLog,
        _httpClient = httpClient ?? HttpClient();
 
   final LyricsServiceConfig config;
   final bool _ownsHttpClient;
-  final CircuitBreaker _circuitBreaker;
+  final CircuitBreaker _identifyCircuitBreaker;
+  final CircuitBreaker _generateCircuitBreaker;
+  final CircuitBreaker _transliterateCircuitBreaker;
+  final void Function(String event, Map<String, Object?> fields)?
+  _diagnosticLog;
   final HttpClient _httpClient;
 
   @override
   bool get isConfigured => config.isConfigured;
 
   /// Sanitized availability summary safe for health endpoints and diagnostics.
-  Map<String, Object?> availabilityStatus() => <String, Object?>{
-    'configured': isConfigured,
-    'circuit': _circuitBreaker.toStatusJson(),
-  };
+  Map<String, Object?> availabilityStatus() {
+    final identifyStatus = _identifyCircuitBreaker.toStatusJson();
+    final generateStatus = _generateCircuitBreaker.toStatusJson();
+    final transliterateStatus = _transliterateCircuitBreaker.toStatusJson();
+    final states = <CircuitBreakerState>[
+      _identifyCircuitBreaker.state,
+      _generateCircuitBreaker.state,
+      _transliterateCircuitBreaker.state,
+    ];
+    final aggregateState = states.every((s) => s == CircuitBreakerState.open)
+        ? CircuitBreakerState.open
+        : (states.any((s) => s != CircuitBreakerState.closed)
+              ? CircuitBreakerState.halfOpen
+              : CircuitBreakerState.closed);
+    return <String, Object?>{
+      'configured': isConfigured,
+      'circuit': <String, Object?>{
+        'state': aggregateState.name,
+        'consecutiveFailures':
+            _identifyCircuitBreaker.consecutiveFailures +
+            _generateCircuitBreaker.consecutiveFailures +
+            _transliterateCircuitBreaker.consecutiveFailures,
+      },
+      'circuits': <String, Object?>{
+        'identify': identifyStatus,
+        'generate': generateStatus,
+        'transliterate': transliterateStatus,
+      },
+    };
+  }
 
   /// Releases the internally owned [HttpClient] on server shutdown.
   void close({bool force = false}) {
@@ -209,6 +259,8 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
   @override
   Future<Map<String, dynamic>> identifyLyrics(PythonLyricsRequest request) {
     return _postInternal(
+      capability: 'identify',
+      circuitBreaker: _identifyCircuitBreaker,
       path: '/internal/v1/lyrics',
       payload: request.toPythonPayload(),
       requestId: request.requestId,
@@ -216,6 +268,8 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
       validationErrorCode: 'invalid_lyrics_metadata',
       validationFallbackMessage:
           'Invalid song metadata supplied for lyrics identification.',
+      circuitOpenMessage:
+          'Lyrics lookup is temporarily paused after repeated upstream failures. Please try again shortly.',
     );
   }
 
@@ -224,6 +278,8 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
     PythonLyricsGenerationRequest request,
   ) {
     return _postInternal(
+      capability: 'generate',
+      circuitBreaker: _generateCircuitBreaker,
       path: '/internal/v1/lyrics/generate',
       payload: request.toPythonPayload(),
       requestId: request.requestId,
@@ -231,6 +287,8 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
       validationErrorCode: 'invalid_lyrics_generation_request',
       validationFallbackMessage:
           'Invalid creative parameters supplied for lyrics generation.',
+      circuitOpenMessage:
+          'AI lyrics generation is temporarily paused after repeated upstream failures. Please try again shortly.',
     );
   }
 
@@ -239,6 +297,8 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
     PythonTransliterationRequest request,
   ) {
     return _postInternal(
+      capability: 'transliterate',
+      circuitBreaker: _transliterateCircuitBreaker,
       path: '/internal/v1/lyrics/transliterate',
       payload: request.toPythonPayload(),
       requestId: request.requestId,
@@ -246,16 +306,25 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
       validationErrorCode: 'invalid_transliteration_request',
       validationFallbackMessage:
           'Invalid parameters supplied for lyrics transliteration.',
+      circuitOpenMessage:
+          'Lyrics transliteration is temporarily paused after repeated upstream failures. Please try again shortly.',
     );
   }
 
+  void _logDiagnostic(String event, Map<String, Object?> fields) {
+    _diagnosticLog?.call(event, fields);
+  }
+
   Future<Map<String, dynamic>> _postInternal({
+    required String capability,
+    required CircuitBreaker circuitBreaker,
     required String path,
     required Map<String, Object?> payload,
     required String? requestId,
     required bool idempotent,
     required String validationErrorCode,
     required String validationFallbackMessage,
+    required String circuitOpenMessage,
   }) async {
     if (!isConfigured) {
       throw const ServiceUnavailableException(
@@ -264,9 +333,15 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
       );
     }
 
-    if (!_circuitBreaker.allowRequest()) {
-      throw const ServiceUnavailableException(
-        'The lyrics service is temporarily paused due to repeated failures. Please try again shortly.',
+    if (!circuitBreaker.allowRequest()) {
+      _logDiagnostic('lyrics_gateway_circuit_open', <String, Object?>{
+        'capability': capability,
+        'path': path,
+        'requestId': requestId,
+        'consecutiveFailures': circuitBreaker.consecutiveFailures,
+      });
+      throw ServiceUnavailableException(
+        circuitOpenMessage,
         'lyrics_service_circuit_open',
       );
     }
@@ -321,7 +396,14 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
             .timeout(timeout);
 
         if (response.statusCode == 401 || response.statusCode == 403) {
-          // Never leak internal API key auth details to public clients.
+          // Never leak internal API key auth details to public clients and
+          // never retry authentication failures.
+          _logDiagnostic('lyrics_gateway_auth_failed', <String, Object?>{
+            'capability': capability,
+            'path': path,
+            'statusCode': response.statusCode,
+            'requestId': requestId,
+          });
           throw const ServiceUnavailableException(
             'The lyrics service rejected internal authentication.',
             'lyrics_service_auth_error',
@@ -335,6 +417,13 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
           );
         }
         if (response.statusCode == 504) {
+          _logDiagnostic('lyrics_gateway_upstream_timeout', <String, Object?>{
+            'capability': capability,
+            'path': path,
+            'statusCode': 504,
+            'attempt': attempt + 1,
+            'requestId': requestId,
+          });
           lastTransientError = const ServiceUnavailableException(
             'The lyrics service timed out.',
             'lyrics_service_timeout',
@@ -342,6 +431,13 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
           continue;
         }
         if (response.statusCode == 502 || response.statusCode == 503) {
+          _logDiagnostic('lyrics_gateway_upstream_unavailable', <String, Object?>{
+            'capability': capability,
+            'path': path,
+            'statusCode': response.statusCode,
+            'attempt': attempt + 1,
+            'requestId': requestId,
+          });
           lastTransientError = const ServiceUnavailableException(
             'The lyrics service is temporarily unavailable.',
             'lyrics_service_unavailable',
@@ -349,7 +445,13 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
           continue;
         }
         if (response.statusCode < 200 || response.statusCode >= 300) {
-          _circuitBreaker.recordFailure();
+          _logDiagnostic('lyrics_gateway_unexpected_status', <String, Object?>{
+            'capability': capability,
+            'path': path,
+            'statusCode': response.statusCode,
+            'requestId': requestId,
+          });
+          circuitBreaker.recordFailure();
           throw const ServiceUnavailableException(
             'The lyrics service is temporarily unavailable.',
             'lyrics_service_unavailable',
@@ -359,35 +461,67 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
         final decoded = _decodeJsonMap(rawBody);
         if (decoded['success'] != true ||
             decoded['data'] is! Map<String, dynamic>) {
+          _logDiagnostic('lyrics_gateway_invalid_payload', <String, Object?>{
+            'capability': capability,
+            'path': path,
+            'requestId': requestId,
+          });
           throw const ServiceUnavailableException(
             'The lyrics service returned an invalid response.',
             'lyrics_service_invalid_response',
           );
         }
 
-        _circuitBreaker.recordSuccess();
+        circuitBreaker.recordSuccess();
         return Map<String, dynamic>.from(
           decoded['data'] as Map<String, dynamic>,
         );
       } on ApiException {
         rethrow;
       } on TimeoutException {
+        _logDiagnostic('lyrics_gateway_timeout', <String, Object?>{
+          'capability': capability,
+          'path': path,
+          'timeoutSeconds': config.timeoutSeconds,
+          'attempt': attempt + 1,
+          'requestId': requestId,
+        });
         lastTransientError = const ServiceUnavailableException(
           'The lyrics service timed out.',
           'lyrics_service_timeout',
         );
-      } on SocketException {
+      } on SocketException catch (e) {
+        _logDiagnostic('lyrics_gateway_socket_error', <String, Object?>{
+          'capability': capability,
+          'path': path,
+          'errorType': e.runtimeType.toString(),
+          'attempt': attempt + 1,
+          'requestId': requestId,
+        });
         lastTransientError = const ServiceUnavailableException(
           'Unable to reach the lyrics service.',
           'lyrics_service_unavailable',
         );
-      } on TlsException {
-        _circuitBreaker.recordFailure();
+      } on TlsException catch (e) {
+        _logDiagnostic('lyrics_gateway_tls_error', <String, Object?>{
+          'capability': capability,
+          'path': path,
+          'errorType': e.runtimeType.toString(),
+          'requestId': requestId,
+        });
+        circuitBreaker.recordFailure();
         throw const ServiceUnavailableException(
           'Secure connection to the lyrics service failed.',
           'lyrics_service_tls_error',
         );
-      } on HttpException {
+      } on HttpException catch (e) {
+        _logDiagnostic('lyrics_gateway_http_error', <String, Object?>{
+          'capability': capability,
+          'path': path,
+          'errorType': e.runtimeType.toString(),
+          'attempt': attempt + 1,
+          'requestId': requestId,
+        });
         lastTransientError = const ServiceUnavailableException(
           'Unable to communicate with the lyrics service.',
           'lyrics_service_unavailable',
@@ -395,7 +529,7 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
       }
     }
 
-    _circuitBreaker.recordFailure();
+    circuitBreaker.recordFailure();
     throw lastTransientError ??
         const ServiceUnavailableException(
           'The lyrics service is temporarily unavailable.',

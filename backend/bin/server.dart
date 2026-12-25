@@ -309,7 +309,10 @@ Future<void> main() async {
   final lyricsRepository = MongoLyricsRepository(mongoConnection);
   final userLyricsRepository = MongoUserLyricsRepository(mongoConnection);
   final userLyricsService = UserLyricsService(userLyricsRepository);
-  pythonLyricsGateway = HttpPythonLyricsGateway(config: config.lyricsService);
+  pythonLyricsGateway = HttpPythonLyricsGateway(
+    config: config.lyricsService,
+    diagnosticLog: (event, fields) => logger.warn(event, fields: fields),
+  );
   final lyricsService = LyricsService(
     lyricsRepository,
     pythonLyricsGateway: pythonLyricsGateway,

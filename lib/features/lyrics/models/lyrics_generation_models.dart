@@ -1,3 +1,7 @@
+import '../../../shared/enums/music_language.dart';
+import 'lyrics_line_model.dart';
+import 'lyrics_model.dart';
+
 /// Outcome status returned by `POST /api/v1/lyrics/generate` (Stages 3 & 4).
 enum LyricsGenerationStatus {
   generated('generated'),
@@ -239,10 +243,68 @@ abstract final class LyricsGenerationPresets {
   ];
 }
 
-/// Creative parameters submitted by the user for multilingual AI lyrics generation.
+/// High-level track metadata & lightweight audio characteristics sent for
+/// one-click automatic AI lyrics generation without uploading audio files.
+class TrackLyricsContextModel {
+  const TrackLyricsContextModel({
+    this.trackId,
+    this.title,
+    this.artist,
+    this.album,
+    this.genre,
+    this.language,
+    this.durationSeconds,
+    this.releaseYear,
+    this.sourceType,
+    this.tempoBpm,
+    this.energy,
+    this.moodHint,
+    this.audioFeatures,
+  });
+
+  final String? trackId;
+  final String? title;
+  final String? artist;
+  final String? album;
+  final String? genre;
+  final String? language;
+  final double? durationSeconds;
+  final int? releaseYear;
+  final String? sourceType;
+  final double? tempoBpm;
+  final double? energy;
+  final String? moodHint;
+  final Map<String, Object?>? audioFeatures;
+
+  Map<String, dynamic> toApiPayload() {
+    return <String, dynamic>{
+      if (trackId != null && trackId!.trim().isNotEmpty)
+        'trackId': trackId!.trim(),
+      if (title != null && title!.trim().isNotEmpty) 'title': title!.trim(),
+      if (artist != null && artist!.trim().isNotEmpty) 'artist': artist!.trim(),
+      if (album != null && album!.trim().isNotEmpty) 'album': album!.trim(),
+      if (genre != null && genre!.trim().isNotEmpty) 'genre': genre!.trim(),
+      if (language != null && language!.trim().isNotEmpty)
+        'language': language!.trim(),
+      if (durationSeconds != null && durationSeconds! > 0)
+        'durationSeconds': durationSeconds,
+      if (releaseYear != null) 'releaseYear': releaseYear,
+      if (sourceType != null && sourceType!.trim().isNotEmpty)
+        'sourceType': sourceType!.trim(),
+      if (tempoBpm != null && tempoBpm! > 0) 'tempoBpm': tempoBpm,
+      if (energy != null) 'energy': energy!.clamp(0.0, 1.0),
+      if (moodHint != null && moodHint!.trim().isNotEmpty)
+        'moodHint': moodHint!.trim(),
+      if (audioFeatures != null && audioFeatures!.isNotEmpty)
+        'audioFeatures': audioFeatures,
+    };
+  }
+}
+
+/// Creative parameters or automatic track context submitted for AI lyrics generation.
 class LyricsGenerationRequestModel {
   const LyricsGenerationRequestModel({
-    required this.theme,
+    this.theme,
     this.genre = 'Pop',
     this.mood = 'Emotional',
     this.songTitle,
@@ -252,9 +314,11 @@ class LyricsGenerationRequestModel {
     this.creativeInstructions,
     this.language = 'en',
     this.script,
+    this.trackContext,
+    this.autoAnalyze = false,
   });
 
-  final String theme;
+  final String? theme;
   final String genre;
   final String mood;
   final String? songTitle;
@@ -264,12 +328,16 @@ class LyricsGenerationRequestModel {
   final String? creativeInstructions;
   final String language;
   final String? script;
+  final TrackLyricsContextModel? trackContext;
+  final bool autoAnalyze;
+
+  bool get isAutoAnalyze => autoAnalyze || trackContext != null;
 
   Map<String, dynamic> toApiPayload() {
     return <String, dynamic>{
-      'theme': theme.trim(),
-      'genre': genre.trim(),
-      'mood': mood.trim(),
+      if (theme != null && theme!.trim().isNotEmpty) 'theme': theme!.trim(),
+      if (!isAutoAnalyze || genre.trim().isNotEmpty) 'genre': genre.trim(),
+      if (!isAutoAnalyze || mood.trim().isNotEmpty) 'mood': mood.trim(),
       if (songTitle != null && songTitle!.trim().isNotEmpty)
         'songTitle': songTitle!.trim(),
       if (styleDescription != null && styleDescription!.trim().isNotEmpty)
@@ -281,6 +349,8 @@ class LyricsGenerationRequestModel {
         'creativeInstructions': creativeInstructions!.trim(),
       'language': language.trim(),
       if (script != null && script!.trim().isNotEmpty) 'script': script!.trim(),
+      if (trackContext != null) 'trackContext': trackContext!.toApiPayload(),
+      if (isAutoAnalyze) 'autoAnalyze': true,
     };
   }
 }
@@ -335,6 +405,53 @@ class LyricsGenerationResultModel {
       status == LyricsGenerationStatus.generated &&
       lyrics != null &&
       lyrics!.trim().isNotEmpty;
+
+  /// Converts generated original lyrics into a [LyricsModel] strictly bound to
+  /// [trackId] for immediate display in `SynchronizedLyricsScreen` and editing
+  /// in `LyricsEditorScreen`.
+  LyricsModel? toLyricsModel({required String trackId}) {
+    if (!hasGeneratedLyrics) return null;
+    final rawLines = lyrics!
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList(growable: false);
+    if (rawLines.isEmpty) return null;
+
+    final parsedLines = rawLines
+        .map(
+          (text) => LyricsLineModel(
+            startTimeMs: 0,
+            endTimeMs: 0,
+            text: text,
+          ),
+        )
+        .toList(growable: false);
+
+    final summaryParts = <String>[
+      'Original $genre • $mood lyrics generated automatically',
+      if (title != null && title!.trim().isNotEmpty) '("${title!.trim()}")',
+      '— tap Edit to customize or save a personal version.',
+    ];
+
+    return LyricsModel(
+      lyricsId: 'ai_gen_${trackId}_${(generatedAt ?? DateTime.now().toUtc()).millisecondsSinceEpoch}',
+      trackId: trackId,
+      language: MusicLanguage.fromCode(languageCode),
+      outputMode: LyricsOutputMode.source,
+      availableModes: const <LyricsOutputMode>[LyricsOutputMode.source],
+      isSynchronized: false,
+      isAiGenerated: true,
+      sourceLabel: 'Cadence AI Original',
+      narrativeSummary: summaryParts.join(' '),
+      hasPersonalVersion: false,
+      versionNumber: 1,
+      lines: parsedLines,
+      updatedAt: generatedAt ?? DateTime.now().toUtc(),
+    );
+  }
 
   factory LyricsGenerationResultModel.fromMap(Map<String, dynamic> map) {
     final metadata = map['metadata'] is Map<String, dynamic>

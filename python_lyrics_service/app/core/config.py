@@ -81,7 +81,7 @@ class Settings(BaseSettings):
     lyrics_cache_max_entries: int = Field(default=512, ge=1, le=10000)
 
     # Stage 3: AI Lyrics Generation Provider Configuration
-    lyrics_generation_provider: LyricsGenerationProviderName = Field(default="gemini")
+    lyrics_generation_provider: LyricsGenerationProviderName = Field(default="groq")
     lyrics_generation_api_key: SecretStr = Field(default=SecretStr(""))
     groq_api_key: SecretStr = Field(default=SecretStr(""))
     lyrics_generation_model: str = Field(default="", max_length=128)
@@ -210,7 +210,10 @@ class Settings(BaseSettings):
     def resolved_generation_api_key(self) -> str:
         """Return the active generation provider API key without exposing it in repr."""
         if self.lyrics_generation_provider == "groq":
-            return self.groq_api_key.get_secret_value().strip()
+            primary = self.groq_api_key.get_secret_value().strip()
+            if primary:
+                return primary
+            return self.lyrics_generation_api_key.get_secret_value().strip()
         if self.lyrics_generation_provider in {"gemini", "openai"}:
             return self.lyrics_generation_api_key.get_secret_value().strip()
         return ""

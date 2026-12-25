@@ -6,6 +6,7 @@ import 'package:cadence_ai/features/lyrics/models/user_lyrics_model.dart';
 import 'package:cadence_ai/features/lyrics/providers/lyrics_provider.dart';
 import 'package:cadence_ai/features/lyrics/repositories/lyrics_repository.dart';
 import 'package:cadence_ai/features/lyrics/screens/ai_lyrics_generator_screen.dart';
+import 'package:cadence_ai/features/music_player/models/track_model.dart';
 import 'package:cadence_ai/features/lyrics/screens/personal_lyrics_editor_screen.dart';
 import 'package:cadence_ai/features/lyrics/screens/personal_lyrics_library_screen.dart';
 import 'package:flutter/material.dart';
@@ -268,22 +269,21 @@ void main() {
           readAccessToken: () async => 'valid-jwt',
         );
 
+        const track = TrackModel(
+          id: 'trk_stage6_1',
+          title: 'Starlight Horizon',
+          artistId: 'a1',
+          artistName: 'Nova',
+          audioUrl: 'https://cdn.example.com/starlight.mp3',
+        );
         await tester.pumpWidget(
-          _wrap(provider, const AiLyricsGeneratorScreen()),
+          _wrap(provider, const AiLyricsGeneratorScreen(track: track)),
         );
-
-        await tester.enterText(
-          find.byKey(const Key('lyrics_gen_theme_input')),
-          'Chasing stars across midnight skies',
-        );
-        final submitBtn = find.byKey(const Key('lyrics_gen_submit_button'));
-        await tester.ensureVisible(submitBtn);
-        await tester.tap(submitBtn);
         await tester.pumpAndSettle();
 
         // Generating lyrics MUST NOT auto-save to MongoDB
         expect(repo.createCalls, 0);
-        expect(find.text('Starlight Horizon'), findsOneWidget);
+        expect(find.text('Starlight Horizon'), findsWidgets);
 
         final editSaveBtn = find.byKey(const Key('lyrics_gen_edit_save_button'));
         await tester.ensureVisible(editSaveBtn);

@@ -17,6 +17,7 @@ from app.providers.ai_generation_provider import (
     GeminiGenerationProvider,
     GroqGenerationProvider,
     OpenAiGenerationProvider,
+    ProviderCircuitBreaker,
 )
 from app.providers.base_generation_provider import (
     GenerationPromptPayload,
@@ -309,3 +310,216 @@ def test_fastapi_app_boots_cleanly_with_groq_provider_and_reports_missing_key_sa
         data = gen.json()["data"]
         assert data["status"] == "provider_unavailable"
         assert "GROQ_API_KEY" in data["message"]
+
+
+def test_groq_falls_back_to_lyrics_generation_api_key_when_groq_key_empty() -> None:
+    fallback_key = "gsk_fallback_env_key_1234567890"
+    settings = Settings(
+        _env_file=None,
+        lyrics_generation_provider="groq",
+        groq_api_key=SecretStr(""),
+        lyrics_generation_api_key=SecretStr(fallback_key),
+    )
+    assert settings.resolved_generation_api_key == fallback_key
+    assert settings.generation_config_warning is None
+    provider = create_generation_provider(settings)
+    assert provider.is_configured is True
+
+
+@pytest.mark.anyio
+async def test_groq_circuit_breaker_opens_on_transient_failures_and_recovers_after_cooldown() -> (
+    None
+):
+    now = 100.0
+    breaker = ProviderCircuitBreaker(
+        failure_threshold=2,
+        cooldown_seconds=30.0,
+        clock=lambda: now,
+    )
+    calls = 0
+    should_fail = True
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if should_fail:
+            return httpx.Response(503, json={"error": {"message": "Upstream overloaded"}})
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "title": "Recovered Dawn",
+                                    "lyrics": (
+                                        "[Verse 1]\nMorning breaks across the quiet sea\n"
+                                        "[Chorus]\nEvery shadow fades away from me"
+                                    ),
+                                    "structure": ["Verse 1", "Chorus"],
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = GroqGenerationProvider(
+            api_key="gsk_valid_key",
+            http_client=client,
+            circuit_breaker=breaker,
+        )
+
+        # Two consecutive transient 503 failures trip the breaker.
+        with pytest.raises(GenerationProviderUnavailableError):
+            await provider.generate(_sample_prompt())
+        with pytest.raises(GenerationProviderUnavailableError):
+            await provider.generate(_sample_prompt())
+
+        assert provider.is_circuit_open is True
+        calls_when_opened = calls
+
+        # While open, calls are short-circuited without hitting Groq.
+        with pytest.raises(GenerationProviderUnavailableError, match="temporarily paused"):
+            await provider.generate(_sample_prompt())
+        assert calls == calls_when_opened
+
+        # Advance clock past cooldown: half-open probe succeeds and closes breaker.
+        now += 35.0
+        should_fail = False
+        result = await provider.generate(_sample_prompt())
+        assert "Recovered Dawn" in result.raw_text
+        assert provider.is_circuit_open is False
+        assert breaker.consecutive_failures == 0
+
+
+@pytest.mark.anyio
+async def test_groq_auth_and_rate_limit_errors_do_not_trip_circuit_breaker() -> None:
+    breaker = ProviderCircuitBreaker(failure_threshold=2, cooldown_seconds=30.0)
+
+    def auth_handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"error": {"message": "Invalid API Key"}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(auth_handler)) as client:
+        provider = GroqGenerationProvider(
+            api_key="gsk_bad",
+            http_client=client,
+            circuit_breaker=breaker,
+        )
+        for _ in range(3):
+            with pytest.raises(GenerationProviderAuthError):
+                await provider.generate(_sample_prompt())
+        assert provider.is_circuit_open is False
+
+    def rate_handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, headers={"Retry-After": "12"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(rate_handler)) as client:
+        provider = GroqGenerationProvider(
+            api_key="gsk_valid",
+            http_client=client,
+            circuit_breaker=breaker,
+        )
+        for _ in range(3):
+            with pytest.raises(GenerationProviderRateLimitError):
+                await provider.generate(_sample_prompt())
+        assert provider.is_circuit_open is False
+
+
+def test_one_click_track_context_generation_infers_metadata_and_handles_missing_fields() -> None:
+    captured_prompt = ""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal captured_prompt
+        body = json.loads(request.content.decode("utf-8"))
+        captured_prompt = body["messages"][1]["content"]
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "title": "Neon Horizon",
+                                    "lyrics": (
+                                        "[Verse 1]\nCity rivers glowing through the night\n"
+                                        "Footsteps chasing echoes out of sight\n\n"
+                                        "[Chorus]\nHold the rhythm till the morning sky\n"
+                                        "We are weightless as the hours fly"
+                                    ),
+                                    "structure": ["Verse 1", "Chorus"],
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    settings = Settings(
+        _env_file=None,
+        service_env="test",
+        internal_api_key=SecretStr("test-internal-api-key-12345678901234567890"),
+        lyrics_generation_provider="groq",
+        groq_api_key=SecretStr("gsk_mock_one_click_key"),
+    )
+    mock_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GroqGenerationProvider(
+        api_key="gsk_mock_one_click_key",
+        http_client=mock_client,
+    )
+    app = create_app(settings=settings, generation_provider=provider)
+    with TestClient(app) as client:
+        # 1. Full local track context without manual theme.
+        res = client.post(
+            "/internal/v1/lyrics/generate",
+            headers={"X-Internal-API-Key": "test-internal-api-key-12345678901234567890"},
+            json={
+                "auto_analyze": True,
+                "track_context": {
+                    "track_id": "local_42",
+                    "title": "Midnight Drive",
+                    "artist": "Unknown Artist",
+                    "genre": "Lo-Fi",
+                    "duration_seconds": 118,
+                    "source_type": "local",
+                    "energy": 0.35,
+                },
+            },
+        )
+        assert res.status_code == 200
+        data = res.json()["data"]
+        assert data["status"] == "generated"
+        assert data["genre"] == "Lo-Fi"
+        assert data["mood"] == "Chill"
+        assert data["metadata"]["length"] == "short"
+        assert "Midnight Drive" in captured_prompt
+
+        # 2. Missing metadata fallback (completely minimal track context).
+        res_fallback = client.post(
+            "/internal/v1/lyrics/generate",
+            headers={"X-Internal-API-Key": "test-internal-api-key-12345678901234567890"},
+            json={
+                "auto_analyze": True,
+                "track_context": {
+                    "track_id": "local_empty",
+                    "title": "Untitled Track",
+                    "artist": "Unknown Artist",
+                    "source_type": "local",
+                },
+            },
+        )
+        assert res_fallback.status_code == 200
+        assert res_fallback.json()["data"]["status"] == "generated"
+
+        # 3. Readiness endpoint exposes sanitized provider availability.
+        ready = client.get("/health/ready")
+        assert ready.status_code == 200
+        providers = ready.json()["data"]["providers"]
+        assert providers["lyrics_retrieval"]["provider"] == "lrclib"
+        assert providers["ai_generation"]["provider"] == "groq"
+        assert providers["ai_generation"]["status"] == "available"

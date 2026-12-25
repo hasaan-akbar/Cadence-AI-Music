@@ -27,8 +27,11 @@ def _sample_prompt() -> GenerationPromptPayload:
 
 
 def test_timeout_hierarchy_and_gemini_model_defaults() -> None:
-    settings = Settings(_env_file=None)
+    groq_defaults = Settings(_env_file=None)
+    assert groq_defaults.lyrics_generation_provider == "groq"
+    assert groq_defaults.resolved_generation_model == "llama-3.3-70b-versatile"
 
+    settings = Settings(_env_file=None, lyrics_generation_provider="gemini")
     assert settings.resolved_generation_model == "gemini-flash-latest"
     assert settings.request_timeout >= settings.lyrics_generation_timeout_seconds
     assert (

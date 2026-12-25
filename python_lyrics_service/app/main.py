@@ -25,7 +25,7 @@ from app.providers.base_provider import BaseLyricsProvider
 from app.providers.generation_provider_factory import create_generation_provider
 from app.providers.provider_factory import create_lyrics_provider
 from app.services.lyrics_cache import LyricsCache
-from app.utils.http_client import create_internal_http_client
+from app.utils.http_client import create_external_http_client, create_internal_http_client
 
 logger = logging.getLogger("cadence.lyrics.app")
 
@@ -71,17 +71,18 @@ def create_app(
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.ready = False
         application.state.http_client = create_internal_http_client(active_settings)
+        application.state.external_http_client = create_external_http_client(active_settings)
         application.state.lyrics_cache = LyricsCache(
             ttl_seconds=active_settings.lyrics_cache_ttl_seconds,
             max_entries=active_settings.lyrics_cache_max_entries,
         )
         application.state.lyrics_provider = lyrics_provider or create_lyrics_provider(
             active_settings,
-            http_client=application.state.http_client,
+            http_client=application.state.external_http_client,
         )
         application.state.generation_provider = generation_provider or create_generation_provider(
             active_settings,
-            http_client=application.state.http_client,
+            http_client=application.state.external_http_client,
         )
         application.state.ready = True
         gen_warning = active_settings.generation_config_warning
@@ -117,6 +118,7 @@ def create_app(
         finally:
             application.state.ready = False
             application.state.lyrics_cache.clear()
+            await application.state.external_http_client.aclose()
             await application.state.http_client.aclose()
             logger.info(
                 "Python Lyrics Service stopped.",

@@ -9,6 +9,7 @@ from app.core.security import get_app_settings
 from app.schemas.common import (
     HealthStatusData,
     LivenessStatusData,
+    ProviderReadinessInfo,
     ReadinessCheckResult,
     ReadinessStatusData,
     SuccessResponse,
@@ -107,6 +108,38 @@ async def get_readiness(
         internal_auth="configured" if auth_configured else "unconfigured",
     )
 
+    lyrics_provider = getattr(request.app.state, "lyrics_provider", None)
+    gen_provider = getattr(request.app.state, "generation_provider", None)
+
+    def _provider_info(provider_obj: object | None, configured_name: str) -> ProviderReadinessInfo:
+        if provider_obj is None:
+            return ProviderReadinessInfo(
+                provider=configured_name,
+                configured=False,
+                status="disabled" if configured_name == "none" else "unconfigured",
+            )
+        name = str(getattr(provider_obj, "provider_name", configured_name))
+        configured = bool(getattr(provider_obj, "is_configured", False))
+        circuit_open = bool(getattr(provider_obj, "is_circuit_open", False))
+        if name == "none":
+            provider_status = "disabled"
+        elif not configured:
+            provider_status = "unconfigured"
+        elif circuit_open:
+            provider_status = "degraded"
+        else:
+            provider_status = "available"
+        return ProviderReadinessInfo(
+            provider=name,
+            configured=configured,
+            status=provider_status,  # type: ignore[arg-type]
+        )
+
+    providers = {
+        "lyrics_retrieval": _provider_info(lyrics_provider, settings.lyrics_provider),
+        "ai_generation": _provider_info(gen_provider, settings.lyrics_generation_provider),
+    }
+
     return SuccessResponse(
         data=ReadinessStatusData(
             service_name=settings.service_name,
@@ -114,6 +147,7 @@ async def get_readiness(
             version=settings.service_version,
             environment=settings.service_env,
             checks=checks,
+            providers=providers,
         ),
         request_id=getattr(request.state, "request_id", None),
     )

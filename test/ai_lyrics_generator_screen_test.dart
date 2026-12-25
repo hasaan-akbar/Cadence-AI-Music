@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:cadence_ai/core/network/network_exceptions.dart';
 import 'package:cadence_ai/features/lyrics/models/lyrics_generation_models.dart';
 import 'package:cadence_ai/features/lyrics/providers/lyrics_provider.dart';
 import 'package:cadence_ai/features/lyrics/repositories/lyrics_repository.dart';
 import 'package:cadence_ai/features/lyrics/screens/ai_lyrics_generator_screen.dart';
+import 'package:cadence_ai/features/music_player/models/track_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -27,50 +29,51 @@ class _FakeGenerationLyricsRepository extends LyricsRepository {
   }
 }
 
-Widget _wrapScreen(LyricsProvider provider) {
+const TrackModel _sampleTrack = TrackModel(
+  id: 'trk_gen_1',
+  title: 'Across the Distance',
+  artistId: 'art_1',
+  artistName: 'Cadence Artist',
+  audioUrl: 'https://cdn.example.com/across.mp3',
+  durationSeconds: 195,
+  genre: 'Pop',
+);
+
+Widget _wrapScreen(LyricsProvider provider, {TrackModel? track}) {
   return ChangeNotifierProvider<LyricsProvider>.value(
     value: provider,
-    child: const MaterialApp(home: AiLyricsGeneratorScreen()),
+    child: MaterialApp(home: AiLyricsGeneratorScreen(track: track)),
   );
 }
 
 void main() {
-  group('Stage 3 Flutter AI Lyrics Generator Screen & Provider', () {
-    testWidgets('renders initial state and validates empty theme input', (
-      WidgetTester tester,
-    ) async {
-      final repo = _FakeGenerationLyricsRepository(
-        onGenerate: (_) async => const LyricsGenerationResultModel(
-          status: LyricsGenerationStatus.generated,
-          genre: 'Pop',
-          mood: 'Emotional',
-          language: 'English',
-        ),
-      );
-      final provider = LyricsProvider(
-        repository: repo,
-        readAccessToken: () async => 'jwt-token',
-      );
+  group('One-Click Flutter AI Lyrics Generator Screen & Provider', () {
+    testWidgets(
+      'renders idle state with zero manual form fields when no track is active',
+      (WidgetTester tester) async {
+        final repo = _FakeGenerationLyricsRepository(
+          onGenerate: (_) async => const LyricsGenerationResultModel(
+            status: LyricsGenerationStatus.generated,
+            genre: 'Pop',
+            mood: 'Emotional',
+            language: 'English',
+          ),
+        );
+        final provider = LyricsProvider(
+          repository: repo,
+          readAccessToken: () async => 'jwt-token',
+        );
 
-      await tester.pumpWidget(_wrapScreen(provider));
-      expect(find.byKey(const Key('lyrics_gen_initial_state')), findsOneWidget);
-      expect(find.text('Ready to Write'), findsOneWidget);
-
-      await tester.ensureVisible(
-        find.byKey(const Key('lyrics_gen_submit_button')),
-      );
-      await tester.tap(find.byKey(const Key('lyrics_gen_submit_button')));
-      await tester.pump();
-
-      expect(
-        find.text('Enter a song theme with at least 3 characters.'),
-        findsOneWidget,
-      );
-      expect(repo.generateCallCount, equals(0));
-    });
+        await tester.pumpWidget(_wrapScreen(provider));
+        expect(find.byKey(const Key('lyrics_gen_initial_state')), findsOneWidget);
+        expect(find.byKey(const Key('lyrics_gen_theme_input')), findsNothing);
+        expect(find.byKey(const Key('lyrics_gen_title_input')), findsNothing);
+        expect(repo.generateCallCount, equals(0));
+      },
+    );
 
     testWidgets(
-      'shows loading state, prevents duplicate taps, and renders generated lyrics',
+      'automatically generates lyrics in one click, prevents duplicates, and displays result',
       (WidgetTester tester) async {
         final completer = Completer<LyricsGenerationResultModel>();
         final repo = _FakeGenerationLyricsRepository(
@@ -81,24 +84,12 @@ void main() {
           readAccessToken: () async => 'jwt-token',
         );
 
-        await tester.pumpWidget(_wrapScreen(provider));
-        await tester.enterText(
-          find.byKey(const Key('lyrics_gen_theme_input')),
-          'Long-distance relationship across time zones',
-        );
-        await tester.enterText(
-          find.byKey(const Key('lyrics_gen_title_input')),
-          'Across the Distance',
-        );
-
-        final submitFinder = find.byKey(const Key('lyrics_gen_submit_button'));
-        await tester.ensureVisible(submitFinder);
-        await tester.tap(submitFinder);
+        await tester.pumpWidget(_wrapScreen(provider, track: _sampleTrack));
         await tester.pump();
 
-        // Loading state visible; second tap must be ignored while in flight.
+        // Loading state visible; tapping Generate again while in-flight is ignored.
         expect(find.byKey(const Key('lyrics_gen_loading_state')), findsOneWidget);
-        await tester.tap(submitFinder);
+        await tester.tap(find.byKey(const Key('lyrics_gen_regenerate_button')));
         await tester.pump();
         expect(repo.generateCallCount, equals(1));
 
@@ -106,13 +97,14 @@ void main() {
           const LyricsGenerationResultModel(
             status: LyricsGenerationStatus.generated,
             title: 'Across the Distance',
-            lyrics: '[Verse 1]\nCity lights across the ocean\n\n[Chorus]\nWe still shine',
+            lyrics:
+                '[Verse 1]\nCity lights across the ocean\n\n[Chorus]\nWe still shine',
             genre: 'Pop',
             mood: 'Emotional',
             language: 'English',
             structure: <String>['Verse 1', 'Chorus'],
-            provider: 'gemini',
-            model: 'gemini-2.0-flash',
+            provider: 'groq',
+            model: 'llama-3.3-70b-versatile',
             wordCount: 12,
             sectionCount: 2,
           ),
@@ -121,70 +113,50 @@ void main() {
 
         expect(find.byKey(const Key('lyrics_gen_result_card')), findsOneWidget);
         expect(find.text('Across the Distance'), findsWidgets);
-        expect(
-          find.textContaining('City lights across the ocean'),
-          findsOneWidget,
-        );
+        expect(find.textContaining('City lights across the ocean'), findsOneWidget);
       },
     );
 
-    testWidgets('renders provider unavailable and generic failure states', (
-      WidgetTester tester,
-    ) async {
-      final unavailRepo = _FakeGenerationLyricsRepository(
-        onGenerate: (_) async => const LyricsGenerationResultModel(
-          status: LyricsGenerationStatus.providerUnavailable,
-          genre: 'Pop',
-          mood: 'Emotional',
-          language: 'English',
-          message: 'AI lyrics generation provider is not configured.',
-        ),
-      );
-      final unavailProvider = LyricsProvider(
-        repository: unavailRepo,
-        readAccessToken: () async => 'jwt-token',
-      );
+    testWidgets(
+      'displays provider unavailable error state and allows one-tap retry',
+      (WidgetTester tester) async {
+        var shouldFail = true;
+        final repo = _FakeGenerationLyricsRepository(
+          onGenerate: (_) async {
+            if (shouldFail) {
+              throw const NetworkException(
+                'AI lyrics generation provider is temporarily unavailable.',
+                statusCode: 503,
+              );
+            }
+            return const LyricsGenerationResultModel(
+              status: LyricsGenerationStatus.generated,
+              title: 'Across the Distance',
+              lyrics: '[Verse 1]\nRecovered lyrics line',
+              genre: 'Pop',
+              mood: 'Emotional',
+              language: 'English',
+            );
+          },
+        );
+        final provider = LyricsProvider(
+          repository: repo,
+          readAccessToken: () async => 'jwt-token',
+        );
 
-      await tester.pumpWidget(_wrapScreen(unavailProvider));
-      await tester.enterText(
-        find.byKey(const Key('lyrics_gen_theme_input')),
-        'Midnight rain in the city',
-      );
-      await tester.ensureVisible(
-        find.byKey(const Key('lyrics_gen_submit_button')),
-      );
-      await tester.tap(find.byKey(const Key('lyrics_gen_submit_button')));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(_wrapScreen(provider, track: _sampleTrack));
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('lyrics_gen_error_state')), findsOneWidget);
-      expect(find.text('AI Provider Unavailable'), findsOneWidget);
+        expect(find.byKey(const Key('lyrics_gen_error_state')), findsOneWidget);
+        expect(find.text('AI Provider Unavailable'), findsOneWidget);
 
-      final failRepo = _FakeGenerationLyricsRepository(
-        onGenerate: (_) async => const LyricsGenerationResultModel(
-          status: LyricsGenerationStatus.generationFailed,
-          genre: 'Pop',
-          mood: 'Emotional',
-          language: 'English',
-          message: 'The AI model returned empty lyrics.',
-        ),
-      );
-      final failProvider = LyricsProvider(
-        repository: failRepo,
-        readAccessToken: () async => 'jwt-token',
-      );
+        shouldFail = false;
+        await tester.tap(find.byKey(const Key('lyrics_gen_retry_button')));
+        await tester.pumpAndSettle();
 
-      await tester.pumpWidget(_wrapScreen(failProvider));
-      await tester.enterText(
-        find.byKey(const Key('lyrics_gen_theme_input')),
-        'Midnight rain in the city',
-      );
-      await tester.ensureVisible(
-        find.byKey(const Key('lyrics_gen_submit_button')),
-      );
-      await tester.tap(find.byKey(const Key('lyrics_gen_submit_button')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Generation Failed'), findsOneWidget);
-    });
+        expect(find.byKey(const Key('lyrics_gen_result_card')), findsOneWidget);
+        expect(find.textContaining('Recovered lyrics line'), findsOneWidget);
+      },
+    );
   });
 }

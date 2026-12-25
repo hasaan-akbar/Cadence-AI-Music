@@ -99,7 +99,7 @@ def check_originality_policy(request: LyricsGenerationRequest) -> None:
     or living-artist imitation. Raises :class:`PolicyViolationError` when violated.
     """
     fields_to_check = [
-        ("theme", request.theme),
+        ("theme", request.theme or ""),
         ("song_title", request.song_title or ""),
         ("style_description", request.style_description or ""),
         ("creative_instructions", request.creative_instructions or ""),
@@ -308,8 +308,9 @@ class LyricsGenerationService:
         system_instruction = (
             "You are an original multilingual songwriter assisting Cadence AI Music users. "
             "Write 100% original song lyrics based solely on the user's creative theme, "
-            "genre, mood, language, script, and structure. Never reproduce, continue, or "
-            "paraphrase existing copyrighted songs, and never imitate any specific living artist. "
+            "genre, mood, language, script, and structure. Never transcribe, reproduce, "
+            "reconstruct, continue, or paraphrase existing copyrighted songs, and never "
+            "imitate any specific living artist. "
             f"Write ALL lyrical lines exclusively in {lang_def.name} ({lang_def.native_name}) "
             f"using {script_def.name} script. {lang_def.writing_guidance} "
             "Maintain consistent language throughout every section, avoid unintended English "
@@ -322,7 +323,7 @@ class LyricsGenerationService:
 
         sections_formatted = ", ".join(request.structure)
         user_lines = [
-            f"Theme: {request.theme}",
+            f"Theme: {request.theme or 'Original expressive songwriting'}",
             f"Genre: {request.genre.value}",
             f"Mood: {request.mood.value}",
             f"Language: {lang_def.name} ({lang_def.code} / {lang_def.native_name})",
@@ -336,6 +337,34 @@ class LyricsGenerationService:
             user_lines.append(f"Descriptive Style: {request.style_description}")
         if request.creative_instructions:
             user_lines.append(f"Additional Creative Notes: {request.creative_instructions}")
+        if request.track_context is not None:
+            ctx = request.track_context
+            user_lines.append(
+                "Automatic Track Context (use ONLY for high-level musical mood, pacing, "
+                "and original thematic inspiration — NEVER reproduce copyrighted lyrics):"
+            )
+            if ctx.title:
+                user_lines.append(f"- Track Title Context: {ctx.title}")
+            if ctx.album:
+                user_lines.append(f"- Album Context: {ctx.album}")
+            if ctx.genre:
+                user_lines.append(f"- Metadata Genre: {ctx.genre}")
+            if ctx.duration_seconds is not None:
+                user_lines.append(f"- Track Duration: {round(ctx.duration_seconds)} seconds")
+            if ctx.tempo_bpm is not None:
+                user_lines.append(f"- Estimated Tempo: {round(ctx.tempo_bpm)} BPM")
+            if ctx.energy is not None:
+                user_lines.append(f"- Energy Profile: {ctx.energy:.2f} (0.0 mellow to 1.0 intense)")
+            if ctx.mood_hint:
+                user_lines.append(f"- Mood Hint: {ctx.mood_hint}")
+            if ctx.release_year is not None:
+                user_lines.append(f"- Release Era: {ctx.release_year}")
+            if ctx.audio_features:
+                safe_features = ", ".join(
+                    f"{k}={v}" for k, v in list(ctx.audio_features.items())[:8] if v is not None
+                )
+                if safe_features:
+                    user_lines.append(f"- Audio Characteristics: {safe_features}")
 
         return GenerationPromptPayload(
             system_instruction=system_instruction,
@@ -393,7 +422,7 @@ class LyricsGenerationService:
 
         extracted_sections = self._extract_sections(normalized_lyrics)
         final_sections = extracted_sections or parsed_structure or list(request.structure)
-        final_title = title.strip() or self._fallback_title(request.theme)
+        final_title = title.strip() or self._fallback_title(request.theme or "")
 
         return final_title, normalized_lyrics, final_sections
 

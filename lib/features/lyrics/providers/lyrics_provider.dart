@@ -13,6 +13,7 @@ import '../models/lyrics_version_model.dart';
 import '../models/user_lyrics_model.dart';
 import '../repositories/lyrics_repository.dart';
 import '../services/lyrics_sync_service.dart';
+import '../services/track_lyrics_context_analyzer.dart';
 import 'lyrics_generation_provider.dart';
 import 'lyrics_playback_sync_provider.dart';
 import 'personal_lyrics_library_provider.dart';
@@ -135,6 +136,9 @@ class LyricsProvider extends ChangeNotifier {
 
   // Delegated Stage 3 & 5 generation & transliteration getters
   bool get isGenerating => _generation.isGenerating;
+  String? get generatingTrackId => _generation.generatingTrackId;
+  bool isGeneratingForTrack(String trackId) =>
+      _generation.isGeneratingForTrack(trackId);
   LyricsGenerationResultModel? get generatedLyrics =>
       _generation.generatedLyrics;
   LyricsGenerationStatus? get generationStatus => _generation.generationStatus;
@@ -231,6 +235,12 @@ class LyricsProvider extends ChangeNotifier {
       _personalVersions = const <LyricsVersionModel>[];
       _versionsTrackId = null;
       _playbackSync.setTrackLyrics(null, notify: false);
+      if (_generation.isGenerating ||
+          _generation.generationErrorMessage != null ||
+          (_generation.generatedForTrackId != null &&
+              _generation.generatedForTrackId != normalizedId)) {
+        _generation.clearGeneratedLyrics();
+      }
     }
     notifyListeners();
 
@@ -364,6 +374,12 @@ class LyricsProvider extends ChangeNotifier {
       _personalVersions = const <LyricsVersionModel>[];
       _versionsTrackId = null;
       _playbackSync.setTrackLyrics(null, notify: false);
+      if (_generation.isGenerating ||
+          _generation.generationErrorMessage != null ||
+          (_generation.generatedForTrackId != null &&
+              _generation.generatedForTrackId != normalizedId)) {
+        _generation.clearGeneratedLyrics();
+      }
     }
 
     if (!_hasUsableTrackMetadata(track)) {
@@ -480,6 +496,65 @@ class LyricsProvider extends ChangeNotifier {
 
   Future<void> generateOriginalLyrics(LyricsGenerationRequestModel request) =>
       _generation.generateOriginalLyrics(request);
+
+  /// One-click intelligent AI lyrics generation for the currently playing [track].
+  ///
+  /// Automatically analyzes track metadata (including local storage tracks) and
+  /// optional lightweight local audio characteristics without asking the user
+  /// any questions. Prevents duplicate simultaneous requests for the same track
+  /// and discards stale results if the user switches tracks mid-generation.
+  Future<LyricsModel?> generateLyricsForTrack(
+    TrackModel track, {
+    double? energy,
+    double? tempoBpm,
+    String? moodHint,
+    Map<String, Object?>? audioFeatures,
+  }) async {
+    final normalizedId = track.id.trim();
+    if (normalizedId.isEmpty) return null;
+    if (_generation.isGeneratingForTrack(normalizedId)) return null;
+
+    final token = ++_requestToken;
+    _loadedTrackId = normalizedId;
+    _errorMessage = null;
+    _isProviderUnavailable = false;
+    _isSessionExpired = false;
+
+    final request = TrackLyricsContextAnalyzer.buildRequest(
+      track,
+      energy: energy,
+      tempoBpm: tempoBpm,
+      moodHint: moodHint,
+      audioFeatures: audioFeatures,
+    );
+
+    final result = await _generation.generateOriginalLyrics(
+      request,
+      targetTrackId: normalizedId,
+    );
+
+    // Prevent lyrics from one song from ever appearing on another song.
+    if (token != _requestToken || _loadedTrackId != normalizedId) {
+      return null;
+    }
+
+    if (result == null || !result.hasGeneratedLyrics) {
+      return null;
+    }
+
+    final model = result.toLyricsModel(trackId: normalizedId);
+    if (model == null) return null;
+
+    _lyrics = model;
+    _isNotFound = false;
+    _isInsufficientMetadata = false;
+    _isProviderUnavailable = false;
+    _errorMessage = null;
+    _applyDefaultOutputMode(model);
+    _playbackSync.setTrackLyrics(model, notify: false);
+    notifyListeners();
+    return model;
+  }
 
   void clearGeneratedLyrics() => _generation.clearGeneratedLyrics();
 

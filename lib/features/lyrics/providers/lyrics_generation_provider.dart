@@ -27,7 +27,9 @@ class LyricsGenerationProvider extends ChangeNotifier {
 
   // Stage 3: Session-scoped AI original lyrics generation state
   bool _isGenerating = false;
+  String? _generatingTrackId;
   LyricsGenerationResultModel? _generatedLyrics;
+  String? _generatedForTrackId;
   LyricsGenerationStatus? _generationStatus;
   String? _generationErrorMessage;
   bool _isGenerationProviderUnavailable = false;
@@ -47,6 +49,10 @@ class LyricsGenerationProvider extends ChangeNotifier {
   List<String> _transliterationWarnings = const <String>[];
 
   bool get isGenerating => _isGenerating;
+  String? get generatingTrackId => _generatingTrackId;
+  String? get generatedForTrackId => _generatedForTrackId;
+  bool isGeneratingForTrack(String trackId) =>
+      _isGenerating && _generatingTrackId == trackId.trim();
   LyricsGenerationResultModel? get generatedLyrics => _generatedLyrics;
   LyricsGenerationStatus? get generationStatus => _generationStatus;
   String? get generationErrorMessage => _generationErrorMessage;
@@ -77,13 +83,22 @@ class LyricsGenerationProvider extends ChangeNotifier {
   ///
   /// Prevents duplicate concurrent submissions while a request is already in
   /// flight and keeps generated lyrics in session state only (no DB save).
-  Future<void> generateOriginalLyrics(
-    LyricsGenerationRequestModel request,
-  ) async {
-    if (_isGenerating) return;
+  Future<LyricsGenerationResultModel?> generateOriginalLyrics(
+    LyricsGenerationRequestModel request, {
+    String? targetTrackId,
+  }) async {
+    final normalizedTrackId =
+        (targetTrackId ?? request.trackContext?.trackId)?.trim();
+    if (_isGenerating) {
+      if (normalizedTrackId == null ||
+          normalizedTrackId.isEmpty ||
+          _generatingTrackId == normalizedTrackId) {
+        return null;
+      }
+    }
 
-    final trimmedTheme = request.theme.trim();
-    if (trimmedTheme.length < 3) {
+    final trimmedTheme = request.theme?.trim() ?? '';
+    if (!request.isAutoAnalyze && trimmedTheme.length < 3) {
       _generationStatus = null;
       _isGenerationInvalidRequest = true;
       _isGenerationProviderUnavailable = false;
@@ -91,11 +106,12 @@ class LyricsGenerationProvider extends ChangeNotifier {
       _generationErrorMessage =
           'Please enter a song theme (at least 3 characters).';
       notifyListeners();
-      return;
+      return null;
     }
 
     final token = ++_generationRequestToken;
     _isGenerating = true;
+    _generatingTrackId = normalizedTrackId;
     _generationErrorMessage = null;
     _isGenerationProviderUnavailable = false;
     _isGenerationRateLimited = false;
@@ -109,56 +125,64 @@ class LyricsGenerationProvider extends ChangeNotifier {
 
     try {
       final accessToken = await _readTokenSafely();
-      if (token != _generationRequestToken) return;
+      if (token != _generationRequestToken) return null;
       if (accessToken == null || accessToken.isEmpty) {
         onSessionExpired?.call();
         _generationErrorMessage = 'Please sign in to generate original lyrics.';
-        return;
+        return null;
       }
 
       final result = await _repository.generateOriginalLyrics(
         request: request,
         accessToken: accessToken,
       );
-      if (token != _generationRequestToken) return;
+      if (token != _generationRequestToken) return null;
 
       _generationStatus = result.status;
       switch (result.status) {
         case LyricsGenerationStatus.generated:
           if (result.hasGeneratedLyrics) {
             _generatedLyrics = result;
+            _generatedForTrackId = normalizedTrackId;
             _generationErrorMessage = null;
+            return result;
           } else {
             _generationErrorMessage =
                 'Generated lyrics were empty. Please try again.';
+            return null;
           }
         case LyricsGenerationStatus.providerUnavailable:
           _isGenerationProviderUnavailable = true;
           _generationErrorMessage =
               result.message ??
               'AI lyrics generation provider is temporarily unavailable.';
+          return null;
         case LyricsGenerationStatus.providerRateLimited:
           _isGenerationRateLimited = true;
           _generationErrorMessage =
               result.message ??
               'Generation rate limit reached. Please wait a moment and try again.';
+          return null;
         case LyricsGenerationStatus.policyRejected:
           _isGenerationInvalidRequest = true;
           _generationErrorMessage =
               result.message ??
               'Request was rejected by originality and copyright safeguards.';
+          return null;
         case LyricsGenerationStatus.providerError:
         case LyricsGenerationStatus.generationFailed:
           _generationErrorMessage =
               result.message ??
               'Unable to generate lyrics right now. Please try again.';
+          return null;
       }
     } on UnauthorizedNetworkException catch (e) {
-      if (token != _generationRequestToken) return;
+      if (token != _generationRequestToken) return null;
       onSessionExpired?.call();
       _generationErrorMessage = e.message;
+      return null;
     } on NetworkException catch (e) {
-      if (token != _generationRequestToken) return;
+      if (token != _generationRequestToken) return null;
       if (e.statusCode == 503 || e.statusCode == 504) {
         _isGenerationProviderUnavailable = true;
         _generationStatus = LyricsGenerationStatus.providerUnavailable;
@@ -169,13 +193,16 @@ class LyricsGenerationProvider extends ChangeNotifier {
         _isGenerationInvalidRequest = true;
       }
       _generationErrorMessage = e.message;
+      return null;
     } catch (_) {
-      if (token != _generationRequestToken) return;
+      if (token != _generationRequestToken) return null;
       _generationErrorMessage =
           'Unable to generate lyrics right now. Please try again.';
+      return null;
     } finally {
       if (token == _generationRequestToken) {
         _isGenerating = false;
+        _generatingTrackId = null;
         notifyListeners();
       }
     }
@@ -186,8 +213,10 @@ class LyricsGenerationProvider extends ChangeNotifier {
     _generationRequestToken++;
     _transliterationToken++;
     _isGenerating = false;
+    _generatingTrackId = null;
     _isTransliterating = false;
     _generatedLyrics = null;
+    _generatedForTrackId = null;
     _generationStatus = null;
     _generationErrorMessage = null;
     _isGenerationProviderUnavailable = false;

@@ -27,3 +27,29 @@ def create_internal_http_client(settings: Settings) -> httpx.AsyncClient:
         headers=headers,
         follow_redirects=False,
     )
+
+
+def create_external_http_client(settings: Settings) -> httpx.AsyncClient:
+    """Create an async HTTPX client for outbound third-party provider APIs.
+
+    Deliberately omits ``base_url`` so external provider calls (LRCLIB, Groq,
+    OpenAI, Gemini) never inherit ``DART_BACKEND_URL``.
+    """
+    max_timeout = max(
+        settings.lyrics_request_timeout_seconds,
+        settings.lyrics_generation_timeout_seconds,
+        settings.request_timeout,
+    )
+    timeout = httpx.Timeout(
+        timeout=max_timeout,
+        connect=min(8.0, max_timeout),
+    )
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": f"{settings.service_name}/{settings.service_version}",
+    }
+    return httpx.AsyncClient(
+        timeout=timeout,
+        headers=headers,
+        follow_redirects=False,
+    )

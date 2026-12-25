@@ -159,8 +159,8 @@ class LyricsService {
     );
   }
 
-  /// Forwards original lyrics generation preferences to the independent Python
-  /// Lyrics Service (`POST /internal/v1/lyrics/generate`) for Phase 5, Stage 3.
+  /// Forwards original lyrics generation preferences or automatic track context
+  /// to the independent Python Lyrics Service (`POST /internal/v1/lyrics/generate`).
   ///
   /// Does not persist generated lyrics to MongoDB during Stage 3.
   Future<Map<String, dynamic>> generateLyrics({
@@ -175,10 +175,22 @@ class LyricsService {
       );
     }
 
+    final rawTrackContext = body['trackContext'] ?? body['track_context'];
+    final trackContext = _parseTrackContext(rawTrackContext);
+    final autoAnalyze =
+        (body['autoAnalyze'] ?? body['auto_analyze']) == true ||
+        trackContext != null;
+
     final theme = _readOptionalString(body['theme']);
-    if (theme == null || theme.length < 3 || theme.length > 300) {
+    if (!autoAnalyze && (theme == null || theme.length < 3 || theme.length > 300)) {
       throw const BadRequestException(
         'theme is required and must be between 3 and 300 characters.',
+        code: 'invalid_lyrics_generation_request',
+      );
+    }
+    if (theme != null && theme.length > 300) {
+      throw const BadRequestException(
+        'theme must be at most 300 characters.',
         code: 'invalid_lyrics_generation_request',
       );
     }
@@ -223,9 +235,71 @@ class LyricsService {
           body['language'] ?? body['languageCode'] ?? body['language_code'],
         ),
         script: _readOptionalString(body['script']),
+        trackContext: trackContext,
+        autoAnalyze: autoAnalyze,
         requestId: requestId,
       ),
     );
+  }
+
+  static Map<String, Object?>? _parseTrackContext(Object? raw) {
+    if (raw is! Map) return null;
+    final map = <String, Object?>{};
+    void putStr(String targetKey, List<String> sourceKeys) {
+      for (final key in sourceKeys) {
+        final v = _readOptionalString(raw[key]);
+        if (v != null) {
+          map[targetKey] = v;
+          return;
+        }
+      }
+    }
+
+    putStr('track_id', const <String>['trackId', 'track_id']);
+    putStr('title', const <String>['title']);
+    putStr('artist', const <String>['artist', 'artistName', 'artist_name']);
+    putStr('album', const <String>['album', 'albumTitle', 'album_title']);
+    putStr('genre', const <String>['genre']);
+    putStr('language', const <String>['language']);
+    putStr('source_type', const <String>['sourceType', 'source_type']);
+    putStr('mood_hint', const <String>['moodHint', 'mood_hint']);
+
+    final durationSeconds = _readOptionalDouble(
+      raw['durationSeconds'] ?? raw['duration_seconds'],
+    );
+    if (durationSeconds != null) map['duration_seconds'] = durationSeconds;
+
+    final releaseYear = _readOptionalInt(
+      raw['releaseYear'] ?? raw['release_year'],
+    );
+    if (releaseYear != null) map['release_year'] = releaseYear;
+
+    final tempoBpm = _readOptionalDouble(raw['tempoBpm'] ?? raw['tempo_bpm']);
+    if (tempoBpm != null) map['tempo_bpm'] = tempoBpm;
+
+    final rawEnergy = raw['energy'];
+    if (rawEnergy is num) {
+      final clamped = rawEnergy.toDouble().clamp(0.0, 1.0);
+      map['energy'] = clamped;
+    }
+
+    final rawFeatures = raw['audioFeatures'] ?? raw['audio_features'];
+    if (rawFeatures is Map) {
+      final features = <String, Object?>{};
+      for (final entry in rawFeatures.entries) {
+        final key = entry.key.toString().trim();
+        final value = entry.value;
+        if (key.isNotEmpty &&
+            (value == null || value is String || value is num || value is bool)) {
+          features[key] = value;
+        }
+      }
+      if (features.isNotEmpty) {
+        map['audio_features'] = features;
+      }
+    }
+
+    return map.isEmpty ? null : map;
   }
 
   /// Forwards Urdu ↔ Roman Urdu transliteration requests to the independent

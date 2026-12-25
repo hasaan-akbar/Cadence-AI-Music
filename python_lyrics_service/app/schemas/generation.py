@@ -107,16 +107,55 @@ _MOOD_LOOKUP: dict[str, LyricsMood] = {
 }
 
 
+class TrackAnalysisContext(BaseModel):
+    """High-level track metadata & lightweight audio features for one-click AI generation."""
+
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    track_id: str | None = Field(default=None, max_length=128)
+    title: str | None = Field(default=None, max_length=200)
+    artist: str | None = Field(default=None, max_length=200)
+    album: str | None = Field(default=None, max_length=200)
+    genre: str | None = Field(default=None, max_length=64)
+    language: str | None = Field(default=None, max_length=32)
+    duration_seconds: float | None = Field(default=None, gt=0.0, le=7200.0)
+    release_year: int | None = Field(default=None, ge=1900, le=2100)
+    source_type: str | None = Field(default=None, max_length=32)
+    tempo_bpm: float | None = Field(default=None, gt=0.0, le=300.0)
+    energy: float | None = Field(default=None, ge=0.0, le=1.0)
+    mood_hint: str | None = Field(default=None, max_length=64)
+    audio_features: dict[str, str | int | float | bool | None] | None = None
+
+    @field_validator(
+        "track_id",
+        "title",
+        "artist",
+        "album",
+        "genre",
+        "language",
+        "source_type",
+        "mood_hint",
+        mode="before",
+    )
+    @classmethod
+    def _empty_str_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+
 class LyricsGenerationRequest(BaseModel):
-    """Validated user creative inputs for multilingual original AI lyrics generation."""
+    """Validated creative inputs or automatic track context for AI lyrics generation."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    theme: str = Field(
-        ...,
-        min_length=3,
+    theme: str | None = Field(
+        default=None,
         max_length=300,
-        description="Core topic, story, or theme for the original song.",
+        description=(
+            "Core topic, story, or theme for the original song. Optional when "
+            "track_context is supplied for one-click automatic generation."
+        ),
     )
     genre: LyricsGenre = Field(default=LyricsGenre.POP)
     mood: LyricsMood = Field(default=LyricsMood.EMOTIONAL)
@@ -135,6 +174,8 @@ class LyricsGenerationRequest(BaseModel):
     creative_instructions: str | None = Field(default=None, max_length=500)
     language: str = Field(default="en", min_length=2, max_length=32)
     script: str | None = Field(default=None, max_length=32)
+    track_context: TrackAnalysisContext | None = None
+    auto_analyze: bool = False
 
     @field_validator("genre", mode="before")
     @classmethod
@@ -162,6 +203,7 @@ class LyricsGenerationRequest(BaseModel):
         return value
 
     @field_validator(
+        "theme",
         "song_title",
         "style_description",
         "creative_instructions",
@@ -193,11 +235,170 @@ class LyricsGenerationRequest(BaseModel):
         return cleaned
 
     @model_validator(mode="after")
-    def _validate_language_and_script(self) -> LyricsGenerationRequest:
+    def _validate_and_enrich(self) -> LyricsGenerationRequest:
+        ctx = self.track_context
+        if ctx is not None:
+            self.auto_analyze = True
+            fields_set = self.model_fields_set
+
+            # Infer language from track_context when caller did not explicitly override it.
+            if "language" not in fields_set and ctx.language:
+                try:
+                    resolve_language_and_script(ctx.language, self.script)
+                    self.language = ctx.language
+                except ValueError:
+                    pass
+
+            # Infer genre from track_context when not explicitly provided.
+            if "genre" not in fields_set and ctx.genre:
+                inferred_genre = _infer_genre(ctx.genre)
+                if inferred_genre is not None:
+                    self.genre = inferred_genre
+
+            # Infer mood from mood_hint or lightweight audio characteristics.
+            if "mood" not in fields_set:
+                inferred_mood = _infer_mood(
+                    mood_hint=ctx.mood_hint,
+                    energy=ctx.energy,
+                    tempo_bpm=ctx.tempo_bpm,
+                )
+                if inferred_mood is not None:
+                    self.mood = inferred_mood
+
+            # Infer length from track duration when not explicitly provided.
+            if "length" not in fields_set and ctx.duration_seconds is not None:
+                if ctx.duration_seconds < 135:
+                    self.length = LyricsLength.SHORT
+                elif ctx.duration_seconds > 255:
+                    self.length = LyricsLength.LONG
+                else:
+                    self.length = LyricsLength.MEDIUM
+
+            # Populate original theme fallback when omitted in one-click mode.
+            if not self.theme or len(self.theme.strip()) < 3:
+                self.theme = _synthesize_theme_from_context(ctx, self.genre, self.mood)
+
+            if not self.song_title and ctx.title and not _is_placeholder_meta(ctx.title):
+                self.song_title = ctx.title[:120]
+        else:
+            if not self.theme or len(self.theme.strip()) < 3:
+                raise ValueError(
+                    "theme is required and must be at least 3 characters when "
+                    "track_context is not provided."
+                )
+
         lang_def, script_def = resolve_language_and_script(self.language, self.script)
         self.language = lang_def.code
         self.script = script_def.name
         return self
+
+
+_PLACEHOLDER_META: frozenset[str] = frozenset(
+    {
+        "unknown",
+        "unknown artist",
+        "unknown title",
+        "unknown track",
+        "untitled",
+        "untitled track",
+        "local device",
+        "none",
+        "n/a",
+    }
+)
+
+
+def _is_placeholder_meta(value: str | None) -> bool:
+    if not value:
+        return True
+    return value.strip().lower() in _PLACEHOLDER_META
+
+
+def _infer_genre(raw_genre: str) -> LyricsGenre | None:
+    cleaned = re.sub(r"[\s_\-&]+", "", raw_genre.strip().lower())
+    if cleaned in _GENRE_LOOKUP:
+        return _GENRE_LOOKUP[cleaned]
+    lower = raw_genre.strip().lower()
+    if "rap" in lower or "hip" in lower or "trap" in lower:
+        return LyricsGenre.HIP_HOP
+    if "rnb" in lower or "r&b" in lower:
+        return LyricsGenre.R_AND_B
+    if "edm" in lower or "house" in lower or "synth" in lower or "electro" in lower:
+        return LyricsGenre.ELECTRONIC
+    if "lofi" in lower or "lo-fi" in lower:
+        return LyricsGenre.LO_FI
+    if "rock" in lower or "metal" in lower or "punk" in lower:
+        return LyricsGenre.ROCK
+    if "indie" in lower:
+        return LyricsGenre.INDIE
+    if "folk" in lower:
+        return LyricsGenre.FOLK
+    if "acoustic" in lower:
+        return LyricsGenre.ACOUSTIC
+    if "jazz" in lower:
+        return LyricsGenre.JAZZ
+    if "soul" in lower:
+        return LyricsGenre.SOUL
+    if "country" in lower:
+        return LyricsGenre.COUNTRY
+    if "ballad" in lower:
+        return LyricsGenre.BALLAD
+    if "ambient" in lower or "soundtrack" in lower or "cinematic" in lower:
+        return LyricsGenre.CINEMATIC
+    return None
+
+
+def _infer_mood(
+    *,
+    mood_hint: str | None,
+    energy: float | None,
+    tempo_bpm: float | None,
+) -> LyricsMood | None:
+    if mood_hint:
+        key = re.sub(r"[\s_\-]+", "", mood_hint.strip().lower())
+        if key in _MOOD_LOOKUP:
+            return _MOOD_LOOKUP[key]
+    if energy is not None:
+        if energy >= 0.72:
+            return LyricsMood.ENERGETIC
+        if energy >= 0.55:
+            return LyricsMood.UPLIFTING
+        if energy <= 0.28:
+            return LyricsMood.MELANCHOLIC
+        if energy <= 0.42:
+            return LyricsMood.CHILL
+    if tempo_bpm is not None:
+        if tempo_bpm >= 124:
+            return LyricsMood.ENERGETIC
+        if tempo_bpm <= 82:
+            return LyricsMood.REFLECTIVE
+    return None
+
+
+def _synthesize_theme_from_context(
+    ctx: TrackAnalysisContext,
+    genre: LyricsGenre,
+    mood: LyricsMood,
+) -> str:
+    parts: list[str] = []
+    if ctx.title and not _is_placeholder_meta(ctx.title):
+        parts.append(
+            f"Original {mood.value.lower()} {genre.value.lower()} song inspired by '{ctx.title}'"
+        )
+    else:
+        parts.append(f"Original {mood.value.lower()} {genre.value.lower()} song")
+    if ctx.album and not _is_placeholder_meta(ctx.album):
+        parts.append(f"with atmospheric imagery echoing '{ctx.album}'")
+    if ctx.tempo_bpm is not None:
+        parts.append(f"around {round(ctx.tempo_bpm)} BPM")
+    if ctx.energy is not None:
+        energy_label = (
+            "high-energy"
+            if ctx.energy >= 0.68
+            else ("mellow" if ctx.energy <= 0.35 else "balanced")
+        )
+        parts.append(f"and a {energy_label} groove")
+    return " ".join(parts)[:300]
 
 
 class LyricsGenerationMetadata(BaseModel):

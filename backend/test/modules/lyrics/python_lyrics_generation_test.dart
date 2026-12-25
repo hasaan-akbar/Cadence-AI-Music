@@ -443,5 +443,187 @@ void main() {
       expect(body['data']['title'], equals('دوریاں'));
       expect(body['data']['lyrics'], contains('رات کی خاموشی'));
     });
+
+    test(
+      'forwards one-click trackContext without manual theme and isolates circuit breakers from LRCLIB',
+      () async {
+        var now = DateTime.utc(2026, 1, 1, 12, 0, 0);
+        final genBreaker = CircuitBreaker(
+          failureThreshold: 2,
+          resetTimeout: const Duration(seconds: 30),
+          clock: () => now,
+        );
+        final identifyBreaker = CircuitBreaker(
+          failureThreshold: 2,
+          resetTimeout: const Duration(seconds: 30),
+          clock: () => now,
+        );
+        final loggedEvents = <String>[];
+        Map<String, dynamic>? capturedGenPayload;
+        var failGenerate = false;
+
+        final mockPython = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => mockPython.close(force: true));
+
+        mockPython.listen((HttpRequest req) async {
+          final body =
+              jsonDecode(await utf8.decoder.bind(req).join())
+                  as Map<String, dynamic>;
+          if (req.uri.path == '/internal/v1/lyrics/generate') {
+            capturedGenPayload = body;
+            if (failGenerate) {
+              req.response
+                ..statusCode = 503
+                ..write('upstream unavailable');
+              await req.response.close();
+              return;
+            }
+            req.response
+              ..statusCode = 200
+              ..headers.contentType = ContentType.json
+              ..write(
+                jsonEncode(<String, Object?>{
+                  'success': true,
+                  'data': <String, Object?>{
+                    'status': 'generated',
+                    'title': 'Neon Drift',
+                    'lyrics': '[Verse 1]\nCity lights whisper softly',
+                    'genre': 'Lo-Fi',
+                    'mood': 'Chill',
+                    'language': 'English',
+                    'structure': <String>['Verse 1'],
+                    'provider': 'groq',
+                    'model': 'llama-3.3-70b-versatile',
+                  },
+                }),
+              );
+            await req.response.close();
+            return;
+          }
+
+          // LRCLIB /internal/v1/lyrics stays healthy even when generation fails.
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode(<String, Object?>{
+                'success': true,
+                'data': <String, Object?>{
+                  'track_id': body['track_id'],
+                  'status': 'found',
+                  'lyrics_text': 'Independent LRCLIB lyrics line',
+                },
+              }),
+            );
+          await req.response.close();
+        });
+
+        final gateway = HttpPythonLyricsGateway(
+          config: LyricsServiceConfig(
+            baseUrl: 'http://127.0.0.1:${mockPython.port}',
+            apiKey: internalKey,
+            timeoutSeconds: 5,
+          ),
+          identifyCircuitBreaker: identifyBreaker,
+          generateCircuitBreaker: genBreaker,
+          diagnosticLog: (event, fields) {
+            loggedEvents.add(event);
+            expect(fields.toString(), isNot(contains(internalKey)));
+          },
+        );
+        final handler = buildHandler(gateway);
+
+        // 1. One-click trackContext generation succeeds without manual theme.
+        final autoRes = await handler(
+          Request(
+            'POST',
+            Uri.parse('http://localhost/api/v1/lyrics/generate'),
+            headers: <String, String>{
+              'content-type': 'application/json',
+              'authorization': 'Bearer $validToken',
+            },
+            body: jsonEncode(<String, Object?>{
+              'autoAnalyze': true,
+              'trackContext': <String, Object?>{
+                'trackId': 'local_1',
+                'title': 'Midnight Drive',
+                'artist': 'Unknown Artist',
+                'genre': 'Lo-Fi',
+                'sourceType': 'local',
+                'energy': 0.3,
+              },
+            }),
+          ),
+        );
+        expect(autoRes.statusCode, equals(200));
+        expect(capturedGenPayload?['auto_analyze'], isTrue);
+        expect(
+          (capturedGenPayload?['track_context'] as Map<String, dynamic>)['title'],
+          equals('Midnight Drive'),
+        );
+
+        // 2. Two 503 failures open ONLY the generation circuit breaker.
+        failGenerate = true;
+        for (var i = 0; i < 2; i++) {
+          final failRes = await handler(
+            Request(
+              'POST',
+              Uri.parse('http://localhost/api/v1/lyrics/generate'),
+              headers: <String, String>{
+                'content-type': 'application/json',
+                'authorization': 'Bearer $validToken',
+              },
+              body: jsonEncode(<String, Object?>{
+                'autoAnalyze': true,
+                'trackContext': <String, Object?>{'trackId': 'local_1'},
+              }),
+            ),
+          );
+          expect(failRes.statusCode, equals(503));
+        }
+
+        expect(genBreaker.state, equals(CircuitBreakerState.open));
+        expect(identifyBreaker.state, equals(CircuitBreakerState.closed));
+        expect(loggedEvents, contains('lyrics_gateway_upstream_unavailable'));
+
+        // 3. Independent LRCLIB /identify MUST still succeed while generation circuit is open.
+        final identifyRes = await handler(
+          Request(
+            'POST',
+            Uri.parse('http://localhost/api/v1/lyrics/identify'),
+            headers: <String, String>{
+              'content-type': 'application/json',
+              'authorization': 'Bearer $validToken',
+            },
+            body: jsonEncode(<String, Object?>{
+              'trackId': 'trk_lrclib',
+              'title': 'Blinding Lights',
+              'artist': 'The Weeknd',
+            }),
+          ),
+        );
+        expect(identifyRes.statusCode, equals(200));
+
+        // 4. After cooldown, generation circuit recovers automatically.
+        now = now.add(const Duration(seconds: 35));
+        failGenerate = false;
+        final recoveredRes = await handler(
+          Request(
+            'POST',
+            Uri.parse('http://localhost/api/v1/lyrics/generate'),
+            headers: <String, String>{
+              'content-type': 'application/json',
+              'authorization': 'Bearer $validToken',
+            },
+            body: jsonEncode(<String, Object?>{
+              'autoAnalyze': true,
+              'trackContext': <String, Object?>{'trackId': 'local_1'},
+            }),
+          ),
+        );
+        expect(recoveredRes.statusCode, equals(200));
+        expect(genBreaker.state, equals(CircuitBreakerState.closed));
+      },
+    );
   });
 }

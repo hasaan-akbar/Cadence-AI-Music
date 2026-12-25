@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -29,6 +31,55 @@ from app.providers.base_generation_provider import (
 )
 
 logger = logging.getLogger("cadence.lyrics.provider.generation")
+
+
+class ProviderCircuitBreaker:
+    """Lightweight transient-failure circuit breaker isolated to a single AI provider.
+
+    Opens only after consecutive transient availability failures (5xx, network,
+    timeout) and automatically transitions to half-open after ``cooldown_seconds``
+    so recovery succeeds without restarting the service. Auth errors (401/403)
+    and rate limits (429) must NOT trip this breaker.
+    """
+
+    def __init__(
+        self,
+        *,
+        failure_threshold: int = 5,
+        cooldown_seconds: float = 30.0,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        self._failure_threshold = max(1, failure_threshold)
+        self._cooldown_seconds = max(1.0, cooldown_seconds)
+        self._clock = clock or time.monotonic
+        self._consecutive_failures = 0
+        self._opened_at: float | None = None
+
+    @property
+    def is_open(self) -> bool:
+        if self._opened_at is None:
+            return False
+        return (self._clock() - self._opened_at) < self._cooldown_seconds
+
+    @property
+    def consecutive_failures(self) -> int:
+        return self._consecutive_failures
+
+    def allow_request(self) -> bool:
+        return not self.is_open
+
+    def record_success(self) -> None:
+        self._consecutive_failures = 0
+        self._opened_at = None
+
+    def record_transient_failure(self) -> None:
+        self._consecutive_failures += 1
+        if self._consecutive_failures >= self._failure_threshold:
+            self._opened_at = self._clock()
+
+    def reset(self) -> None:
+        self._consecutive_failures = 0
+        self._opened_at = None
 
 
 class GeminiGenerationProvider(BaseGenerationProvider):
@@ -143,12 +194,18 @@ class OpenAiGenerationProvider(BaseGenerationProvider):
         base_url: str = "https://api.openai.com/v1",
         timeout_seconds: float = 25.0,
         http_client: httpx.AsyncClient | None = None,
+        circuit_breaker: ProviderCircuitBreaker | None = None,
     ) -> None:
         self._api_key = api_key.strip()
         self._model = model.strip() or "gpt-4o-mini"
         self._base_url = base_url.rstrip("/")
         self._timeout = timeout_seconds
         self._external_client = http_client
+        self._circuit_breaker = circuit_breaker or ProviderCircuitBreaker()
+
+    @property
+    def is_circuit_open(self) -> bool:
+        return self._circuit_breaker.is_open
 
     @property
     def provider_name(self) -> str:
@@ -175,6 +232,23 @@ class OpenAiGenerationProvider(BaseGenerationProvider):
                 provider=self.provider_name,
             )
 
+        if not self._circuit_breaker.allow_request():
+            logger.warning(
+                "AI generation provider circuit breaker is open.",
+                extra={
+                    "extra_fields": {
+                        "event": "generation_circuit_open",
+                        "provider": self.provider_name,
+                        "consecutive_failures": self._circuit_breaker.consecutive_failures,
+                    }
+                },
+            )
+            raise GenerationProviderUnavailableError(
+                "AI lyrics generation provider is temporarily paused after repeated "
+                "upstream failures. Please try again shortly.",
+                provider=self.provider_name,
+            )
+
         url = f"{self._base_url}/chat/completions"
         headers = {
             "Content-Type": "application/json",
@@ -192,14 +266,23 @@ class OpenAiGenerationProvider(BaseGenerationProvider):
             ],
         }
 
-        payload = await _post_json(
-            provider_name=self.provider_name,
-            url=url,
-            headers=headers,
-            body=body,
-            timeout=self._timeout,
-            external_client=self._external_client,
-        )
+        try:
+            payload = await _post_json(
+                provider_name=self.provider_name,
+                url=url,
+                headers=headers,
+                body=body,
+                timeout=self._timeout,
+                external_client=self._external_client,
+            )
+        except (GenerationProviderTimeoutError, GenerationProviderUnavailableError):
+            self._circuit_breaker.record_transient_failure()
+            raise
+        except Exception:
+            # Auth (401/403), rate limit (429), and model/response errors do not
+            # trip the transient availability circuit breaker.
+            raise
+        self._circuit_breaker.record_success()
 
         choices = payload.get("choices")
         if not isinstance(choices, list) or not choices:
@@ -235,6 +318,7 @@ class GroqGenerationProvider(OpenAiGenerationProvider):
         base_url: str = "https://api.groq.com/openai/v1",
         timeout_seconds: float = 25.0,
         http_client: httpx.AsyncClient | None = None,
+        circuit_breaker: ProviderCircuitBreaker | None = None,
     ) -> None:
         super().__init__(
             api_key=api_key,
@@ -242,6 +326,7 @@ class GroqGenerationProvider(OpenAiGenerationProvider):
             base_url=base_url or "https://api.groq.com/openai/v1",
             timeout_seconds=timeout_seconds,
             http_client=http_client,
+            circuit_breaker=circuit_breaker,
         )
 
     @property
@@ -336,11 +421,31 @@ async def _post_json(
         )
 
     if response.status_code in {401, 403}:
+        logger.error(
+            "AI generation provider rejected credentials.",
+            extra={
+                "extra_fields": {
+                    "event": "generation_auth_error",
+                    "provider": provider_name,
+                    "status_code": response.status_code,
+                }
+            },
+        )
         raise GenerationProviderAuthError(
             "AI lyrics generation provider rejected credentials.",
             provider=provider_name,
         )
     if response.status_code == 400 and _is_provider_auth_400(response):
+        logger.error(
+            "AI generation provider rejected API key with HTTP 400.",
+            extra={
+                "extra_fields": {
+                    "event": "generation_auth_error",
+                    "provider": provider_name,
+                    "status_code": 400,
+                }
+            },
+        )
         raise GenerationProviderAuthError(
             "AI lyrics generation provider rejected the configured API key.",
             provider=provider_name,
@@ -348,23 +453,63 @@ async def _post_json(
     if response.status_code == 404 or (
         response.status_code == 400 and _is_unsupported_model_400(response)
     ):
+        logger.error(
+            "Configured AI generation model is unavailable or unsupported.",
+            extra={
+                "extra_fields": {
+                    "event": "generation_model_error",
+                    "provider": provider_name,
+                    "status_code": response.status_code,
+                }
+            },
+        )
         raise GenerationProviderResponseError(
             "Configured AI lyrics generation model is unavailable or unsupported by the provider.",
             provider=provider_name,
         )
     if response.status_code == 429:
         retry_after = _parse_retry_after(response.headers.get("retry-after"))
+        logger.warning(
+            "AI generation provider rate limit exceeded.",
+            extra={
+                "extra_fields": {
+                    "event": "generation_rate_limited",
+                    "provider": provider_name,
+                    "retry_after_seconds": retry_after,
+                }
+            },
+        )
         raise GenerationProviderRateLimitError(
             "AI lyrics generation provider rate limit exceeded.",
             provider=provider_name,
             retry_after_seconds=retry_after,
         )
     if response.status_code >= 500:
+        logger.warning(
+            "AI generation provider returned upstream server error.",
+            extra={
+                "extra_fields": {
+                    "event": "generation_upstream_5xx",
+                    "provider": provider_name,
+                    "status_code": response.status_code,
+                }
+            },
+        )
         raise GenerationProviderUnavailableError(
             f"AI lyrics generation provider returned HTTP {response.status_code}.",
             provider=provider_name,
         )
     if response.status_code != 200:
+        logger.warning(
+            "AI generation provider returned unexpected HTTP status.",
+            extra={
+                "extra_fields": {
+                    "event": "generation_unexpected_status",
+                    "provider": provider_name,
+                    "status_code": response.status_code,
+                }
+            },
+        )
         raise GenerationProviderResponseError(
             f"AI lyrics generation provider returned HTTP {response.status_code}.",
             provider=provider_name,

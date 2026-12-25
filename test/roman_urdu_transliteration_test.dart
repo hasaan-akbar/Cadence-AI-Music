@@ -8,6 +8,7 @@ import 'package:cadence_ai/features/lyrics/models/lyrics_transliteration_models.
 import 'package:cadence_ai/features/lyrics/providers/lyrics_provider.dart';
 import 'package:cadence_ai/features/lyrics/repositories/lyrics_repository.dart';
 import 'package:cadence_ai/features/lyrics/screens/ai_lyrics_generator_screen.dart';
+import 'package:cadence_ai/features/music_player/models/track_model.dart';
 import 'package:cadence_ai/features/lyrics/screens/synchronized_lyrics_screen.dart';
 import 'package:cadence_ai/shared/enums/music_language.dart';
 import 'package:flutter/material.dart';
@@ -104,27 +105,34 @@ void main() {
           readAccessToken: () async => 'jwt-token',
         );
 
+        const urduTrack = TrackModel(
+          id: 'trk_ur_roman',
+          title: 'رات کی خاموشی',
+          artistId: 'a1',
+          artistName: 'Artist',
+          audioUrl: 'https://cdn.example.com/ur.mp3',
+          language: MusicLanguage.urdu,
+        );
+        const englishTrack = TrackModel(
+          id: 'trk_en_roman',
+          title: 'Night Sky',
+          artistId: 'a2',
+          artistName: 'Artist',
+          audioUrl: 'https://cdn.example.com/en.mp3',
+          language: MusicLanguage.english,
+        );
+
         await tester.pumpWidget(
           ChangeNotifierProvider<LyricsProvider>.value(
             value: provider,
-            child: const MaterialApp(home: AiLyricsGeneratorScreen()),
+            child: const MaterialApp(
+              home: AiLyricsGeneratorScreen(track: urduTrack),
+            ),
           ),
         );
-
-        // 1. Generate Urdu lyrics -> toggle appears and starts in RTL Urdu.
-        await tester.enterText(
-          find.byKey(const Key('lyrics_gen_theme_input')),
-          'Night memories',
-        );
-        await tester.ensureVisible(find.byKey(const Key('lyrics_gen_lang_ur')));
-        await tester.tap(find.byKey(const Key('lyrics_gen_lang_ur')));
-        await tester.pump();
-        await tester.ensureVisible(
-          find.byKey(const Key('lyrics_gen_submit_button')),
-        );
-        await tester.tap(find.byKey(const Key('lyrics_gen_submit_button')));
         await tester.pumpAndSettle();
 
+        // 1. Auto-generated Urdu lyrics -> toggle appears and starts in RTL Urdu.
         expect(find.byKey(const Key('lyrics_gen_toggle_urdu')), findsOneWidget);
         expect(find.byKey(const Key('lyrics_gen_toggle_roman')), findsOneWidget);
         expect(
@@ -168,14 +176,15 @@ void main() {
         await tester.pump();
         expect(repo.transliterateCalls, equals(1));
 
-        // 4. Switch to English generation -> Roman Urdu toggle must NOT appear.
-        await tester.ensureVisible(find.byKey(const Key('lyrics_gen_lang_en')));
-        await tester.tap(find.byKey(const Key('lyrics_gen_lang_en')));
-        await tester.pump();
-        await tester.ensureVisible(
-          find.byKey(const Key('lyrics_gen_submit_button')),
+        // 4. Switch to English track -> Roman Urdu toggle must NOT appear.
+        await tester.pumpWidget(
+          ChangeNotifierProvider<LyricsProvider>.value(
+            value: provider,
+            child: const MaterialApp(
+              home: AiLyricsGeneratorScreen(track: englishTrack),
+            ),
+          ),
         );
-        await tester.tap(find.byKey(const Key('lyrics_gen_submit_button')));
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('lyrics_gen_toggle_roman')), findsNothing);

@@ -297,6 +297,25 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
     );
   }
 
+  Future<void> _triggerOneClickAiGenerate({
+    required String resolvedTrackId,
+    required TrackModel? activeTrack,
+    required LyricsProvider lyricsProvider,
+  }) async {
+    if (lyricsProvider.isGeneratingForTrack(resolvedTrackId)) return;
+    final targetTrack =
+        (activeTrack != null && activeTrack.id == resolvedTrackId)
+        ? activeTrack
+        : TrackModel(
+            id: resolvedTrackId,
+            title: 'Untitled Track',
+            artistId: '',
+            artistName: 'Unknown Artist',
+            audioUrl: '',
+          );
+    await lyricsProvider.generateLyricsForTrack(targetTrack);
+  }
+
   PreferredSizeWidget _buildAppBar(
     BuildContext context, {
     required TrackModel? track,
@@ -381,9 +400,41 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
                       .pushNamed(RouteNames.playingQueue);
                 }
                 break;
+              case 'ai_generate':
+                if (resolvedTrackId != null) {
+                  await _triggerOneClickAiGenerate(
+                    resolvedTrackId: resolvedTrackId,
+                    activeTrack: track,
+                    lyricsProvider: lyricsProvider,
+                  );
+                }
+                break;
+              case 'refresh':
+                if (resolvedTrackId != null) {
+                  if (track != null && track.id == resolvedTrackId) {
+                    await lyricsProvider.loadLyricsForTrack(
+                      track,
+                      force: true,
+                    );
+                  } else {
+                    await lyricsProvider.loadLyrics(
+                      resolvedTrackId,
+                      force: true,
+                    );
+                  }
+                }
+                break;
             }
           },
           itemBuilder: (_) => const <PopupMenuEntry<String>>[
+            PopupMenuItem<String>(
+              value: 'ai_generate',
+              child: Text('AI Generate Lyrics'),
+            ),
+            PopupMenuItem<String>(
+              value: 'refresh',
+              child: Text('Refresh Lyrics'),
+            ),
             PopupMenuItem<String>(
               value: 'larger',
               child: Text('Increase Text Size'),
@@ -628,6 +679,40 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
       );
     }
 
+    if (lyricsProvider.isGenerating && lyrics == null) {
+      final trackLabel = activeTrack?.title.trim().isNotEmpty == true
+          ? '"${activeTrack!.title.trim()}"'
+          : 'this song';
+      return Center(
+        key: const Key('lyrics_ai_generating_indicator'),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(color: _primaryViolet),
+              const SizedBox(height: 16),
+              Text(
+                'Analyzing $trackLabel...',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: _textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Generating original lyrics tailored to the track.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: _textSecondary, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     if (lyricsProvider.isLoading && lyrics == null) {
       return const Center(
         key: Key('lyrics_loading_indicator'),
@@ -641,6 +726,86 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
               style: TextStyle(color: _textSecondary, fontSize: 13.5),
             ),
           ],
+        ),
+      );
+    }
+
+    if (lyricsProvider.generationErrorMessage != null && lyrics == null) {
+      final String genTitle;
+      if (lyricsProvider.isSessionExpired) {
+        genTitle = 'Session Expired';
+      } else if (lyricsProvider.isGenerationProviderUnavailable) {
+        genTitle = 'AI Provider Unavailable';
+      } else if (lyricsProvider.isGenerationRateLimited) {
+        genTitle = 'Rate Limit Reached';
+      } else {
+        genTitle = 'Could Not Generate Lyrics';
+      }
+      return Center(
+        key: const Key('lyrics_ai_generation_error_state'),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: AppEmptyState(
+            title: genTitle,
+            subtitle: lyricsProvider.generationErrorMessage!,
+            icon: Icons.auto_awesome_outlined,
+            action: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
+              children: [
+                FilledButton.icon(
+                  key: const Key('lyrics_ai_retry_button'),
+                  onPressed: () => _triggerOneClickAiGenerate(
+                    resolvedTrackId: resolvedTrackId,
+                    activeTrack: activeTrack,
+                    lyricsProvider: lyricsProvider,
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _primaryViolet,
+                    foregroundColor: _onPrimary,
+                  ),
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                  label: const Text('Retry AI Generate'),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('lyrics_gen_error_refresh_button'),
+                  onPressed: () {
+                    if (activeTrack != null &&
+                        activeTrack.id == resolvedTrackId) {
+                      lyricsProvider.loadLyricsForTrack(
+                        activeTrack,
+                        initialPosition: playerProvider?.state.position,
+                        force: true,
+                      );
+                    } else {
+                      lyricsProvider.loadLyrics(
+                        resolvedTrackId,
+                        initialPosition: playerProvider?.state.position,
+                        force: true,
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text('Refresh Lyrics'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).pushNamed(
+                    RouteNames.lyricsEditor,
+                    arguments: resolvedTrackId,
+                  ),
+                  icon: const Icon(Icons.edit_note_rounded, size: 18),
+                  label: const Text('Add / Edit Lyrics'),
+                ),
+                if (lyricsProvider.isSessionExpired)
+                  OutlinedButton(
+                    onPressed: () =>
+                        Navigator.of(context).pushNamed(RouteNames.signIn),
+                    child: const Text('Sign In'),
+                  ),
+              ],
+            ),
+          ),
         ),
       );
     }
@@ -659,6 +824,8 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
             icon: Icons.cloud_off_rounded,
             action: Wrap(
               spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
               children: [
                 FilledButton.icon(
                   key: const Key('lyrics_retry_button'),
@@ -681,6 +848,17 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
                   icon: const Icon(Icons.refresh_rounded, size: 18),
                   label: const Text('Retry'),
                 ),
+                if (!lyricsProvider.isSessionExpired)
+                  OutlinedButton.icon(
+                    key: const Key('lyrics_error_ai_generate_button'),
+                    onPressed: () => _triggerOneClickAiGenerate(
+                      resolvedTrackId: resolvedTrackId,
+                      activeTrack: activeTrack,
+                      lyricsProvider: lyricsProvider,
+                    ),
+                    icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                    label: const Text('AI Generate Lyrics'),
+                  ),
                 if (lyricsProvider.isSessionExpired)
                   OutlinedButton(
                     onPressed: () =>
@@ -701,7 +879,7 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
           : 'No Lyrics Available';
       final emptySubtitle =
           lyricsProvider.identificationMessage ??
-          'Lyrics have not been added for "${activeTrack?.title ?? 'this track'}" yet. You can create or edit a personal lyrics version.';
+          'Lyrics have not been added for "${activeTrack?.title ?? 'this track'}" yet. Generate original AI lyrics in one tap or add your own.';
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -715,34 +893,49 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
               alignment: WrapAlignment.center,
               children: [
                 FilledButton.icon(
+                  key: const Key('lyrics_empty_generate_button'),
+                  onPressed: lyricsProvider.isGenerating
+                      ? null
+                      : () => _triggerOneClickAiGenerate(
+                          resolvedTrackId: resolvedTrackId,
+                          activeTrack: activeTrack,
+                          lyricsProvider: lyricsProvider,
+                        ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _primaryViolet,
+                    foregroundColor: _onPrimary,
+                  ),
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                  label: const Text('AI Generate Lyrics'),
+                ),
+                OutlinedButton.icon(
                   key: const Key('lyrics_empty_edit_button'),
                   onPressed: () => Navigator.of(context).pushNamed(
                     RouteNames.lyricsEditor,
                     arguments: resolvedTrackId,
                   ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _primaryViolet,
-                    foregroundColor: _onPrimary,
-                  ),
                   icon: const Icon(Icons.edit_note_rounded, size: 18),
                   label: const Text('Add / Edit Lyrics'),
                 ),
-                OutlinedButton.icon(
-                  key: const Key('lyrics_empty_generate_button'),
-                  onPressed: () => Navigator.of(
-                    context,
-                  ).pushNamed(RouteNames.aiLyricsGenerator),
-                  icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                  label: const Text('AI Lyrics Generator'),
-                ),
                 OutlinedButton(
                   key: const Key('lyrics_empty_retry_button'),
-                  onPressed: () => lyricsProvider.loadLyrics(
-                    resolvedTrackId,
-                    initialPosition: playerProvider?.state.position,
-                    force: true,
-                  ),
-                  child: const Text('Refresh'),
+                  onPressed: () {
+                    if (activeTrack != null &&
+                        activeTrack.id == resolvedTrackId) {
+                      lyricsProvider.loadLyricsForTrack(
+                        activeTrack,
+                        initialPosition: playerProvider?.state.position,
+                        force: true,
+                      );
+                    } else {
+                      lyricsProvider.loadLyrics(
+                        resolvedTrackId,
+                        initialPosition: playerProvider?.state.position,
+                        force: true,
+                      );
+                    }
+                  },
+                  child: const Text('Refresh Lyrics'),
                 ),
               ],
             ),

@@ -66,6 +66,16 @@ class ReadinessCheckResult(BaseModel):
     internal_auth: Literal["configured", "unconfigured"]
 
 
+class ProviderReadinessInfo(BaseModel):
+    """Sanitized availability status for an independent service provider."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str
+    configured: bool
+    status: Literal["available", "unconfigured", "disabled", "degraded"]
+
+
 class ReadinessStatusData(BaseModel):
     """Payload returned by ``GET /health/ready``."""
 
@@ -76,6 +86,7 @@ class ReadinessStatusData(BaseModel):
     version: str
     environment: str
     checks: ReadinessCheckResult
+    providers: dict[str, ProviderReadinessInfo] = Field(default_factory=dict)
 
 
 class InternalStatusData(BaseModel):

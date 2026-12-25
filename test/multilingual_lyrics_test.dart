@@ -5,6 +5,8 @@ import 'package:cadence_ai/features/lyrics/providers/lyrics_provider.dart';
 import 'package:cadence_ai/features/lyrics/repositories/lyrics_repository.dart';
 import 'package:cadence_ai/features/lyrics/screens/ai_lyrics_generator_screen.dart';
 import 'package:cadence_ai/features/lyrics/widgets/lyrics_line_widget.dart';
+import 'package:cadence_ai/features/music_player/models/track_model.dart';
+import 'package:cadence_ai/shared/enums/music_language.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -28,78 +30,50 @@ class _MultilingualFakeRepo extends LyricsRepository {
   }
 }
 
-Widget _wrapScreen(LyricsProvider provider) {
+Widget _wrapScreen(LyricsProvider provider, {TrackModel? track}) {
   return ChangeNotifierProvider<LyricsProvider>.value(
     value: provider,
-    child: const MaterialApp(home: AiLyricsGeneratorScreen()),
+    child: MaterialApp(home: AiLyricsGeneratorScreen(track: track)),
   );
 }
 
 void main() {
   group('Stage 4 Flutter Multilingual Lyrics & RTL Support', () {
     testWidgets(
-      'defaults to English, exposes script selector for Punjabi, and forwards language/script',
+      'auto-detects Urdu track language and renders RTL generated lyrics without manual form',
       (WidgetTester tester) async {
         final repo = _MultilingualFakeRepo(
           onGenerate: (req) async => LyricsGenerationResultModel(
             status: LyricsGenerationStatus.generated,
             title: 'دوریاں',
-            lyrics: '[Verse 1]\nرات دی چپ وچ تیری یاد آوندی اے',
+            lyrics: '[Verse 1]\nرات کی خاموشی میں تیری یاد آئی ہے',
             genre: req.genre,
             mood: req.mood,
             languageCode: req.language,
-            language: 'Punjabi',
-            nativeLanguageName: 'ਪੰਜਾਬੀ / پنجابی',
-            script: req.script ?? 'Shahmukhi',
-            textDirection: req.script == 'Shahmukhi' ? 'rtl' : 'ltr',
+            language: 'Urdu',
+            nativeLanguageName: 'اردو',
+            script: 'Urdu',
+            textDirection: 'rtl',
           ),
         );
         final provider = LyricsProvider(
           repository: repo,
           readAccessToken: () async => 'jwt-token',
         );
-
-        await tester.pumpWidget(_wrapScreen(provider));
-
-        // English is selected by default; Punjabi script selector hidden initially.
-        final enChip = tester.widget<ChoiceChip>(
-          find.byKey(const Key('lyrics_gen_lang_en')),
-        );
-        expect(enChip.selected, isTrue);
-        expect(
-          find.byKey(const Key('lyrics_gen_script_Shahmukhi')),
-          findsNothing,
+        const urduTrack = TrackModel(
+          id: 'trk_ur_rtl',
+          title: 'رات کی خاموشی',
+          artistId: 'a1',
+          artistName: 'Artist',
+          audioUrl: 'https://cdn.example.com/ur.mp3',
+          language: MusicLanguage.urdu,
         );
 
-        // Select Punjabi -> explicit Gurmukhi & Shahmukhi script chips appear.
-        await tester.ensureVisible(find.byKey(const Key('lyrics_gen_lang_pa')));
-        await tester.tap(find.byKey(const Key('lyrics_gen_lang_pa')));
-        await tester.pump();
-
-        expect(
-          find.byKey(const Key('lyrics_gen_script_Gurmukhi')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('lyrics_gen_script_Shahmukhi')),
-          findsOneWidget,
-        );
-
-        await tester.tap(find.byKey(const Key('lyrics_gen_script_Shahmukhi')));
-        await tester.pump();
-
-        await tester.enterText(
-          find.byKey(const Key('lyrics_gen_theme_input')),
-          'Memories of home',
-        );
-        await tester.ensureVisible(
-          find.byKey(const Key('lyrics_gen_submit_button')),
-        );
-        await tester.tap(find.byKey(const Key('lyrics_gen_submit_button')));
+        await tester.pumpWidget(_wrapScreen(provider, track: urduTrack));
         await tester.pumpAndSettle();
 
-        expect(repo.lastRequest?.language, equals('pa'));
-        expect(repo.lastRequest?.script, equals('Shahmukhi'));
+        expect(repo.lastRequest?.isAutoAnalyze, isTrue);
+        expect(repo.lastRequest?.language, equals('ur'));
         final dirWidget = tester.widget<Directionality>(
           find.byKey(const Key('lyrics_gen_result_directionality')),
         );
@@ -145,20 +119,25 @@ void main() {
           readAccessToken: () async => 'jwt-token',
         );
 
-        await tester.pumpWidget(_wrapScreen(provider));
-        await tester.enterText(
-          find.byKey(const Key('lyrics_gen_theme_input')),
-          'Quiet night skies',
+        const urduTrack = TrackModel(
+          id: 'trk_ur',
+          title: 'دوریاں',
+          artistId: 'a1',
+          artistName: 'Artist',
+          audioUrl: 'https://cdn.example.com/ur.mp3',
+          language: MusicLanguage.urdu,
+        );
+        const hindiTrack = TrackModel(
+          id: 'trk_hi',
+          title: 'दूरियाँ',
+          artistId: 'a2',
+          artistName: 'Artist',
+          audioUrl: 'https://cdn.example.com/hi.mp3',
+          language: MusicLanguage.hindi,
         );
 
         // 1. Generate in Urdu -> RTL + Urdu Unicode preserved.
-        await tester.ensureVisible(find.byKey(const Key('lyrics_gen_lang_ur')));
-        await tester.tap(find.byKey(const Key('lyrics_gen_lang_ur')));
-        await tester.pump();
-        await tester.ensureVisible(
-          find.byKey(const Key('lyrics_gen_submit_button')),
-        );
-        await tester.tap(find.byKey(const Key('lyrics_gen_submit_button')));
+        await tester.pumpWidget(_wrapScreen(provider, track: urduTrack));
         await tester.pumpAndSettle();
 
         expect(
@@ -175,13 +154,7 @@ void main() {
         );
 
         // 2. Switch to Hindi -> LTR + Devanagari Unicode preserved.
-        await tester.ensureVisible(find.byKey(const Key('lyrics_gen_lang_hi')));
-        await tester.tap(find.byKey(const Key('lyrics_gen_lang_hi')));
-        await tester.pump();
-        await tester.ensureVisible(
-          find.byKey(const Key('lyrics_gen_submit_button')),
-        );
-        await tester.tap(find.byKey(const Key('lyrics_gen_submit_button')));
+        await tester.pumpWidget(_wrapScreen(provider, track: hindiTrack));
         await tester.pumpAndSettle();
 
         expect(
@@ -213,15 +186,14 @@ void main() {
           readAccessToken: () async => 'jwt-token',
         );
 
-        await tester.pumpWidget(_wrapScreen(provider));
-        await tester.enterText(
-          find.byKey(const Key('lyrics_gen_theme_input')),
-          'Desert stars',
+        const track = TrackModel(
+          id: 'trk_err',
+          title: 'Desert stars',
+          artistId: 'a1',
+          artistName: 'Artist',
+          audioUrl: 'https://cdn.example.com/d.mp3',
         );
-        await tester.ensureVisible(
-          find.byKey(const Key('lyrics_gen_submit_button')),
-        );
-        await tester.tap(find.byKey(const Key('lyrics_gen_submit_button')));
+        await tester.pumpWidget(_wrapScreen(provider, track: track));
         await tester.pumpAndSettle();
 
         expect(find.text('Invalid Generation Request'), findsOneWidget);
