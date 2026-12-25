@@ -8,6 +8,7 @@ from app.core.config import Settings
 from app.providers.ai_generation_provider import (
     DisabledGenerationProvider,
     GeminiGenerationProvider,
+    GroqGenerationProvider,
     OpenAiGenerationProvider,
 )
 from app.providers.base_generation_provider import BaseGenerationProvider
@@ -20,7 +21,7 @@ def create_generation_provider(
 ) -> BaseGenerationProvider:
     """Instantiate the configured AI generation provider from environment settings."""
     provider = settings.lyrics_generation_provider
-    api_key = settings.lyrics_generation_api_key.get_secret_value()
+    api_key = settings.resolved_generation_api_key
     if provider == "gemini":
         return GeminiGenerationProvider(
             api_key=api_key,
@@ -31,6 +32,14 @@ def create_generation_provider(
         )
     if provider == "openai":
         return OpenAiGenerationProvider(
+            api_key=api_key,
+            model=settings.resolved_generation_model,
+            base_url=settings.resolved_generation_base_url,
+            timeout_seconds=settings.lyrics_generation_timeout_seconds,
+            http_client=http_client,
+        )
+    if provider == "groq":
+        return GroqGenerationProvider(
             api_key=api_key,
             model=settings.resolved_generation_model,
             base_url=settings.resolved_generation_base_url,

@@ -167,8 +167,11 @@ class OpenAiGenerationProvider(BaseGenerationProvider):
         prompt: GenerationPromptPayload,
     ) -> ProviderGenerationResult:
         if not self.is_configured:
+            env_var = (
+                "GROQ_API_KEY" if self.provider_name == "groq" else "LYRICS_GENERATION_API_KEY"
+            )
             raise GenerationProviderUnavailableError(
-                "OpenAI generation provider requires LYRICS_GENERATION_API_KEY.",
+                f"{self.provider_name.capitalize()} generation provider requires {env_var}.",
                 provider=self.provider_name,
             )
 
@@ -219,6 +222,31 @@ class OpenAiGenerationProvider(BaseGenerationProvider):
             model=self._model,
             raw_text=raw_text.strip(),
         )
+
+
+class GroqGenerationProvider(OpenAiGenerationProvider):
+    """Groq OpenAI-compatible Chat Completions REST API provider."""
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model: str = "llama-3.3-70b-versatile",
+        base_url: str = "https://api.groq.com/openai/v1",
+        timeout_seconds: float = 25.0,
+        http_client: httpx.AsyncClient | None = None,
+    ) -> None:
+        super().__init__(
+            api_key=api_key,
+            model=model.strip() or "llama-3.3-70b-versatile",
+            base_url=base_url or "https://api.groq.com/openai/v1",
+            timeout_seconds=timeout_seconds,
+            http_client=http_client,
+        )
+
+    @property
+    def provider_name(self) -> str:
+        return "groq"
 
 
 class DisabledGenerationProvider(BaseGenerationProvider):
@@ -317,7 +345,9 @@ async def _post_json(
             "AI lyrics generation provider rejected the configured API key.",
             provider=provider_name,
         )
-    if response.status_code == 404:
+    if response.status_code == 404 or (
+        response.status_code == 400 and _is_unsupported_model_400(response)
+    ):
         raise GenerationProviderResponseError(
             "Configured AI lyrics generation model is unavailable or unsupported by the provider.",
             provider=provider_name,
@@ -376,6 +406,26 @@ def _is_provider_auth_400(response: httpx.Response) -> bool:
             if isinstance(item, dict) and str(item.get("reason", "")).upper() == "API_KEY_INVALID":
                 return True
     return False
+
+
+def _is_unsupported_model_400(response: httpx.Response) -> bool:
+    """Detect OpenAI/Groq HTTP 400 responses caused by unsupported or retired models."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return False
+    if not isinstance(payload, dict):
+        return False
+    err = payload.get("error")
+    if not isinstance(err, dict):
+        return False
+    code = str(err.get("code", "")).lower()
+    if code in {"model_not_found", "model_decommissioned", "invalid_model"}:
+        return True
+    msg = str(err.get("message", "")).lower()
+    return "model" in msg and (
+        "does not exist" in msg or "decommissioned" in msg or "not supported" in msg
+    )
 
 
 def _parse_retry_after(raw: str | None) -> int | None:

@@ -16,7 +16,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 ServiceEnvironment = Literal["development", "staging", "production", "test"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 LyricsProviderName = Literal["lrclib", "musixmatch", "none"]
-LyricsGenerationProviderName = Literal["gemini", "openai", "none"]
+LyricsGenerationProviderName = Literal["gemini", "openai", "groq", "none"]
 
 _PLACEHOLDER_PATTERNS: tuple[str, ...] = (
     "replace-with",
@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     # Stage 3: AI Lyrics Generation Provider Configuration
     lyrics_generation_provider: LyricsGenerationProviderName = Field(default="gemini")
     lyrics_generation_api_key: SecretStr = Field(default=SecretStr(""))
+    groq_api_key: SecretStr = Field(default=SecretStr(""))
     lyrics_generation_model: str = Field(default="", max_length=128)
     lyrics_generation_base_url: str = Field(default="")
     lyrics_generation_timeout_seconds: float = Field(default=25.0, gt=0.0, le=90.0)
@@ -201,6 +202,17 @@ class Settings(BaseSettings):
             return "https://generativelanguage.googleapis.com/v1beta"
         if self.lyrics_generation_provider == "openai":
             return "https://api.openai.com/v1"
+        if self.lyrics_generation_provider == "groq":
+            return "https://api.groq.com/openai/v1"
+        return ""
+
+    @property
+    def resolved_generation_api_key(self) -> str:
+        """Return the active generation provider API key without exposing it in repr."""
+        if self.lyrics_generation_provider == "groq":
+            return self.groq_api_key.get_secret_value().strip()
+        if self.lyrics_generation_provider in {"gemini", "openai"}:
+            return self.lyrics_generation_api_key.get_secret_value().strip()
         return ""
 
     @property
@@ -213,12 +225,17 @@ class Settings(BaseSettings):
         """Return a safe, secret-free diagnostic warning if generation config looks invalid."""
         if self.lyrics_generation_provider == "none":
             return None
-        key = self.lyrics_generation_api_key.get_secret_value().strip()
+        key = self.resolved_generation_api_key
+        env_var_name = (
+            "GROQ_API_KEY"
+            if self.lyrics_generation_provider == "groq"
+            else "LYRICS_GENERATION_API_KEY"
+        )
         if not key:
-            return "LYRICS_GENERATION_API_KEY is not set."
+            return f"{env_var_name} is not set."
         lowered = key.lower()
         if any(pattern in lowered for pattern in _PLACEHOLDER_PATTERNS):
-            return "LYRICS_GENERATION_API_KEY appears to be a placeholder value."
+            return f"{env_var_name} appears to be a placeholder value."
         if (
             self.lyrics_generation_provider == "gemini"
             and not self.lyrics_generation_base_url
@@ -228,6 +245,12 @@ class Settings(BaseSettings):
                 "LYRICS_GENERATION_API_KEY does not match the standard Google Gemini "
                 "API key prefix ('AIza...')."
             )
+        if (
+            self.lyrics_generation_provider == "groq"
+            and not self.lyrics_generation_base_url
+            and not key.startswith("gsk_")
+        ):
+            return "GROQ_API_KEY does not match the standard Groq API key prefix ('gsk_...')."
         return None
 
     @property
@@ -238,6 +261,8 @@ class Settings(BaseSettings):
             return "gemini-flash-latest"
         if self.lyrics_generation_provider == "openai":
             return "gpt-4o-mini"
+        if self.lyrics_generation_provider == "groq":
+            return "llama-3.3-70b-versatile"
         return ""
 
     @property

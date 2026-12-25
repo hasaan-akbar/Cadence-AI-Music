@@ -17,8 +17,7 @@ def test_development_defaults_load_without_secrets() -> None:
     assert settings.service_port == 8001
     assert settings.request_timeout == 35.0
     assert (
-        settings.effective_generation_request_timeout
-        >= settings.lyrics_generation_timeout_seconds
+        settings.effective_generation_request_timeout >= settings.lyrics_generation_timeout_seconds
     )
     assert settings.log_level == "INFO"
     assert settings.is_development is True

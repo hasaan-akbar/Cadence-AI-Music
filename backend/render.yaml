@@ -87,11 +87,14 @@ services:
         value: "35"
       - key: LYRICS_GENERATION_TIMEOUT_SECONDS
         value: "25"
-      # Set LYRICS_GENERATION_API_KEY in Render Dashboard to activate Gemini
-      # generation (or switch LYRICS_GENERATION_PROVIDER to openai/none).
+      # Supported providers: groq, gemini, openai, none.
+      # Inject GROQ_API_KEY (for groq) or LYRICS_GENERATION_API_KEY (for gemini/openai)
+      # via Render Dashboard Environment Variables — never commit secrets.
       - key: LYRICS_GENERATION_PROVIDER
-        value: gemini
+        value: groq
+      - key: GROQ_API_KEY
+        sync: false
       - key: LYRICS_GENERATION_API_KEY
         sync: false
       - key: LYRICS_GENERATION_MODEL
-        sync: false
+        value: llama-3.3-70b-versatile

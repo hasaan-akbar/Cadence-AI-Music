@@ -15,7 +15,11 @@ SENSITIVE_KEYS: frozenset[str] = frozenset(
     {
         "authorization",
         "x-internal-api-key",
+        "x-goog-api-key",
         "internal_api_key",
+        "groq_api_key",
+        "lyrics_generation_api_key",
+        "lyrics_provider_api_key",
         "api_key",
         "apikey",
         "password",

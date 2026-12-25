@@ -158,6 +158,11 @@ class LyricsGenerationService:
 
         # 2. Return honest unavailable state when AI provider credentials are missing.
         if not self._provider.is_configured:
+            required_key_env = (
+                "GROQ_API_KEY"
+                if self._provider.provider_name == "groq"
+                else "LYRICS_GENERATION_API_KEY"
+            )
             return self._failure_response(
                 request=request,
                 lang_def=lang_def,
@@ -166,7 +171,7 @@ class LyricsGenerationService:
                 generated_at=now,
                 message=(
                     f"AI lyrics generation provider '{self._provider.provider_name}' "
-                    "is not currently configured. Configure LYRICS_GENERATION_API_KEY "
+                    f"is not currently configured. Configure {required_key_env} "
                     "on the Python service to enable generation."
                 ),
             )
