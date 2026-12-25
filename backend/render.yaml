@@ -59,7 +59,7 @@ services:
       - key: LYRICS_SERVICE_API_KEY
         sync: false
       - key: LYRICS_SERVICE_TIMEOUT_SECONDS
-        value: "12"
+        value: "45"
 
   - type: web
     name: cadence-python-lyrics-service
@@ -83,10 +83,14 @@ services:
         sync: false
       - key: LYRICS_PROVIDER
         value: lrclib
-      # Set to gemini or openai and configure LYRICS_GENERATION_API_KEY to enable
-      # AI original lyrics generation; leave as none to run in retrieval-only mode.
+      - key: REQUEST_TIMEOUT
+        value: "35"
+      - key: LYRICS_GENERATION_TIMEOUT_SECONDS
+        value: "25"
+      # Set LYRICS_GENERATION_API_KEY in Render Dashboard to activate Gemini
+      # generation (or switch LYRICS_GENERATION_PROVIDER to openai/none).
       - key: LYRICS_GENERATION_PROVIDER
-        value: none
+        value: gemini
       - key: LYRICS_GENERATION_API_KEY
         sync: false
       - key: LYRICS_GENERATION_MODEL

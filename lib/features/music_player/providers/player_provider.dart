@@ -107,7 +107,7 @@ class PlayerProvider extends ChangeNotifier {
 
   static const double _normalizedGainCeiling = 0.88;
   static const Duration _persistDebounceDelay = Duration(milliseconds: 400);
-  static const Duration _positionPersistInterval = Duration(seconds: 5);
+  static const Duration _positionPersistInterval = Duration(seconds: 15);
 
   /// Whether the restored session was actively playing when last saved.
   bool get wasPlayingBeforeRestore => _wasPlayingBeforeRestore;
@@ -122,6 +122,24 @@ class PlayerProvider extends ChangeNotifier {
   StreamSubscription<void>? _completedSub;
   StreamSubscription<bool>? _connectivitySub;
 
+  final ValueNotifier<Duration> _positionNotifier = ValueNotifier<Duration>(
+    Duration.zero,
+  );
+  final ValueNotifier<Duration> _bufferedPositionNotifier =
+      ValueNotifier<Duration>(Duration.zero);
+  PlaybackStatus? _lastVisualizerStatus;
+  String? _lastVisualizerTrackId;
+  int? _lastVisualizerSessionId;
+
+  /// High-frequency playback position updates isolated from
+  /// `ChangeNotifier.notifyListeners()` so unrelated screens do not rebuild.
+  ValueListenable<Duration> get positionListenable => _positionNotifier;
+
+  /// High-frequency buffered position updates isolated from
+  /// `ChangeNotifier.notifyListeners()`.
+  ValueListenable<Duration> get bufferedPositionListenable =>
+      _bufferedPositionNotifier;
+
   PlaybackStateModel get state => _state;
   QueueProvider? get queueProvider => _queueProvider;
   LyricsProvider? get lyricsProvider => _lyricsProvider;
@@ -135,11 +153,22 @@ class PlayerProvider extends ChangeNotifier {
 
   void _syncVisualizerState() {
     if (_isDisposed) return;
+    final status = _state.status;
+    final trackId = _state.currentTrack?.id;
+    final sessionId = _repository.currentAudioSessionId;
+    if (_lastVisualizerStatus == status &&
+        _lastVisualizerTrackId == trackId &&
+        _lastVisualizerSessionId == sessionId) {
+      return;
+    }
+    _lastVisualizerStatus = status;
+    _lastVisualizerTrackId = trackId;
+    _lastVisualizerSessionId = sessionId;
     unawaited(
       _visualizerService.updatePlaybackState(
-        status: _state.status,
-        trackId: _state.currentTrack?.id,
-        audioSessionId: _repository.currentAudioSessionId,
+        status: status,
+        trackId: trackId,
+        audioSessionId: sessionId,
       ),
     );
   }
@@ -1169,13 +1198,17 @@ class PlayerProvider extends ChangeNotifier {
       _syncLyricsPosition(position);
       _applyCrossfadeWindowIfNeeded(position);
       _persistPositionThrottled();
-      _safeNotify();
+      if (_positionNotifier.value != position) {
+        _positionNotifier.value = position;
+      }
     });
 
     _bufferedSub = _repository.bufferedPositionStream.listen((buffered) {
       if (_isDisposed || _state.currentTrack == null) return;
       _state = _state.copyWith(bufferedPosition: buffered);
-      _safeNotify();
+      if (_bufferedPositionNotifier.value != buffered) {
+        _bufferedPositionNotifier.value = buffered;
+      }
     });
 
     _durationSub = _repository.durationStream.listen((duration) {
@@ -1408,6 +1441,12 @@ class PlayerProvider extends ChangeNotifier {
 
   void _safeNotify() {
     if (!_isDisposed) {
+      if (_positionNotifier.value != _state.position) {
+        _positionNotifier.value = _state.position;
+      }
+      if (_bufferedPositionNotifier.value != _state.bufferedPosition) {
+        _bufferedPositionNotifier.value = _state.bufferedPosition;
+      }
       _syncVisualizerState();
       notifyListeners();
     }
@@ -1442,6 +1481,8 @@ class PlayerProvider extends ChangeNotifier {
     if (_ownsConnectivityService) {
       unawaited(_connectivityService.dispose());
     }
+    _positionNotifier.dispose();
+    _bufferedPositionNotifier.dispose();
     unawaited(_repository.dispose());
     super.dispose();
   }

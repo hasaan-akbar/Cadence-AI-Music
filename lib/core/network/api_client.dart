@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 
@@ -66,6 +67,22 @@ class ApiClient {
   final Duration _receiveTimeout;
   final bool _ownsHttpClient;
   final HttpClient _httpClient;
+  final Map<String, Future<Map<String, dynamic>>> _inFlightGets =
+      <String, Future<Map<String, dynamic>>>{};
+  DateTime? _offlineCooldownUntil;
+  static final math.Random _jitterRandom = math.Random();
+  static const Duration _offlineCooldownDuration = Duration(seconds: 6);
+
+  /// Clears any active offline fail-fast cooldown (e.g. on network reconnect).
+  void resetOfflineCooldown() {
+    _offlineCooldownUntil = null;
+  }
+
+  /// Whether this client is currently in a short offline fail-fast window.
+  bool get isInOfflineCooldown {
+    final until = _offlineCooldownUntil;
+    return until != null && DateTime.now().isBefore(until);
+  }
 
   /// Closes the underlying [HttpClient] if owned exclusively by this instance.
   void close({bool force = false}) {
@@ -119,12 +136,14 @@ class ApiClient {
     String endpoint, {
     Map<String, dynamic>? body,
     Map<String, String>? headers,
+    Duration? receiveTimeout,
   }) {
     return _send(
       method: 'POST',
       uri: buildUri(endpoint),
       body: body,
       headers: headers,
+      receiveTimeout: receiveTimeout,
     );
   }
 
@@ -171,25 +190,88 @@ class ApiClient {
   /// Maximum automatic retries for idempotent `GET` requests only.
   static const int _maxGetRetries = 2;
 
-  /// Sends the request; idempotent `GET`s are retried with short backoff on
-  /// transient failures (timeouts, 502/503/504, socket errors). Mutations are
-  /// never retried so registration/login cannot be duplicated.
+  static const Set<String> _offlineFailFastCodes = <String>{
+    'dns_lookup_failed',
+    'network_unreachable',
+  };
+
+  /// Sends the request; idempotent `GET`s are deduplicated while in-flight and
+  /// retried with exponential backoff + jitter on transient 5xx/timeout errors.
+  /// Offline DNS/network-unreachable errors fail fast without retry storms.
+  /// Mutations are never retried so registration/login cannot be duplicated.
   Future<Map<String, dynamic>> _send({
     required String method,
     required Uri uri,
     Map<String, dynamic>? body,
     Map<String, String>? headers,
+    Duration? receiveTimeout,
+  }) async {
+    if (method == 'GET') {
+      if (isInOfflineCooldown) {
+        throw const NetworkException(
+          'You appear to be offline. Local playback and downloads remain available.',
+          code: 'offline_fast_fail',
+          retryable: true,
+        );
+      }
+      final dedupeKey =
+          '${uri.toString()}|${headers?[ApiConstants.authorizationHeader] ?? ''}';
+      final existing = _inFlightGets[dedupeKey];
+      if (existing != null) {
+        return existing;
+      }
+      final future = _sendWithRetry(
+        method: method,
+        uri: uri,
+        body: body,
+        headers: headers,
+        receiveTimeout: receiveTimeout,
+      );
+      _inFlightGets[dedupeKey] = future;
+      try {
+        return await future;
+      } finally {
+        if (identical(_inFlightGets[dedupeKey], future)) {
+          _inFlightGets.remove(dedupeKey);
+        }
+      }
+    }
+
+    return _sendWithRetry(
+      method: method,
+      uri: uri,
+      body: body,
+      headers: headers,
+      receiveTimeout: receiveTimeout,
+    );
+  }
+
+  Future<Map<String, dynamic>> _sendWithRetry({
+    required String method,
+    required Uri uri,
+    Map<String, dynamic>? body,
+    Map<String, String>? headers,
+    Duration? receiveTimeout,
   }) async {
     var attempt = 0;
     while (true) {
       try {
-        return await _sendOnce(
+        final result = await _sendOnce(
           method: method,
           uri: uri,
           body: body,
           headers: headers,
+          receiveTimeout: receiveTimeout,
         );
+        _offlineCooldownUntil = null;
+        return result;
       } on NetworkException catch (e) {
+        final isOfflineError =
+            e.code != null && _offlineFailFastCodes.contains(e.code);
+        if (isOfflineError) {
+          _offlineCooldownUntil = DateTime.now().add(_offlineCooldownDuration);
+          rethrow;
+        }
         final transient =
             e.retryable == true &&
             e is! UnauthorizedNetworkException &&
@@ -199,7 +281,9 @@ class ApiClient {
           rethrow;
         }
         attempt++;
-        await Future<void>.delayed(Duration(milliseconds: 400 * attempt));
+        final baseMs = 350 * (1 << (attempt - 1));
+        final jitterMs = _jitterRandom.nextInt(150);
+        await Future<void>.delayed(Duration(milliseconds: baseMs + jitterMs));
       }
     }
   }
@@ -209,6 +293,7 @@ class ApiClient {
     required Uri uri,
     Map<String, dynamic>? body,
     Map<String, String>? headers,
+    Duration? receiveTimeout,
   }) async {
     final transportError = AppEnvironmentConfig.validateBaseUrl(
       _baseUrl,
@@ -247,7 +332,9 @@ class ApiClient {
       if (body != null) {
         request.add(utf8.encode(jsonEncode(body)));
       }
-      final response = await request.close().timeout(_receiveTimeout);
+      final response = await request.close().timeout(
+        receiveTimeout ?? _receiveTimeout,
+      );
       stopwatch.stop();
       final requestId = response.headers.value('x-request-id');
       AppLogger.info(

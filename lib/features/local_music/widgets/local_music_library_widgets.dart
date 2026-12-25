@@ -50,6 +50,8 @@ class RecentlyAddedLocalCard extends StatelessWidget {
                 child: hasFileArt
                     ? Image.file(
                         File(trimmedArt),
+                        cacheWidth: 260,
+                        cacheHeight: 220,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => _placeholder(),
                       )

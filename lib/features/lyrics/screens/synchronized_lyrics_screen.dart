@@ -1089,10 +1089,6 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
   }) {
     final totalMs = playback.duration.inMilliseconds;
     final maxMs = totalMs > 0 ? totalMs.toDouble() : 1.0;
-    final effectiveMs =
-        (_draggingSliderMs ?? playback.position.inMilliseconds.toDouble())
-            .clamp(0.0, totalMs > 0 ? totalMs.toDouble() : 0.0);
-    final effectivePos = Duration(milliseconds: effectiveMs.round());
     final isPlaying = playback.status.isActive;
     final isLoading = playback.isLoadingOrBuffering;
 
@@ -1116,64 +1112,91 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 4,
-                activeTrackColor: _primaryViolet,
-                inactiveTrackColor: _surfaceVariant,
-                thumbColor: _primaryFixed,
-                overlayColor: _primaryViolet.withValues(alpha: 0.16),
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-              ),
-              child: Slider(
-                key: const Key('lyrics_seek_slider'),
-                value: effectiveMs.clamp(0.0, maxMs),
-                min: 0.0,
-                max: maxMs,
-                onChangeStart: totalMs > 0
-                    ? (v) => setState(() => _draggingSliderMs = v)
-                    : null,
-                onChanged: totalMs > 0
-                    ? (v) => setState(() => _draggingSliderMs = v)
-                    : null,
-                onChangeEnd: totalMs > 0
-                    ? (v) {
-                        setState(() {
-                          _draggingSliderMs = null;
-                          _userManualScroll = false;
-                          _lastScrolledIndex = -1;
-                        });
-                        playerProvider.seek(Duration(milliseconds: v.round()));
-                      }
-                    : null,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    DurationUtils.formatTrackDuration(effectivePos),
-                    style: const TextStyle(
-                      color: _textSecondary,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+            ValueListenableBuilder<Duration>(
+              valueListenable: playerProvider.positionListenable,
+              builder: (context, livePosition, _) {
+                final effectiveMs =
+                    (_draggingSliderMs ??
+                            livePosition.inMilliseconds.toDouble())
+                        .clamp(0.0, totalMs > 0 ? totalMs.toDouble() : 0.0);
+                final effectivePos = Duration(milliseconds: effectiveMs.round());
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 4,
+                        activeTrackColor: _primaryViolet,
+                        inactiveTrackColor: _surfaceVariant,
+                        thumbColor: _primaryFixed,
+                        overlayColor: _primaryViolet.withValues(alpha: 0.16),
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 6,
+                        ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 12,
+                        ),
+                      ),
+                      child: Slider(
+                        key: const Key('lyrics_seek_slider'),
+                        value: effectiveMs.clamp(0.0, maxMs),
+                        min: 0.0,
+                        max: maxMs,
+                        onChangeStart: totalMs > 0
+                            ? (v) => setState(() => _draggingSliderMs = v)
+                            : null,
+                        onChanged: totalMs > 0
+                            ? (v) => setState(() => _draggingSliderMs = v)
+                            : null,
+                        onChangeEnd: totalMs > 0
+                            ? (v) {
+                                setState(() {
+                                  _draggingSliderMs = null;
+                                  _userManualScroll = false;
+                                  _lastScrolledIndex = -1;
+                                });
+                                playerProvider.seek(
+                                  Duration(milliseconds: v.round()),
+                                );
+                              }
+                            : null,
+                      ),
                     ),
-                  ),
-                  Text(
-                    DurationUtils.formatTrackDuration(playback.duration),
-                    style: const TextStyle(
-                      color: _outline,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            DurationUtils.formatTrackDuration(effectivePos),
+                            style: const TextStyle(
+                              color: _textSecondary,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            DurationUtils.formatTrackDuration(
+                              playback.duration,
+                            ),
+                            style: const TextStyle(
+                              color: _outline,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 6),
             Row(

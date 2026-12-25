@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
@@ -7,14 +10,44 @@ import '../../../config/security_config.dart';
 
 /// Hashes and verifies passwords using RFC 9106 Argon2id with random salts
 /// encoded in standard PHC string format.
+///
+/// Offloads CPU- and memory-intensive Argon2id derivation to worker isolates
+/// behind a bounded concurrency semaphore so the main Dart Shelf HTTP event
+/// loop remains responsive without risking parallel memory exhaustion.
 class PasswordHashService {
-  PasswordHashService(this._securityConfig, {Random? random})
-    : _random = random ?? Random.secure();
+  PasswordHashService(
+    this._securityConfig, {
+    Random? random,
+    int maxConcurrentIsolates = 2,
+  }) : _random = random ?? Random.secure(),
+       _maxConcurrentIsolates =
+           maxConcurrentIsolates < 1 ? 1 : maxConcurrentIsolates;
 
   final SecurityConfig _securityConfig;
   final Random _random;
+  final int _maxConcurrentIsolates;
+
+  int _activeIsolates = 0;
+  final Queue<Completer<void>> _waitQueue = Queue<Completer<void>>();
 
   static const int _saltLengthBytes = 16;
+
+  Future<T> _runBounded<T>(Future<T> Function() action) async {
+    if (_activeIsolates >= _maxConcurrentIsolates) {
+      final gate = Completer<void>();
+      _waitQueue.addLast(gate);
+      await gate.future;
+    }
+    _activeIsolates++;
+    try {
+      return await action();
+    } finally {
+      _activeIsolates--;
+      if (_waitQueue.isNotEmpty) {
+        _waitQueue.removeFirst().complete();
+      }
+    }
+  }
 
   /// Generates an Argon2id PHC hash string for [password].
   Future<String> hashPassword(String password) async {
@@ -23,24 +56,28 @@ class PasswordHashService {
       (_) => _random.nextInt(256),
       growable: false,
     );
-    final algorithm = Argon2id(
-      memory: _securityConfig.argon2MemoryKiB,
-      iterations: _securityConfig.argon2Iterations,
-      parallelism: _securityConfig.argon2Parallelism,
-      hashLength: _securityConfig.argon2HashLength,
-    );
+    final memory = _securityConfig.argon2MemoryKiB;
+    final iterations = _securityConfig.argon2Iterations;
+    final parallelism = _securityConfig.argon2Parallelism;
+    final hashLength = _securityConfig.argon2HashLength;
+    final passwordBytes = utf8.encode(password);
 
-    final secretKey = await algorithm.deriveKey(
-      secretKey: SecretKey(utf8.encode(password)),
-      nonce: salt,
+    final hashBytes = await _runBounded(
+      () => _runDeriveInIsolate(
+        passwordBytes: passwordBytes,
+        salt: salt,
+        memory: memory,
+        iterations: iterations,
+        parallelism: parallelism,
+        hashLength: hashLength,
+      ),
     );
-    final hashBytes = await secretKey.extractBytes();
 
     final saltB64 = base64Encode(salt);
     final hashB64 = base64Encode(hashBytes);
-    return '\$argon2id\$v=19\$m=${_securityConfig.argon2MemoryKiB},'
-        't=${_securityConfig.argon2Iterations},'
-        'p=${_securityConfig.argon2Parallelism}\$$saltB64\$$hashB64';
+    return '\$argon2id\$v=19\$m=$memory,'
+        't=$iterations,'
+        'p=$parallelism\$$saltB64\$$hashB64';
   }
 
   /// Verifies [password] against a PHC-encoded Argon2id [encodedHash] using
@@ -84,18 +121,39 @@ class PasswordHashService {
       return false;
     }
 
-    final algorithm = Argon2id(
-      memory: memory,
-      iterations: iterations,
-      parallelism: parallelism,
-      hashLength: expectedHash.length,
+    final passwordBytes = utf8.encode(password);
+    final hashLength = expectedHash.length;
+    final actualHash = await _runBounded(
+      () => _runDeriveInIsolate(
+        passwordBytes: passwordBytes,
+        salt: salt,
+        memory: memory,
+        iterations: iterations,
+        parallelism: parallelism,
+        hashLength: hashLength,
+      ),
     );
-    final derivedKey = await algorithm.deriveKey(
-      secretKey: SecretKey(utf8.encode(password)),
-      nonce: salt,
-    );
-    final actualHash = await derivedKey.extractBytes();
     return _constantTimeEquals(actualHash, expectedHash);
+  }
+
+  static Future<List<int>> _runDeriveInIsolate({
+    required List<int> passwordBytes,
+    required List<int> salt,
+    required int memory,
+    required int iterations,
+    required int parallelism,
+    required int hashLength,
+  }) {
+    return Isolate.run<List<int>>(
+      () => _deriveArgon2idBytes(
+        passwordBytes: passwordBytes,
+        salt: salt,
+        memory: memory,
+        iterations: iterations,
+        parallelism: parallelism,
+        hashLength: hashLength,
+      ),
+    );
   }
 
   static bool _constantTimeEquals(List<int> a, List<int> b) {
@@ -106,4 +164,25 @@ class PasswordHashService {
     }
     return diff == 0;
   }
+}
+
+Future<List<int>> _deriveArgon2idBytes({
+  required List<int> passwordBytes,
+  required List<int> salt,
+  required int memory,
+  required int iterations,
+  required int parallelism,
+  required int hashLength,
+}) async {
+  final algorithm = Argon2id(
+    memory: memory,
+    iterations: iterations,
+    parallelism: parallelism,
+    hashLength: hashLength,
+  );
+  final derivedKey = await algorithm.deriveKey(
+    secretKey: SecretKey(passwordBytes),
+    nonce: salt,
+  );
+  return derivedKey.extractBytes();
 }

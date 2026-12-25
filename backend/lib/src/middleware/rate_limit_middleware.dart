@@ -72,6 +72,11 @@ abstract final class DefaultRateLimits {
     30,
     Duration(minutes: 1),
   );
+  static const RateLimitPolicy onlineMusic = RateLimitPolicy(
+    'online_music',
+    120,
+    Duration(minutes: 1),
+  );
   static const RateLimitPolicy general = RateLimitPolicy(
     'general',
     600,
@@ -135,6 +140,17 @@ abstract final class DefaultRateLimits {
       policy: aiGeneration,
       method: 'POST',
       pathPrefix: 'api/v1/playlists/ai-proposals',
+    ),
+    RateLimitRule(
+      policy: aiGeneration,
+      method: 'POST',
+      pathPrefix: 'api/v1/lyrics/generate',
+      exactPath: true,
+    ),
+    RateLimitRule(
+      policy: onlineMusic,
+      method: 'GET',
+      pathPrefix: 'api/v1/music/online',
     ),
   ];
 }

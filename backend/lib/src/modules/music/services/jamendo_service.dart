@@ -382,10 +382,7 @@ class JamendoService {
       throw NotFoundException('Online track "$trimmed" was not found.');
     }
 
-    _trackCache[trimmed] = _CacheEntry<OnlineTrack>(
-      value: track,
-      expiresAt: DateTime.now().toUtc().add(_cacheTtl),
-    );
+    _storeBoundedCache(_trackCache, trimmed, track);
     return track;
   }
 

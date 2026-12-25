@@ -160,6 +160,8 @@ class _RecommendationGridCard extends StatelessWidget {
                               item.track.artworkUrl!.isNotEmpty)
                           ? Image.network(
                               item.track.artworkUrl!,
+                              cacheWidth: 360,
+                              cacheHeight: 360,
                               fit: BoxFit.cover,
                               errorBuilder: (_, _, _) => _fallbackArt(),
                             )

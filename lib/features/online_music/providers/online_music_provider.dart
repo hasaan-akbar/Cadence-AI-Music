@@ -119,6 +119,10 @@ class OnlineMusicProvider extends ChangeNotifier {
       _safeNotify();
     }
 
+    // Avoid cascading secondary network requests when primary discovery failed
+    // (e.g. offline mode or server outage).
+    if (_discoveryFailure != null) return;
+
     // Load artists & albums after primary tracks/genres without failing discovery.
     await loadPopularArtists(refresh: refresh);
     await loadFeaturedAlbums(refresh: refresh);

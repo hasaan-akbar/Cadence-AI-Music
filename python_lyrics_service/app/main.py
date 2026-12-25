@@ -77,11 +77,14 @@ def create_app(
         )
         application.state.lyrics_provider = lyrics_provider or create_lyrics_provider(
             active_settings,
+            http_client=application.state.http_client,
         )
         application.state.generation_provider = generation_provider or create_generation_provider(
             active_settings,
+            http_client=application.state.http_client,
         )
         application.state.ready = True
+        gen_warning = active_settings.generation_config_warning
         logger.info(
             "Python Lyrics Service started.",
             extra={
@@ -93,10 +96,22 @@ def create_app(
                     "lyrics_provider": application.state.lyrics_provider.provider_name,
                     "provider_configured": application.state.lyrics_provider.is_configured,
                     "generation_provider": application.state.generation_provider.provider_name,
+                    "generation_model": application.state.generation_provider.model_name,
                     "generation_configured": application.state.generation_provider.is_configured,
                 }
             },
         )
+        if gen_warning:
+            logger.warning(
+                "Lyrics generation configuration warning.",
+                extra={
+                    "extra_fields": {
+                        "event": "generation_config_warning",
+                        "provider": active_settings.lyrics_generation_provider,
+                        "warning": gen_warning,
+                    }
+                },
+            )
         try:
             yield
         finally:

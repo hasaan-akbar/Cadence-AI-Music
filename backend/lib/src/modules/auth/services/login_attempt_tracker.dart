@@ -46,6 +46,9 @@ class LoginAttemptTracker {
         _prune(list);
         return list.isEmpty;
       });
+      while (_failures.length > maxTrackedAccounts) {
+        _failures.remove(_failures.keys.first);
+      }
     }
   }
 

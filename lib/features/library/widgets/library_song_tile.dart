@@ -64,6 +64,8 @@ class LibrarySongTile extends StatelessWidget {
                 child: (item.artworkUrl != null && item.artworkUrl!.isNotEmpty)
                     ? Image.network(
                         item.artworkUrl!,
+                        cacheWidth: 144,
+                        cacheHeight: 144,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => Icon(
                           _fallbackIcon(item.category),

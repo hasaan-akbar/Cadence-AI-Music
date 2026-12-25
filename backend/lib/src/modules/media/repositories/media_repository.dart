@@ -56,6 +56,7 @@ class MongoGridFsMediaRepository implements ChunkedMediaRepository {
     required Uint8List bytes,
     required DateTime createdAt,
   }) async {
+    await connection.ensureConnected();
     final bucket = gridFsService.bucket;
     final gridIn = bucket.createFile(
       Stream<List<int>>.value(bytes),

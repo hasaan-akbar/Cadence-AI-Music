@@ -1,8 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// Compact 4-bar animated visualizer shown at the trailing edge of the active
-/// local song row without rebuilding sibling library list items.
+/// Compact 4-bar audio-reactive visualizer shown at the trailing edge of the
+/// active local song row.
+///
+/// Passes [bandsListenable] directly to [CustomPainter.repaint] inside an
+/// isolated [RepaintBoundary] so incoming FFT frames repaint with zero widget
+/// tree rebuilds or list allocations.
 class MiniAudioVisualizer extends StatelessWidget {
   const MiniAudioVisualizer({
     super.key,
@@ -24,13 +28,11 @@ class MiniAudioVisualizer extends StatelessWidget {
         key: const Key('mini_audio_visualizer'),
         width: width,
         height: height,
-        child: ValueListenableBuilder<List<double>>(
-          valueListenable: bandsListenable,
-          builder: (context, bands, _) {
-            return CustomPaint(
-              painter: _MiniBarsPainter(bands: bands, isPlaying: isPlaying),
-            );
-          },
+        child: CustomPaint(
+          painter: _MiniBarsPainter(
+            bandsListenable: bandsListenable,
+            isPlaying: isPlaying,
+          ),
         ),
       ),
     );
@@ -38,9 +40,12 @@ class MiniAudioVisualizer extends StatelessWidget {
 }
 
 class _MiniBarsPainter extends CustomPainter {
-  _MiniBarsPainter({required this.bands, required this.isPlaying});
+  _MiniBarsPainter({
+    required this.bandsListenable,
+    required this.isPlaying,
+  }) : super(repaint: bandsListenable);
 
-  final List<double> bands;
+  final ValueListenable<List<double>> bandsListenable;
   final bool isPlaying;
 
   static const int _bars = 4;
@@ -55,19 +60,20 @@ class _MiniBarsPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const gap = 2.0;
     final barWidth = ((size.width - gap * (_bars - 1)) / _bars).clamp(2.5, 4.5);
-    final minH = (size.height * 0.22).clamp(3.0, 5.0);
+    final minH = (size.height * 0.20).clamp(3.0, 4.5);
     final paint = Paint()..style = PaintingStyle.fill;
+    final bands = bandsListenable.value;
 
     for (var i = 0; i < _bars; i++) {
-      final level = _sampleBand(i);
+      final level = _sampleBand(bands, i);
       final h = isPlaying
           ? (minH + (size.height - minH) * level).clamp(minH, size.height)
           : minH;
       final left = i * (barWidth + gap);
       final top = size.height - h;
-      paint.color = isPlaying
+      paint.color = (isPlaying && level > 0.01)
           ? _colors[i]
-          : _colors[i].withValues(alpha: 0.45);
+          : _colors[i].withValues(alpha: 0.40);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(left, top, barWidth, h),
@@ -78,18 +84,20 @@ class _MiniBarsPainter extends CustomPainter {
     }
   }
 
-  double _sampleBand(int barIndex) {
-    if (bands.isEmpty) return 0.25;
+  double _sampleBand(List<double> bands, int barIndex) {
+    if (bands.isEmpty) return 0.0;
     final idx = ((barIndex * bands.length) / _bars).floor().clamp(
       0,
       bands.length - 1,
     );
-    return bands[idx].clamp(0.0, 1.0);
+    final val = bands[idx];
+    if (val.isNaN || val.isInfinite) return 0.0;
+    return val.clamp(0.0, 1.0);
   }
 
   @override
   bool shouldRepaint(covariant _MiniBarsPainter oldDelegate) {
     return oldDelegate.isPlaying != isPlaying ||
-        !listEquals(oldDelegate.bands, bands);
+        oldDelegate.bandsListenable != bandsListenable;
   }
 }

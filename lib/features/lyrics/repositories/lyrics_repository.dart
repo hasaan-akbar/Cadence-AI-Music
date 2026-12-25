@@ -37,11 +37,25 @@ class LyricsRepository {
     return LyricsGenerationResultModel.fromMap(data);
   }
 
+  static const Set<String> _supportedPreferredLanguages = <String>{
+    'en',
+    'ur',
+    'hi',
+    'ar',
+    'pa',
+    'es',
+    'fr',
+    'de',
+    'tr',
+    'pt',
+  };
+
   Future<LyricsIdentificationResult> identifyLyricsForTrack({
     required TrackModel track,
     required String accessToken,
   }) async {
     final releaseYear = _extractReleaseYear(track.releaseDate);
+    final langCode = track.language.code.trim().toLowerCase();
     final payload = <String, dynamic>{
       'trackId': track.id,
       'song': <String, dynamic>{
@@ -57,9 +71,10 @@ class LyricsRepository {
             track.sourceTrackId!.trim().isNotEmpty)
           'source_id': track.sourceTrackId!.trim(),
         'source_provider': track.sourceType.name,
-        'language': track.language.code,
+        'language': langCode,
       },
-      'preferred_language': track.language.code,
+      if (_supportedPreferredLanguages.contains(langCode))
+        'preferred_language': langCode,
     };
 
     final data = await _service.identifyLyrics(

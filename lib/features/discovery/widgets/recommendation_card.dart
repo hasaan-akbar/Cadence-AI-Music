@@ -61,6 +61,8 @@ class RecommendationCard extends StatelessWidget {
                         recommendation.artworkUrl!.isNotEmpty)
                     ? Image.network(
                         recommendation.artworkUrl!,
+                        cacheWidth: 160,
+                        cacheHeight: 160,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => const Icon(
                           Icons.auto_awesome,

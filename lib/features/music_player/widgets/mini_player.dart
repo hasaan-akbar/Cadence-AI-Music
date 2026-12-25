@@ -311,13 +311,34 @@ class MiniPlayer extends StatelessWidget {
                   SizedBox(
                     key: const Key('mini_player_progress_bar'),
                     height: 2.5,
-                    child: LinearProgressIndicator(
-                      value: resolvedProgress,
-                      backgroundColor: _progressTrack,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        _primaryViolet,
-                      ),
-                    ),
+                    child: (progress == null && playerProvider != null)
+                        ? ValueListenableBuilder<Duration>(
+                            valueListenable: playerProvider.positionListenable,
+                            builder: (context, pos, _) {
+                              final totalMs =
+                                  providerState?.duration.inMilliseconds ?? 0;
+                              final liveProgress = totalMs > 0
+                                  ? (pos.inMilliseconds / totalMs).clamp(
+                                      0.0,
+                                      1.0,
+                                    )
+                                  : 0.0;
+                              return LinearProgressIndicator(
+                                value: liveProgress,
+                                backgroundColor: _progressTrack,
+                                valueColor: const AlwaysStoppedAnimation<Color>(
+                                  _primaryViolet,
+                                ),
+                              );
+                            },
+                          )
+                        : LinearProgressIndicator(
+                            value: resolvedProgress,
+                            backgroundColor: _progressTrack,
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              _primaryViolet,
+                            ),
+                          ),
                   ),
                 ],
               ),
@@ -567,15 +588,19 @@ class _CompactSessionControllerSheet extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 4),
-                            Text(
-                              '${track.language.displayName} • ${DurationUtils.formatTrackDuration(playback.position)} / ${DurationUtils.formatTrackDuration(playback.duration)}',
-                              style: const TextStyle(
-                                color: _primaryViolet,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: <FontFeature>[
-                                  FontFeature.tabularFigures(),
-                                ],
+                            ValueListenableBuilder<Duration>(
+                              valueListenable:
+                                  playerProvider.positionListenable,
+                              builder: (context, pos, _) => Text(
+                                '${track.language.displayName} • ${DurationUtils.formatTrackDuration(pos)} / ${DurationUtils.formatTrackDuration(playback.duration)}',
+                                style: const TextStyle(
+                                  color: _primaryViolet,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: <FontFeature>[
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
                             ),
                           ],

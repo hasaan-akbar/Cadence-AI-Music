@@ -105,11 +105,16 @@ class RequestGuardMiddleware(BaseHTTPMiddleware):
                 )
                 return self._apply_security_headers(request, response, request_id)
 
-        # 3. Execute downstream handler with configurable timeout.
+        # 3. Execute downstream handler with route-aware configurable timeout.
+        effective_timeout = (
+            self._settings.effective_generation_request_timeout
+            if request.url.path.rstrip("/") == "/internal/v1/lyrics/generate"
+            else self._settings.request_timeout
+        )
         try:
             response = await asyncio.wait_for(
                 call_next(request),
-                timeout=self._settings.request_timeout,
+                timeout=effective_timeout,
             )
         except TimeoutError:
             timeout_err = RequestTimeoutError()
@@ -121,7 +126,7 @@ class RequestGuardMiddleware(BaseHTTPMiddleware):
                         "method": request.method,
                         "path": request.url.path,
                         "request_id": request_id,
-                        "timeout_seconds": self._settings.request_timeout,
+                        "timeout_seconds": effective_timeout,
                     }
                 },
             )

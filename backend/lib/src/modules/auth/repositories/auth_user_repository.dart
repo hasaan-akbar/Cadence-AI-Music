@@ -513,10 +513,16 @@ class MongoAuthRepository implements AuthRepositoryContract {
     final refreshTokens = await _connection.getCollection(
       DatabaseCollections.refreshTokens,
     );
-    await refreshTokens.updateOne(
-      where.eq('tokenHash', previousTokenHash),
+    final updateResult = await refreshTokens.updateOne(
+      where.eq('tokenHash', previousTokenHash).eq('revoked', false),
       modify.set('revoked', true).set('revokedAt', now),
     );
+    if (updateResult.nModified != 1) {
+      await revokeSession(sessionId);
+      throw const UnauthorizedException(
+        'Refresh token has already been used or revoked.',
+      );
+    }
     await refreshTokens.insertOne(<String, Object?>{
       'sessionId': sessionId,
       'userId': userId,

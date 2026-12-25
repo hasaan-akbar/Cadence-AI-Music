@@ -76,6 +76,8 @@ class RadarHeroCard extends StatelessWidget {
                     featured.artworkUrl!.isNotEmpty)
                   Image.network(
                     featured.artworkUrl!,
+                    cacheWidth: 720,
+                    cacheHeight: 540,
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => const _NocturnalRadarArtwork(),
                   )

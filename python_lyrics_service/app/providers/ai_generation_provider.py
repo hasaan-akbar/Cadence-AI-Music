@@ -11,6 +11,7 @@ Supports:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -37,13 +38,13 @@ class GeminiGenerationProvider(BaseGenerationProvider):
         self,
         *,
         api_key: str,
-        model: str = "gemini-2.0-flash",
+        model: str = "gemini-flash-latest",
         base_url: str = "https://generativelanguage.googleapis.com/v1beta",
         timeout_seconds: float = 25.0,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
         self._api_key = api_key.strip()
-        self._model = model.strip() or "gemini-2.0-flash"
+        self._model = model.strip() or "gemini-flash-latest"
         self._base_url = base_url.rstrip("/")
         self._timeout = timeout_seconds
         self._external_client = http_client
@@ -255,41 +256,70 @@ async def _post_json(
     timeout: float,
     external_client: httpx.AsyncClient | None,
 ) -> dict[str, Any]:
-    try:
-        if external_client is not None:
-            response = await external_client.post(
-                url,
-                headers=headers,
-                json=body,
-                timeout=timeout,
+    # Retry at most once on transient 5xx or connection resets; never retry
+    # authentication errors, invalid requests, unsupported models, or 429s.
+    max_attempts = 2
+    response: httpx.Response | None = None
+    for attempt in range(max_attempts):
+        if attempt > 0:
+            await asyncio.sleep(0.35)
+        try:
+            if external_client is not None:
+                response = await external_client.post(
+                    url,
+                    headers=headers,
+                    json=body,
+                    timeout=timeout,
+                )
+            else:
+                async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+                    response = await client.post(url, headers=headers, json=body)
+        except httpx.TimeoutException as exc:
+            logger.warning(
+                "AI generation provider timed out.",
+                extra={"extra_fields": {"event": "generation_timeout", "provider": provider_name}},
             )
-        else:
-            async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-                response = await client.post(url, headers=headers, json=body)
-    except httpx.TimeoutException as exc:
-        logger.warning(
-            "AI generation provider timed out.",
-            extra={"extra_fields": {"event": "generation_timeout", "provider": provider_name}},
-        )
-        raise GenerationProviderTimeoutError(
-            "AI lyrics generation request timed out.",
-            provider=provider_name,
-        ) from exc
-    except httpx.RequestError as exc:
-        logger.warning(
-            "AI generation provider network error.",
-            extra={
-                "extra_fields": {"event": "generation_network_error", "provider": provider_name}
-            },
-        )
+            raise GenerationProviderTimeoutError(
+                "AI lyrics generation request timed out.",
+                provider=provider_name,
+            ) from exc
+        except httpx.RequestError as exc:
+            if attempt + 1 < max_attempts:
+                continue
+            logger.warning(
+                "AI generation provider network error.",
+                extra={
+                    "extra_fields": {"event": "generation_network_error", "provider": provider_name}
+                },
+            )
+            raise GenerationProviderUnavailableError(
+                "Unable to reach the AI lyrics generation provider.",
+                provider=provider_name,
+            ) from exc
+
+        if response.status_code in {502, 503, 504} and attempt + 1 < max_attempts:
+            continue
+        break
+
+    if response is None:
         raise GenerationProviderUnavailableError(
             "Unable to reach the AI lyrics generation provider.",
             provider=provider_name,
-        ) from exc
+        )
 
     if response.status_code in {401, 403}:
         raise GenerationProviderAuthError(
             "AI lyrics generation provider rejected credentials.",
+            provider=provider_name,
+        )
+    if response.status_code == 400 and _is_provider_auth_400(response):
+        raise GenerationProviderAuthError(
+            "AI lyrics generation provider rejected the configured API key.",
+            provider=provider_name,
+        )
+    if response.status_code == 404:
+        raise GenerationProviderResponseError(
+            "Configured AI lyrics generation model is unavailable or unsupported by the provider.",
             provider=provider_name,
         )
     if response.status_code == 429:
@@ -324,6 +354,28 @@ async def _post_json(
             provider=provider_name,
         )
     return decoded
+
+
+def _is_provider_auth_400(response: httpx.Response) -> bool:
+    """Detect Gemini HTTP 400 responses caused specifically by invalid API keys."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return False
+    if not isinstance(payload, dict):
+        return False
+    err = payload.get("error")
+    if not isinstance(err, dict):
+        return False
+    msg = str(err.get("message", "")).lower()
+    if "api key not valid" in msg or "api_key_invalid" in msg:
+        return True
+    details = err.get("details")
+    if isinstance(details, list):
+        for item in details:
+            if isinstance(item, dict) and str(item.get("reason", "")).upper() == "API_KEY_INVALID":
+                return True
+    return False
 
 
 def _parse_retry_after(raw: str | None) -> int | None:

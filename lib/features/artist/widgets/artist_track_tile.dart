@@ -107,6 +107,8 @@ class ArtistTrackTile extends StatelessWidget {
                 child: (artworkUrl != null && artworkUrl!.isNotEmpty)
                     ? Image.network(
                         artworkUrl!,
+                        cacheWidth: 144,
+                        cacheHeight: 144,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => const Icon(
                           Icons.music_note_rounded,

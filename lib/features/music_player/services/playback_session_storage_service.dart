@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show compute, kIsWeb;
 
 import '../../../core/utils/logger.dart';
 import '../../../shared/enums/repeat_mode.dart';
@@ -59,13 +59,26 @@ class PersistedPlaybackSession {
     return queue.first;
   }
 
+  static bool _sameTrackOrder(List<TrackModel> a, List<TrackModel> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].id != b[i].id) return false;
+    }
+    return true;
+  }
+
   Map<String, dynamic> toMap() {
+    final queueMaps = queue.map((t) => t.toMap()).toList(growable: false);
+    final includeOriginal =
+        originalQueue.isNotEmpty && !_sameTrackOrder(originalQueue, queue);
     return <String, dynamic>{
       'schemaVersion': schemaVersion,
-      'queue': queue.map((t) => t.toMap()).toList(growable: false),
-      'originalQueue': (originalQueue.isNotEmpty ? originalQueue : queue)
-          .map((t) => t.toMap())
-          .toList(growable: false),
+      'queue': queueMaps,
+      if (includeOriginal)
+        'originalQueue': originalQueue
+            .map((t) => t.toMap())
+            .toList(growable: false),
       'currentIndex': currentIndex,
       'currentTrackId': currentTrackId,
       'positionMs': positionMs < 0 ? 0 : positionMs,
@@ -203,7 +216,10 @@ class PlaybackSessionStorageService {
         if (!await file.parent.exists()) {
           await file.parent.create(recursive: true);
         }
-        final encoded = jsonEncode(session.toMap());
+        final sessionMap = session.toMap();
+        final encoded = session.queue.length >= 25
+            ? await compute(_encodePlaybackSessionJson, sessionMap)
+            : jsonEncode(sessionMap);
         final tmp = File('${file.path}.tmp');
         await tmp.writeAsString(encoded, flush: true);
         if (seq != _writeSequence) {
@@ -275,4 +291,10 @@ class PlaybackSessionStorageService {
         '${Directory.systemTemp.path}${Platform.pathSeparator}$_sessionFileName';
     return File(_cachedFilePath!);
   }
+}
+
+/// Top-level isolate helper to offload large queue JSON serialization from the
+/// Flutter UI isolate.
+String _encodePlaybackSessionJson(Map<String, dynamic> sessionMap) {
+  return jsonEncode(sessionMap);
 }

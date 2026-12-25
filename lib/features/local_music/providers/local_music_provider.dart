@@ -16,13 +16,23 @@ class LocalMusicProvider extends ChangeNotifier {
   LocalMusicProvider({
     LocalMusicRepository? repository,
     LocalMusicImportService? importService,
-    this.maxRecentlyPlayedCount = 100,
-  }) : _repository = repository ?? LocalMusicRepository(),
+    int maxRecentlyPlayedCount = 100,
+  }) : this._internal(
+         repository: repository ?? LocalMusicRepository(),
+         importService: importService,
+         maxRecentlyPlayedCount: maxRecentlyPlayedCount,
+       );
+
+  LocalMusicProvider._internal({
+    required LocalMusicRepository repository,
+    LocalMusicImportService? importService,
+    required this.maxRecentlyPlayedCount,
+  }) : _repository = repository,
        _importService =
            importService ??
-           LocalMusicImportService(
-             gateway: (repository ?? LocalMusicRepository()).gateway,
-           );
+           LocalMusicImportService(gateway: repository.gateway);
+
+  static final RegExp _whitespaceRegex = RegExp(r'\s+');
 
   final LocalMusicRepository _repository;
   final LocalMusicImportService _importService;
@@ -38,6 +48,9 @@ class LocalMusicProvider extends ChangeNotifier {
 
   LocalMusicSortOption _sortOption = LocalMusicSortOption.title;
   String _searchQuery = '';
+  List<LocalTrackModel>? _cachedVisibleTracks;
+  List<LocalTrackModel>? _cachedVisibleRecentlyAddedTracks;
+  List<LocalTrackModel>? _cachedRecentlyAddedTracks;
   List<LocalAlbumGroup>? _cachedAlbums;
   List<LocalArtistGroup>? _cachedArtists;
   List<LocalFolderGroup>? _cachedFolders;
@@ -74,40 +87,80 @@ class LocalMusicProvider extends ChangeNotifier {
   /// All imported local tracks (unfiltered).
   List<LocalTrackModel> get allTracks => List<LocalTrackModel>.unmodifiable(_tracks);
 
-  /// Up to 8 most recently imported tracks.
+  /// Up to 8 most recently imported tracks (cached until library changes).
   List<LocalTrackModel> get recentlyAddedTracks {
-    if (_tracks.isEmpty) return const <LocalTrackModel>[];
+    final cached = _cachedRecentlyAddedTracks;
+    if (cached != null) return cached;
+    if (_tracks.isEmpty) {
+      return _cachedRecentlyAddedTracks = const <LocalTrackModel>[];
+    }
     final sorted = List<LocalTrackModel>.from(_tracks)
       ..sort((a, b) => b.importedAt.compareTo(a.importedAt));
-    return List<LocalTrackModel>.unmodifiable(sorted.take(8));
+    return _cachedRecentlyAddedTracks = List<LocalTrackModel>.unmodifiable(
+      sorted.take(8),
+    );
   }
 
-  /// Tracks filtered by [searchQuery] and ordered by [sortOption].
-  List<LocalTrackModel> get visibleTracks {
+  /// Tracks filtered by [searchQuery] and ordered by [sortOption] (cached).
+  List<LocalTrackModel> get visibleTracks =>
+      _cachedVisibleTracks ??= _buildVisibleTracks();
+
+  List<LocalTrackModel> _buildVisibleTracks() {
+    if (_tracks.isEmpty) return const <LocalTrackModel>[];
     final query = _searchQuery.trim().toLowerCase();
     final filtered = query.isEmpty
         ? List<LocalTrackModel>.from(_tracks)
         : _tracks.where((track) => _matchesQuery(track, query)).toList();
+    if (filtered.length <= 1) {
+      return List<LocalTrackModel>.unmodifiable(filtered);
+    }
+
+    // Pre-compute normalized sort keys once per track (O(N)) rather than
+    // repeating string normalization inside O(N log N) comparator calls.
+    final titleKeys = <String, String>{};
+    final artistKeys = <String, String>{};
+    final albumKeys = <String, String>{};
+    for (final t in filtered) {
+      titleKeys[t.id] = _normalizedSortKey(t.title);
+      artistKeys[t.id] = _normalizedSortKey(t.artist);
+      albumKeys[t.id] = _normalizedSortKey(t.album);
+    }
+
+    int compareTitleCached(LocalTrackModel a, LocalTrackModel b) {
+      final titleA = titleKeys[a.id] ?? '';
+      final titleB = titleKeys[b.id] ?? '';
+      if (titleA.isEmpty && titleB.isNotEmpty) return 1;
+      if (titleA.isNotEmpty && titleB.isEmpty) return -1;
+      final titleCmp = titleA.compareTo(titleB);
+      if (titleCmp != 0) return titleCmp;
+      final artistCmp = (artistKeys[a.id] ?? '').compareTo(
+        artistKeys[b.id] ?? '',
+      );
+      if (artistCmp != 0) return artistCmp;
+      final albumCmp = (albumKeys[a.id] ?? '').compareTo(albumKeys[b.id] ?? '');
+      if (albumCmp != 0) return albumCmp;
+      return a.id.compareTo(b.id);
+    }
 
     switch (_sortOption) {
       case LocalMusicSortOption.recentlyAdded:
         filtered.sort((a, b) {
           final cmp = b.importedAt.compareTo(a.importedAt);
-          return cmp != 0 ? cmp : compareByTitle(a, b);
+          return cmp != 0 ? cmp : compareTitleCached(a, b);
         });
       case LocalMusicSortOption.title:
-        filtered.sort(compareByTitle);
+        filtered.sort(compareTitleCached);
       case LocalMusicSortOption.artist:
         filtered.sort((a, b) {
-          final cmp = _normalizedSortKey(a.artist).compareTo(
-            _normalizedSortKey(b.artist),
+          final cmp = (artistKeys[a.id] ?? '').compareTo(
+            artistKeys[b.id] ?? '',
           );
-          return cmp != 0 ? cmp : compareByTitle(a, b);
+          return cmp != 0 ? cmp : compareTitleCached(a, b);
         });
       case LocalMusicSortOption.album:
         filtered.sort((a, b) {
-          final albumA = _normalizedSortKey(a.album);
-          final albumB = _normalizedSortKey(b.album);
+          final albumA = albumKeys[a.id] ?? '';
+          final albumB = albumKeys[b.id] ?? '';
           if (albumA.isEmpty && albumB.isNotEmpty) return 1;
           if (albumA.isNotEmpty && albumB.isEmpty) return -1;
           final cmp = albumA.compareTo(albumB);
@@ -115,15 +168,20 @@ class LocalMusicProvider extends ChangeNotifier {
           final trackA = a.trackNumber ?? 9999;
           final trackB = b.trackNumber ?? 9999;
           if (trackA != trackB) return trackA.compareTo(trackB);
-          return compareByTitle(a, b);
+          return compareTitleCached(a, b);
         });
     }
 
     return List<LocalTrackModel>.unmodifiable(filtered);
   }
 
-  /// All tracks sorted by most recently added (filtered by [searchQuery]).
+  /// All tracks sorted by most recently added (filtered by [searchQuery], cached).
   List<LocalTrackModel> get visibleRecentlyAddedTracks {
+    final cached = _cachedVisibleRecentlyAddedTracks;
+    if (cached != null) return cached;
+    if (_tracks.isEmpty) {
+      return _cachedVisibleRecentlyAddedTracks = const <LocalTrackModel>[];
+    }
     final query = _searchQuery.trim().toLowerCase();
     final filtered = query.isEmpty
         ? List<LocalTrackModel>.from(_tracks)
@@ -132,7 +190,8 @@ class LocalMusicProvider extends ChangeNotifier {
       final cmp = b.importedAt.compareTo(a.importedAt);
       return cmp != 0 ? cmp : compareByTitle(a, b);
     });
-    return List<LocalTrackModel>.unmodifiable(filtered);
+    return _cachedVisibleRecentlyAddedTracks =
+        List<LocalTrackModel>.unmodifiable(filtered);
   }
 
   /// Cached grouped albums sorted alphabetically by title.
@@ -210,7 +269,7 @@ class LocalMusicProvider extends ChangeNotifier {
 
   static String _normalizedSortKey(String? raw) {
     if (raw == null) return '';
-    return raw.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    return raw.trim().replaceAll(_whitespaceRegex, ' ').toLowerCase();
   }
 
   static bool _matchesQuery(LocalTrackModel track, String query) {
@@ -221,7 +280,15 @@ class LocalMusicProvider extends ChangeNotifier {
         (track.relativePath?.toLowerCase().contains(query) ?? false);
   }
 
+  void _invalidateViewCaches() {
+    _cachedVisibleTracks = null;
+    _cachedVisibleRecentlyAddedTracks = null;
+  }
+
   void _invalidateGroupCaches() {
+    _cachedVisibleTracks = null;
+    _cachedVisibleRecentlyAddedTracks = null;
+    _cachedRecentlyAddedTracks = null;
     _cachedAlbums = null;
     _cachedArtists = null;
     _cachedFolders = null;
@@ -866,6 +933,7 @@ class LocalMusicProvider extends ChangeNotifier {
     final readable = await _repository.isUriAccessible(track.uri);
     if (readable != track.isAccessible) {
       _tracks[index] = track.copyWith(isAccessible: readable);
+      _invalidateGroupCaches();
       _safeNotify();
     }
     return readable;
@@ -880,6 +948,7 @@ class LocalMusicProvider extends ChangeNotifier {
     if (index == -1) return;
     if ((_tracks[index].durationMs - ms).abs() < 1000) return;
     _tracks[index] = _tracks[index].copyWith(durationMs: ms);
+    _invalidateGroupCaches();
     await _persist();
     _safeNotify();
   }
@@ -887,12 +956,14 @@ class LocalMusicProvider extends ChangeNotifier {
   void setSearchQuery(String query) {
     if (_searchQuery == query) return;
     _searchQuery = query;
+    _invalidateViewCaches();
     _safeNotify();
   }
 
   void setSortOption(LocalMusicSortOption option) {
     if (_sortOption == option) return;
     _sortOption = option;
+    _invalidateViewCaches();
     _safeNotify();
     unawaited(_persist());
   }

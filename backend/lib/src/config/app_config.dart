@@ -147,18 +147,18 @@ class LyricsServiceConfig {
   const LyricsServiceConfig({
     this.baseUrl = '',
     this.apiKey = '',
-    this.timeoutSeconds = 12,
+    this.timeoutSeconds = 45,
   });
 
   factory LyricsServiceConfig.fromEnvironment(EnvironmentConfig env) {
     final rawTimeout = env.getInt(
       'LYRICS_SERVICE_TIMEOUT_SECONDS',
-      defaultValue: 12,
+      defaultValue: 45,
     );
     return LyricsServiceConfig(
       baseUrl: env.getString('LYRICS_SERVICE_BASE_URL', defaultValue: ''),
       apiKey: env.getString('LYRICS_SERVICE_API_KEY', defaultValue: ''),
-      timeoutSeconds: rawTimeout.clamp(1, 60),
+      timeoutSeconds: rawTimeout.clamp(1, 90),
     );
   }
 

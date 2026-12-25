@@ -617,11 +617,22 @@ class StudioService {
     );
   }
 
+  static const int _maxTrackedRateLimitUsers = 5000;
+
   void _enforceRateLimit(String userId) {
     final limit = config.rateLimitPerMinute;
     if (limit <= 0) return;
     final now = DateTime.now().toUtc();
     final cutoff = now.subtract(const Duration(minutes: 1));
+    if (_rateWindow.length >= _maxTrackedRateLimitUsers &&
+        !_rateWindow.containsKey(userId)) {
+      _rateWindow.removeWhere(
+        (_, timestamps) => timestamps.every((ts) => !ts.isAfter(cutoff)),
+      );
+      while (_rateWindow.length >= _maxTrackedRateLimitUsers) {
+        _rateWindow.remove(_rateWindow.keys.first);
+      }
+    }
     final entries = (_rateWindow[userId] ?? <DateTime>[])
         .where((ts) => ts.isAfter(cutoff))
         .toList();

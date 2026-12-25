@@ -754,13 +754,16 @@ class _LyricsEditorScreenState extends State<LyricsEditorScreen> {
             ),
           ),
           const SizedBox(width: 6),
-          Text(
-            'Live Position: ${DurationUtils.formatTrackDuration(playback.position)} / ${DurationUtils.formatTrackDuration(playback.duration)}',
-            style: const TextStyle(
-              color: _textPrimary,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+          ValueListenableBuilder<Duration>(
+            valueListenable: playerProvider.positionListenable,
+            builder: (context, pos, _) => Text(
+              'Live Position: ${DurationUtils.formatTrackDuration(pos)} / ${DurationUtils.formatTrackDuration(playback.duration)}',
+              style: const TextStyle(
+                color: _textPrimary,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],

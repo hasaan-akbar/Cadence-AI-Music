@@ -173,6 +173,8 @@ class _RecentlyPlayedCard extends StatelessWidget {
                             item.track.artworkUrl!,
                             width: 144,
                             height: 144,
+                            cacheWidth: 320,
+                            cacheHeight: 320,
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => _fallbackArtwork(),
                           )

@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     internal_api_key: SecretStr = Field(default=SecretStr(""))
     dart_backend_url: str = Field(default="http://127.0.0.1:8080")
 
-    request_timeout: float = Field(default=15.0, gt=0.0, le=120.0)
+    request_timeout: float = Field(default=35.0, gt=0.0, le=120.0)
     max_request_body_bytes: int = Field(
         default=1_048_576,  # 1 MiB
         ge=1024,
@@ -204,11 +204,38 @@ class Settings(BaseSettings):
         return ""
 
     @property
+    def effective_generation_request_timeout(self) -> float:
+        """Middleware timeout for AI generation routes, always exceeding LLM timeout."""
+        return min(120.0, max(self.request_timeout, self.lyrics_generation_timeout_seconds + 8.0))
+
+    @property
+    def generation_config_warning(self) -> str | None:
+        """Return a safe, secret-free diagnostic warning if generation config looks invalid."""
+        if self.lyrics_generation_provider == "none":
+            return None
+        key = self.lyrics_generation_api_key.get_secret_value().strip()
+        if not key:
+            return "LYRICS_GENERATION_API_KEY is not set."
+        lowered = key.lower()
+        if any(pattern in lowered for pattern in _PLACEHOLDER_PATTERNS):
+            return "LYRICS_GENERATION_API_KEY appears to be a placeholder value."
+        if (
+            self.lyrics_generation_provider == "gemini"
+            and not self.lyrics_generation_base_url
+            and not key.startswith("AIza")
+        ):
+            return (
+                "LYRICS_GENERATION_API_KEY does not match the standard Google Gemini "
+                "API key prefix ('AIza...')."
+            )
+        return None
+
+    @property
     def resolved_generation_model(self) -> str:
         if self.lyrics_generation_model.strip():
             return self.lyrics_generation_model.strip()
         if self.lyrics_generation_provider == "gemini":
-            return "gemini-2.0-flash"
+            return "gemini-flash-latest"
         if self.lyrics_generation_provider == "openai":
             return "gpt-4o-mini"
         return ""

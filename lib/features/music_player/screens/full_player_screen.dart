@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/routing/route_names.dart';
+import '../../../core/services/permission_service.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/cadence_logo_widget.dart';
@@ -64,6 +65,62 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
   bool _isLikeBusy = false;
   bool? _localLikedOverride;
   String? _localLikedTrackId;
+
+  Future<void> _requestLiveSpectrumPermission(
+    BuildContext context,
+    PlayerProvider playerProvider,
+  ) async {
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: _surfaceContainer,
+        title: const Text(
+          'Enable Live Audio Spectrum',
+          style: TextStyle(color: _textPrimary, fontSize: 17),
+        ),
+        content: const Text(
+          'Android requires audio analysis permission to read frequency '
+          'spectrum data from the active playback session.\n\n'
+          'Cadence AI analyzes local playback output in memory only — no '
+          'microphone audio is ever recorded, saved, or uploaded. Music '
+          'playback continues normally if you decline.',
+          style: TextStyle(color: _textSecondary, fontSize: 13.5, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Not Now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (proceed != true || !mounted) return;
+
+    final permissionService = PermissionService();
+    final status = await permissionService.requestPermissionStatus(
+      AppPermissionType.microphone,
+    );
+    if (!mounted) return;
+    if (status == AppPermissionStatus.granted) {
+      await playerProvider.visualizerService.refreshPermissionAndAttach();
+    } else if (status == AppPermissionStatus.permanentlyDenied) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Audio analysis permission is disabled in system settings.',
+          ),
+          action: SnackBarAction(
+            label: 'Settings',
+            onPressed: () => permissionService.openAppSettings(),
+          ),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -333,18 +390,28 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
             ],
           ),
           const SizedBox(height: 18),
-          PlayerProgressBar(
-            position: playback.position,
-            duration: playback.duration,
-            bufferedPosition: playback.bufferedPosition,
-            waveformSeed: track.id.isNotEmpty ? track.id : track.title,
-            visualizerBands: playerProvider.visualizerService.bandsListenable,
-            isPlaying: playback.status == PlaybackStatus.playing,
-            statusLabel: showCenterStatus
-                ? _statusLabel(playback.status)
-                : null,
-            enclosed: widget.presentationMode == PlayerPresentationMode.studio,
-            onSeek: (pos) => playerProvider.seek(pos),
+          AnimatedBuilder(
+            animation: Listenable.merge(<Listenable>[
+              playerProvider.positionListenable,
+              playerProvider.bufferedPositionListenable,
+            ]),
+            builder: (context, _) => PlayerProgressBar(
+              position: playerProvider.positionListenable.value,
+              duration: playback.duration,
+              bufferedPosition: playerProvider.bufferedPositionListenable.value,
+              waveformSeed: track.id.isNotEmpty ? track.id : track.title,
+              visualizerBands: playerProvider.visualizerService.bandsListenable,
+              visualizerService: playerProvider.visualizerService,
+              isPlaying: playback.status == PlaybackStatus.playing,
+              statusLabel: showCenterStatus
+                  ? _statusLabel(playback.status)
+                  : null,
+              enclosed:
+                  widget.presentationMode == PlayerPresentationMode.studio,
+              onSeek: (pos) => playerProvider.seek(pos),
+              onRequestLiveSpectrum: () =>
+                  _requestLiveSpectrumPermission(context, playerProvider),
+            ),
           ),
           const SizedBox(height: 12),
           PlayerControls(
@@ -732,8 +799,19 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                   width: double.infinity,
                   color: _surfaceVariant,
                   alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: playback.progress.clamp(0.0, 1.0),
+                  child: ValueListenableBuilder<Duration>(
+                    valueListenable:
+                        context.read<PlayerProvider>().positionListenable,
+                    builder: (context, pos, child) {
+                      final totalMs = playback.duration.inMilliseconds;
+                      final factor = totalMs > 0
+                          ? (pos.inMilliseconds / totalMs).clamp(0.0, 1.0)
+                          : 0.0;
+                      return FractionallySizedBox(
+                        widthFactor: factor,
+                        child: child,
+                      );
+                    },
                     child: Container(
                       decoration: const BoxDecoration(
                         gradient: LinearGradient(

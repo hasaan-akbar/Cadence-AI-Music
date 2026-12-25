@@ -60,6 +60,8 @@ class SearchResultTile extends StatelessWidget {
                 child: (result.imageUrl != null && result.imageUrl!.isNotEmpty)
                     ? Image.network(
                         result.imageUrl!,
+                        cacheWidth: 144,
+                        cacheHeight: 144,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) =>
                             Icon(_typeIcon, color: const Color(0xFFE9DDFF)),

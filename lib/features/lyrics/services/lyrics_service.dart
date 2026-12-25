@@ -23,7 +23,8 @@ class LyricsService {
   }
 
   /// Requests AI original lyrics generation via the Dart Shelf backend
-  /// (`POST /api/v1/lyrics/generate`).
+  /// (`POST /api/v1/lyrics/generate`). Uses a 55s receive timeout aligned above
+  /// the backend's 45s gateway timeout and Python's 35s middleware timeout.
   Future<Map<String, dynamic>> generateLyrics({
     required Map<String, dynamic> payload,
     required String accessToken,
@@ -32,6 +33,7 @@ class LyricsService {
       ApiEndpoints.generateLyrics,
       body: payload,
       headers: ApiClient.bearerHeaders(accessToken),
+      receiveTimeout: const Duration(seconds: 55),
     );
     return _unwrapData(response);
   }
@@ -46,6 +48,7 @@ class LyricsService {
       ApiEndpoints.identifyLyrics,
       body: payload,
       headers: ApiClient.bearerHeaders(accessToken),
+      receiveTimeout: const Duration(seconds: 40),
     );
     return _unwrapData(response);
   }

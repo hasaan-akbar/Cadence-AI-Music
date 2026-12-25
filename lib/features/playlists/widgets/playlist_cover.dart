@@ -33,12 +33,16 @@ class PlaylistCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final localBytes = previewBytes;
     if (localBytes != null && localBytes.isNotEmpty) {
+      final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0);
+      final cacheDim = (size * dpr).round().clamp(32, 1024);
       return ClipRRect(
         borderRadius: BorderRadius.circular(borderRadius),
         child: Image.memory(
           localBytes,
           width: size,
           height: size,
+          cacheWidth: cacheDim,
+          cacheHeight: cacheDim,
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => _buildGradientArt(
             palette: _fallbackGradient(seedKey ?? '', isAiGenerated),

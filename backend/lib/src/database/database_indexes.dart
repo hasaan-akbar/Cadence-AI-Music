@@ -65,16 +65,41 @@ class DatabaseIndexes {
       unique: true,
     ),
     const IndexDefinition(
+      collection: DatabaseCollections.refreshTokens,
+      name: 'idx_refresh_tokens_session_id',
+      keys: <String, Object>{'sessionId': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.refreshTokens,
+      name: 'idx_refresh_tokens_user_revoked',
+      keys: <String, Object>{'userId': 1, 'revoked': 1},
+    ),
+    const IndexDefinition(
       collection: DatabaseCollections.passwordResets,
       name: 'idx_password_resets_token_hash_unique',
       keys: <String, Object>{'tokenHash': 1},
       unique: true,
     ),
     const IndexDefinition(
+      collection: DatabaseCollections.passwordResets,
+      name: 'idx_password_resets_reset_id',
+      keys: <String, Object>{'resetId': 1},
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.passwordResets,
+      name: 'idx_password_resets_user_used',
+      keys: <String, Object>{'userId': 1, 'used': 1},
+    ),
+    const IndexDefinition(
       collection: DatabaseCollections.emailVerifications,
       name: 'idx_email_verifications_token_hash_unique',
       keys: <String, Object>{'tokenHash': 1},
       unique: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.emailVerifications,
+      name: 'idx_email_verifications_id',
+      keys: <String, Object>{'verificationId': 1},
     ),
     const IndexDefinition(
       collection: DatabaseCollections.playlists,

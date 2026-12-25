@@ -343,6 +343,8 @@ class _ArtworkThumbnail extends StatelessWidget {
           if (hasUrl)
             Image.network(
               artworkUrl!,
+              cacheWidth: 144,
+              cacheHeight: 144,
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => _fallbackIcon(),
             )

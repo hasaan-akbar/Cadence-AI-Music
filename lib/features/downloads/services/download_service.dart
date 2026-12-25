@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show compute, visibleForTesting;
+
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
@@ -143,15 +145,31 @@ class DownloadService {
     HttpClient? httpClient,
     Directory? storageDirectory,
     Directory? cacheDirectory,
+    @visibleForTesting bool? forceIsolateHashing,
   }) : _apiClient = apiClient ?? ApiClient(),
        _httpClient = httpClient ?? HttpClient(),
        _customStorageDirectory = storageDirectory,
-       _customCacheDirectory = cacheDirectory;
+       _customCacheDirectory = cacheDirectory,
+       _forceIsolateHashing = forceIsolateHashing;
 
   final ApiClient _apiClient;
   final HttpClient _httpClient;
   final Directory? _customStorageDirectory;
   final Directory? _customCacheDirectory;
+  final bool? _forceIsolateHashing;
+
+  /// True outside `flutter test` (or when explicitly enabled in tests).
+  /// `testWidgets` runs inside `FakeAsync`, which does not pump microtasks
+  /// between chained `dart:io` threadpool futures during `tester.runAsync`.
+  bool get _useBackgroundIo =>
+      _forceIsolateHashing ?? !Platform.environment.containsKey('FLUTTER_TEST');
+
+  Future<String> _hashFileOffMainThread(String filePath) async {
+    if (_useBackgroundIo) {
+      return compute(_computeFileSha256InIsolate, filePath);
+    }
+    return _computeFileSha256InIsolate(filePath);
+  }
   final Map<String, _ActiveDownloadHandle> _activeHandles =
       <String, _ActiveDownloadHandle>{};
 
@@ -161,7 +179,11 @@ class DownloadService {
   /// the vault manifest are stored.
   Future<Directory> resolveStorageDirectory() async {
     final dir = _customStorageDirectory ?? _defaultStorageDirectory();
-    if (!dir.existsSync()) {
+    if (_useBackgroundIo) {
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+    } else if (!dir.existsSync()) {
       dir.createSync(recursive: true);
     }
     return dir;
@@ -458,8 +480,7 @@ class DownloadService {
         throw const NetworkException('Downloaded audio file was empty.');
       }
 
-      final fileBytes = targetFile.readAsBytesSync();
-      final sha256Checksum = VaultChecksum.sha256Hex(fileBytes);
+      final sha256Checksum = await _hashFileOffMainThread(targetFile.path);
 
       onProgress?.call(verifiedBytes, verifiedBytes, 1.0);
       AppLogger.info(
@@ -566,7 +587,7 @@ class DownloadService {
     }
     try {
       final file = File(localPath);
-      if (!file.existsSync()) {
+      if (!await file.exists()) {
         return const LocalFileVerificationResult(
           exists: false,
           isInsideVault: true,
@@ -574,7 +595,7 @@ class DownloadService {
           isIntegrityValid: false,
         );
       }
-      final size = file.lengthSync();
+      final size = await file.length();
       if (size <= 0) {
         return const LocalFileVerificationResult(
           exists: true,
@@ -583,8 +604,7 @@ class DownloadService {
           isIntegrityValid: false,
         );
       }
-      final bytes = file.readAsBytesSync();
-      final actualHash = VaultChecksum.sha256Hex(bytes);
+      final actualHash = await _hashFileOffMainThread(file.path);
       final expected = expectedSha256?.trim().toLowerCase();
       final integrityMatches =
           expected == null || expected.isEmpty || actualHash == expected;
@@ -623,7 +643,11 @@ class DownloadService {
     }
     try {
       final file = File(localPath);
-      if (file.existsSync()) {
+      if (_useBackgroundIo) {
+        if (await file.exists()) {
+          await file.delete();
+        }
+      } else if (file.existsSync()) {
         file.deleteSync();
       }
     } catch (e) {
@@ -640,7 +664,11 @@ class DownloadService {
     List<DownloadModel> knownItems,
   ) async {
     final dir = await resolveStorageDirectory();
-    if (!dir.existsSync()) return const VaultDiskScanResult();
+    if (_useBackgroundIo) {
+      if (!await dir.exists()) return const VaultDiskScanResult();
+    } else if (!dir.existsSync()) {
+      return const VaultDiskScanResult();
+    }
 
     final trackedPaths = knownItems
         .where((item) => item.localPath.trim().isNotEmpty)
@@ -654,12 +682,20 @@ class DownloadService {
     var tempOrOrphanBytes = 0;
     var orphanCount = 0;
 
-    for (final entity in dir.listSync()) {
+    final vaultEntities = _useBackgroundIo
+        ? await dir.list(followLinks: false).toList()
+        : dir.listSync(followLinks: false);
+    for (final entity in vaultEntities) {
       if (entity is! File) continue;
       final name = entity.uri.pathSegments.isNotEmpty
           ? entity.uri.pathSegments.last
           : '';
-      final length = entity.lengthSync();
+      int length;
+      try {
+        length = _useBackgroundIo ? await entity.length() : entity.lengthSync();
+      } catch (_) {
+        continue;
+      }
       if (name == _manifestFileName || name == '$_manifestFileName.tmp') {
         manifestBytes += length;
         continue;
@@ -674,11 +710,19 @@ class DownloadService {
 
     var appCacheBytes = 0;
     final cacheDir = _customCacheDirectory ?? _defaultCacheDirectory();
-    if (cacheDir.existsSync()) {
-      for (final entity in cacheDir.listSync(recursive: true)) {
+    final cacheExists = _useBackgroundIo
+        ? await cacheDir.exists()
+        : cacheDir.existsSync();
+    if (cacheExists) {
+      final cacheEntities = _useBackgroundIo
+          ? await cacheDir.list(recursive: true, followLinks: false).toList()
+          : cacheDir.listSync(recursive: true, followLinks: false);
+      for (final entity in cacheEntities) {
         if (entity is File) {
           try {
-            appCacheBytes += entity.lengthSync();
+            appCacheBytes += _useBackgroundIo
+                ? await entity.length()
+                : entity.lengthSync();
           } catch (_) {
             // Skip unreadable transient cache entry.
           }
@@ -701,7 +745,8 @@ class DownloadService {
     final dir = await resolveStorageDirectory();
     var reclaimedBytes = 0;
 
-    if (dir.existsSync()) {
+    final dirExists = _useBackgroundIo ? await dir.exists() : dir.existsSync();
+    if (dirExists) {
       final trackedPaths = knownItems
           .where((item) => item.localPath.trim().isNotEmpty)
           .map((item) => _normalizeKey(File(item.localPath).absolute.path))
@@ -710,7 +755,10 @@ class DownloadService {
           .map((handle) => _normalizeKey(handle.partFile.absolute.path))
           .toSet();
 
-      for (final entity in dir.listSync()) {
+      final vaultEntities = _useBackgroundIo
+          ? await dir.list(followLinks: false).toList()
+          : dir.listSync(followLinks: false);
+      for (final entity in vaultEntities) {
         if (entity is! File) continue;
         final name = entity.uri.pathSegments.isNotEmpty
             ? entity.uri.pathSegments.last
@@ -723,9 +771,15 @@ class DownloadService {
           continue;
         }
         try {
-          final size = entity.lengthSync();
-          entity.deleteSync();
-          reclaimedBytes += size;
+          if (_useBackgroundIo) {
+            final size = await entity.length();
+            await entity.delete();
+            reclaimedBytes += size;
+          } else {
+            final size = entity.lengthSync();
+            entity.deleteSync();
+            reclaimedBytes += size;
+          }
         } catch (_) {
           // Skip locked file safely.
         }
@@ -733,13 +787,25 @@ class DownloadService {
     }
 
     final cacheDir = _customCacheDirectory ?? _defaultCacheDirectory();
-    if (cacheDir.existsSync()) {
-      for (final entity in cacheDir.listSync(recursive: true)) {
+    final cacheExists = _useBackgroundIo
+        ? await cacheDir.exists()
+        : cacheDir.existsSync();
+    if (cacheExists) {
+      final cacheEntities = _useBackgroundIo
+          ? await cacheDir.list(recursive: true, followLinks: false).toList()
+          : cacheDir.listSync(recursive: true, followLinks: false);
+      for (final entity in cacheEntities) {
         if (entity is! File) continue;
         try {
-          final size = entity.lengthSync();
-          entity.deleteSync();
-          reclaimedBytes += size;
+          if (_useBackgroundIo) {
+            final size = await entity.length();
+            await entity.delete();
+            reclaimedBytes += size;
+          } else {
+            final size = entity.lengthSync();
+            entity.deleteSync();
+            reclaimedBytes += size;
+          }
         } catch (_) {
           // Skip locked cache entry safely.
         }
@@ -776,6 +842,20 @@ class DownloadService {
       await cancelActiveDownload(id);
     }
     final dir = await resolveStorageDirectory();
+    if (_useBackgroundIo) {
+      if (!await dir.exists()) return;
+      final entities = await dir.list(followLinks: false).toList();
+      for (final entity in entities) {
+        if (entity is File) {
+          try {
+            await entity.delete();
+          } catch (_) {
+            // Best-effort cleanup for individual locked files.
+          }
+        }
+      }
+      return;
+    }
     if (!dir.existsSync()) return;
     for (final entity in dir.listSync()) {
       if (entity is File) {
@@ -795,10 +875,15 @@ class DownloadService {
       final manifestFile = File(
         '${dir.path}${Platform.pathSeparator}$_manifestFileName',
       );
-      if (!manifestFile.existsSync()) {
+      final exists = _useBackgroundIo
+          ? await manifestFile.exists()
+          : manifestFile.existsSync();
+      if (!exists) {
         return const LocalVaultManifest();
       }
-      final raw = manifestFile.readAsStringSync();
+      final raw = _useBackgroundIo
+          ? await manifestFile.readAsString()
+          : manifestFile.readAsStringSync();
       if (raw.trim().isEmpty) return const LocalVaultManifest();
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) {
@@ -848,6 +933,14 @@ class DownloadService {
       'updatedAt': DateTime.now().toUtc().toIso8601String(),
       'items': manifest.items.map((item) => item.toMap()).toList(),
     });
+    if (_useBackgroundIo) {
+      await temp.writeAsString(payload, flush: true);
+      if (await target.exists()) {
+        await target.delete();
+      }
+      await temp.rename(target.path);
+      return;
+    }
     temp.writeAsStringSync(payload, flush: true);
     if (target.existsSync()) {
       target.deleteSync();
@@ -910,4 +1003,11 @@ class DownloadService {
     }
     return '.audio';
   }
+}
+
+/// Top-level isolate entrypoint for computing SHA-256 of an offline audio file
+/// without blocking the Flutter UI isolate.
+Future<String> _computeFileSha256InIsolate(String filePath) async {
+  final bytes = await File(filePath).readAsBytes();
+  return VaultChecksum.sha256Hex(bytes);
 }

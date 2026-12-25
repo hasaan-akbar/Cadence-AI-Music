@@ -1,26 +1,36 @@
 import 'dart:async';
 import 'dart:io' show Platform;
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
     show ValueListenable, ValueNotifier, kIsWeb;
 import 'package:flutter/services.dart';
 
 import '../../../shared/enums/playback_status.dart';
+import 'audio_spectrum_processor.dart';
 
 /// Explicitly distinguishes real Android native FFT capture from the
-/// playback-synchronized fallback animation.
+/// resting/unavailable state when live audio analysis cannot be attached.
 enum VisualizerMode {
-  /// Playback is stopped or idle; all bars are at rest.
+  /// Playback is stopped or idle; all bars are at rest (`0.0`).
   idle,
 
   /// Real frequency-band FFT magnitudes captured from Android's native
   /// `android.media.audiofx.Visualizer` attached to `just_audio`'s session.
   nativeFft,
 
-  /// Playback-synchronized harmonic fallback used when `RECORD_AUDIO`
-  /// permission is not granted or native capture is unavailable on the device.
+  /// Real-time native FFT capture is currently unavailable (permission denied,
+  /// invalid audio session, unsupported platform, or OEM capture restriction).
+  /// Remains at rest (`0.0`) with zero fake/random animation.
   playbackFallback,
+}
+
+/// Specific reason why live FFT capture is currently unavailable.
+enum VisualizerUnavailableReason {
+  none,
+  permissionDenied,
+  invalidSession,
+  captureUnavailable,
+  unsupportedPlatform,
 }
 
 /// Platform contract for the native Android `Visualizer` bridge.
@@ -125,61 +135,127 @@ class MethodChannelAudioVisualizerGateway implements AudioVisualizerGateway {
   }
 }
 
-/// Centralized service managing real Android FFT capture (when permitted and
-/// supported) and playback-synchronized fallback animation, exposing a
-/// lightweight [ValueListenable] so visualizer widgets repaint in isolation.
+/// Centralized service managing real Android FFT capture attached to
+/// `just_audio`'s `audioSessionId`, visibility-gated native capture suspension,
+/// and zero-fake-animation unavailable states.
 class AudioVisualizerService {
   AudioVisualizerService({
     AudioVisualizerGateway? gateway,
-    this.bandCount = 16,
+    this.bandCount = 32,
   }) : _gateway = gateway ?? const MethodChannelAudioVisualizerGateway(),
+       _processor = AudioSpectrumProcessor(bandCount: bandCount),
        _bands = ValueNotifier<List<double>>(
          List<double>.filled(bandCount, 0.0, growable: false),
-       );
+       ),
+       _spectrumFrame = ValueNotifier<SpectrumFrame>(
+         SpectrumFrame.zero(bandCount),
+       ),
+       _modeNotifier = ValueNotifier<VisualizerMode>(VisualizerMode.idle),
+       _unavailableReasonNotifier =
+           ValueNotifier<VisualizerUnavailableReason>(
+             VisualizerUnavailableReason.none,
+           );
 
   final AudioVisualizerGateway _gateway;
   final int bandCount;
+  final AudioSpectrumProcessor _processor;
   final ValueNotifier<List<double>> _bands;
+  final ValueNotifier<SpectrumFrame> _spectrumFrame;
+  final ValueNotifier<VisualizerMode> _modeNotifier;
+  final ValueNotifier<VisualizerUnavailableReason> _unavailableReasonNotifier;
 
   StreamSubscription<int?>? _sessionIdSub;
   StreamSubscription<List<double>>? _fftSub;
-  Timer? _fallbackTimer;
 
   VisualizerMode _mode = VisualizerMode.idle;
+  VisualizerUnavailableReason _unavailableReason =
+      VisualizerUnavailableReason.none;
   PlaybackStatus _playbackStatus = PlaybackStatus.idle;
   String? _activeTrackId;
   int? _currentAudioSessionId;
   int? _attachedSessionId;
   bool _inForeground = true;
   bool _isDisposed = false;
-  double _fallbackPhase = 0.0;
+  bool _hasSyncedPlaybackState = false;
+  bool _visibilityGatingEnabled = false;
+  int _activeConsumers = 0;
   int _attachEpoch = 0;
 
   /// Lightweight listenable emitting normalized `[0.0, 1.0]` frequency bands.
   ValueListenable<List<double>> get bandsListenable => _bands;
 
+  /// Rich smoothed spectrum frame (bars, peak caps, bass/mid/treble, beat).
+  ValueListenable<SpectrumFrame> get spectrumFrameListenable => _spectrumFrame;
+
+  /// Current visualizer mode listenable (`idle`, `nativeFft`, `playbackFallback`).
+  ValueListenable<VisualizerMode> get modeListenable => _modeNotifier;
+
+  /// Reason why live FFT capture is unavailable (if any).
+  ValueListenable<VisualizerUnavailableReason> get unavailableReasonListenable =>
+      _unavailableReasonNotifier;
+
   List<double> get currentBands => _bands.value;
+  SpectrumFrame get currentFrame => _spectrumFrame.value;
   VisualizerMode get mode => _mode;
+  VisualizerUnavailableReason get unavailableReason => _unavailableReason;
   bool get isNativeFftActive => _mode == VisualizerMode.nativeFft;
   bool get isPlaying => _playbackStatus == PlaybackStatus.playing;
   int? get attachedSessionId => _attachedSessionId;
   String? get activeTrackId => _activeTrackId;
+  int get activeConsumerCount => _activeConsumers;
 
-  /// Normalizes an arbitrary raw FFT band list into [bandCount] values in `[0.0, 1.0]`.
+  bool get _isVisiblyConsumed =>
+      !_visibilityGatingEnabled || _activeConsumers > 0;
+
+  /// Normalizes an arbitrary raw FFT band list into [targetCount] values in `[0.0, 1.0]`.
   static List<double> normalizeBands(List<double> raw, int targetCount) {
-    if (targetCount <= 0) return const <double>[];
-    if (raw.isEmpty) {
-      return List<double>.filled(targetCount, 0.0, growable: false);
+    return AudioSpectrumProcessor.resampleAndNormalize(raw, targetCount);
+  }
+
+  /// Registers a visible visualizer widget consumer. Native capture is only
+  /// kept active while at least one consumer is visible on screen.
+  void acquireConsumer() {
+    if (_isDisposed) return;
+    _visibilityGatingEnabled = true;
+    _activeConsumers++;
+    if (_activeConsumers == 1 &&
+        _playbackStatus == PlaybackStatus.playing &&
+        _inForeground) {
+      unawaited(_activateForPlayback());
     }
-    return List<double>.generate(targetCount, (i) {
-      final srcIdx = ((i * raw.length) / targetCount).floor().clamp(
-        0,
-        raw.length - 1,
-      );
-      final value = raw[srcIdx];
-      if (value.isNaN || value.isInfinite) return 0.0;
-      return value.clamp(0.0, 1.0);
-    }, growable: false);
+  }
+
+  /// Releases a visible visualizer widget consumer. When the last consumer
+  /// unmounts or becomes hidden, native capture is suspended immediately.
+  void releaseConsumer() {
+    if (_isDisposed) return;
+    if (_activeConsumers > 0) {
+      _activeConsumers--;
+    }
+    if (_visibilityGatingEnabled && _activeConsumers == 0) {
+      if (_attachedSessionId != null) {
+        unawaited(_gateway.setEnabled(false));
+      }
+      _emitZeroFrame();
+    }
+  }
+
+  /// Re-checks `RECORD_AUDIO` permission (e.g. after point-of-use grant) and
+  /// immediately attaches native FFT capture if playback is active.
+  Future<bool> refreshPermissionAndAttach() async {
+    if (_isDisposed) return false;
+    if (_playbackStatus == PlaybackStatus.playing &&
+        _inForeground &&
+        _isVisiblyConsumed) {
+      await _activateForPlayback();
+      return _mode == VisualizerMode.nativeFft;
+    }
+    final permitted = await _gateway.hasPermission();
+    if (permitted &&
+        _unavailableReason == VisualizerUnavailableReason.permissionDenied) {
+      _setUnavailableReason(VisualizerUnavailableReason.none);
+    }
+    return permitted;
   }
 
   /// Subscribes to `just_audio`'s `androidAudioSessionIdStream` once.
@@ -198,7 +274,9 @@ class AudioVisualizerService {
         final valid = (sessionId != null && sessionId > 0) ? sessionId : null;
         if (valid == _currentAudioSessionId) return;
         _currentAudioSessionId = valid;
-        if (_playbackStatus == PlaybackStatus.playing && _inForeground) {
+        if (_playbackStatus == PlaybackStatus.playing &&
+            _inForeground &&
+            _isVisiblyConsumed) {
           unawaited(_activateForPlayback());
         }
       },
@@ -215,6 +293,17 @@ class AudioVisualizerService {
     int? audioSessionId,
   }) async {
     if (_isDisposed) return;
+    final normalizedSessionId =
+        (audioSessionId != null && audioSessionId > 0)
+            ? audioSessionId
+            : _currentAudioSessionId;
+    if (_hasSyncedPlaybackState &&
+        status == _playbackStatus &&
+        trackId == _activeTrackId &&
+        normalizedSessionId == _currentAudioSessionId) {
+      return;
+    }
+    _hasSyncedPlaybackState = true;
     final trackChanged = trackId != _activeTrackId;
     _activeTrackId = trackId;
     if (audioSessionId != null && audioSessionId > 0) {
@@ -224,27 +313,21 @@ class AudioVisualizerService {
 
     if (status == PlaybackStatus.playing && _inForeground) {
       if (trackChanged) {
-        _fallbackPhase = 0.0;
+        _processor.reset();
       }
-      await _activateForPlayback();
+      if (_isVisiblyConsumed) {
+        await _activateForPlayback();
+      }
       return;
     }
 
     if (status == PlaybackStatus.paused ||
         status == PlaybackStatus.loading ||
         status == PlaybackStatus.buffering) {
-      _stopFallbackTimer();
       if (_attachedSessionId != null) {
         unawaited(_gateway.setEnabled(false));
       }
-      // Settle smoothly to a low resting posture while paused/buffering.
-      _emitBands(
-        List<double>.filled(
-          bandCount,
-          status == PlaybackStatus.paused ? 0.10 : 0.16,
-          growable: false,
-        ),
-      );
+      _emitZeroFrame();
       return;
     }
 
@@ -258,13 +341,13 @@ class AudioVisualizerService {
     if (_isDisposed || _inForeground == inForeground) return;
     _inForeground = inForeground;
     if (!inForeground) {
-      _stopFallbackTimer();
       if (_attachedSessionId != null) {
         unawaited(_gateway.setEnabled(false));
       }
+      _emitZeroFrame();
       return;
     }
-    if (_playbackStatus == PlaybackStatus.playing) {
+    if (_playbackStatus == PlaybackStatus.playing && _isVisiblyConsumed) {
       await _activateForPlayback();
     }
   }
@@ -274,32 +357,56 @@ class AudioVisualizerService {
     final epoch = ++_attachEpoch;
     final sessionId = _currentAudioSessionId;
 
-    if (sessionId != null && sessionId > 0) {
-      try {
-        final permitted = await _gateway.hasPermission();
-        if (_isDisposed || epoch != _attachEpoch) return;
-        if (permitted) {
-          final attached = await _gateway.attach(sessionId);
-          if (_isDisposed || epoch != _attachEpoch) return;
-          if (attached) {
-            _stopFallbackTimer();
-            _attachedSessionId = sessionId;
-            _mode = VisualizerMode.nativeFft;
-            _ensureFftSubscription();
-            return;
-          }
-        }
-      } catch (_) {
-        // Fall through cleanly to playback-synchronized fallback.
-      }
+    if (sessionId == null || sessionId <= 0) {
+      await _enterUnavailableState(
+        epoch: epoch,
+        reason: VisualizerUnavailableReason.invalidSession,
+      );
+      return;
     }
 
-    // Permission denied, invalid session, or OEM capture unavailable:
-    // use explicit playback-synchronized fallback without interrupting audio.
+    try {
+      final permitted = await _gateway.hasPermission();
+      if (_isDisposed || epoch != _attachEpoch) return;
+      if (!permitted) {
+        await _enterUnavailableState(
+          epoch: epoch,
+          reason: VisualizerUnavailableReason.permissionDenied,
+        );
+        return;
+      }
+
+      final attached = await _gateway.attach(sessionId);
+      if (_isDisposed || epoch != _attachEpoch) return;
+      if (attached) {
+        _attachedSessionId = sessionId;
+        _setMode(VisualizerMode.nativeFft);
+        _setUnavailableReason(VisualizerUnavailableReason.none);
+        _ensureFftSubscription();
+        return;
+      }
+
+      await _enterUnavailableState(
+        epoch: epoch,
+        reason: VisualizerUnavailableReason.captureUnavailable,
+      );
+    } catch (_) {
+      await _enterUnavailableState(
+        epoch: epoch,
+        reason: VisualizerUnavailableReason.captureUnavailable,
+      );
+    }
+  }
+
+  Future<void> _enterUnavailableState({
+    required int epoch,
+    required VisualizerUnavailableReason reason,
+  }) async {
     await _detachNativeOnly();
     if (_isDisposed || epoch != _attachEpoch) return;
-    _mode = VisualizerMode.playbackFallback;
-    _startFallbackTimer();
+    _setMode(VisualizerMode.playbackFallback);
+    _setUnavailableReason(reason);
+    _emitZeroFrame();
   }
 
   void _ensureFftSubscription() {
@@ -308,61 +415,24 @@ class AudioVisualizerService {
       (rawBands) {
         if (_isDisposed ||
             _playbackStatus != PlaybackStatus.playing ||
-            !_inForeground) {
+            !_inForeground ||
+            !_isVisiblyConsumed) {
           return;
         }
-        final normalized = normalizeBands(rawBands, bandCount);
-        final prev = _bands.value;
-        // Asymmetric attack/decay smoothing: responsive to beats, graceful falloff.
-        final smoothed = List<double>.generate(bandCount, (i) {
-          final target = normalized[i];
-          final current = i < prev.length ? prev[i] : 0.0;
-          final alpha = target >= current ? 0.55 : 0.30;
-          return (current + (target - current) * alpha).clamp(0.0, 1.0);
-        }, growable: false);
-        _emitBands(smoothed);
+        final frame = _processor.process(rawBands);
+        _emitFrame(frame);
       },
       onError: (_) {
         if (_isDisposed) return;
         _fftSub?.cancel();
         _fftSub = null;
         if (_playbackStatus == PlaybackStatus.playing && _inForeground) {
-          _mode = VisualizerMode.playbackFallback;
-          _startFallbackTimer();
+          _setMode(VisualizerMode.playbackFallback);
+          _setUnavailableReason(VisualizerUnavailableReason.captureUnavailable);
+          _emitZeroFrame();
         }
       },
     );
-  }
-
-  void _startFallbackTimer() {
-    if (_fallbackTimer != null || _isDisposed) return;
-    final seed = (_activeTrackId ?? 'cadence').codeUnits.fold<int>(
-      17,
-      (acc, c) => (acc * 31 + c) & 0xFFFF,
-    );
-    _fallbackTimer = Timer.periodic(const Duration(milliseconds: 45), (_) {
-      if (_isDisposed ||
-          _playbackStatus != PlaybackStatus.playing ||
-          !_inForeground) {
-        _stopFallbackTimer();
-        return;
-      }
-      _fallbackPhase += 0.16;
-      final generated = List<double>.generate(bandCount, (i) {
-        final pos = i / math.max(1, bandCount - 1);
-        final bassWeight = 1.0 - (pos * 0.32);
-        final w1 = math.sin(_fallbackPhase * 1.25 + i * 0.58 + (seed % 7));
-        final w2 = math.cos(_fallbackPhase * 1.95 - i * 0.38 + (seed % 5));
-        final raw = (0.46 + 0.30 * w1 + 0.18 * w2) * bassWeight;
-        return raw.clamp(0.14, 0.92);
-      }, growable: false);
-      _emitBands(generated);
-    });
-  }
-
-  void _stopFallbackTimer() {
-    _fallbackTimer?.cancel();
-    _fallbackTimer = null;
   }
 
   Future<void> _detachNativeOnly() async {
@@ -376,25 +446,50 @@ class AudioVisualizerService {
 
   Future<void> _deactivateAndReset() async {
     _attachEpoch++;
-    _stopFallbackTimer();
     await _detachNativeOnly();
-    _mode = VisualizerMode.idle;
-    _emitBands(List<double>.filled(bandCount, 0.0, growable: false));
+    _setMode(VisualizerMode.idle);
+    _setUnavailableReason(VisualizerUnavailableReason.none);
+    _emitZeroFrame();
   }
 
-  void _emitBands(List<double> values) {
+  void _setMode(VisualizerMode next) {
+    _mode = next;
+    if (!_isDisposed && _modeNotifier.value != next) {
+      _modeNotifier.value = next;
+    }
+  }
+
+  void _setUnavailableReason(VisualizerUnavailableReason next) {
+    _unavailableReason = next;
+    if (!_isDisposed && _unavailableReasonNotifier.value != next) {
+      _unavailableReasonNotifier.value = next;
+    }
+  }
+
+  void _emitZeroFrame() {
     if (_isDisposed) return;
-    _bands.value = values;
+    final zero = _processor.reset();
+    _spectrumFrame.value = zero;
+    _bands.value = zero.bars;
+  }
+
+  void _emitFrame(SpectrumFrame frame) {
+    if (_isDisposed) return;
+    _spectrumFrame.value = frame;
+    _bands.value = frame.bars;
   }
 
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
     _attachEpoch++;
-    _stopFallbackTimer();
+    _activeConsumers = 0;
     await _sessionIdSub?.cancel();
     _sessionIdSub = null;
     await _detachNativeOnly();
     _bands.dispose();
+    _spectrumFrame.dispose();
+    _modeNotifier.dispose();
+    _unavailableReasonNotifier.dispose();
   }
 }

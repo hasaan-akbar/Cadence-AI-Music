@@ -2,16 +2,20 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../../core/utils/duration_utils.dart';
+import '../services/audio_spectrum_processor.dart';
+import '../services/audio_visualizer_service.dart';
 
-/// Interactive acoustic frequency-bar visualizer + tactile progress slider with
-/// tabular timestamps matching Cadence AI's Now Playing design.
+/// Interactive Monstercat-inspired audio-reactive spectrum visualizer + tactile
+/// progress slider with tabular timestamps matching Cadence AI's Now Playing UI.
 ///
-/// When [visualizerBands] is supplied, the 28 frequency bars smoothly
-/// interpolate toward live audio FFT (or playback-synchronized fallback)
-/// bands inside an isolated [RepaintBoundary] without rebuilding the parent
-/// screen.
+/// Renders 32 real-time frequency bars (bass -> midrange -> treble) with
+/// 60 FPS attack/decay interpolation, peak-hold caps, and real spectral-flux
+/// beat accents inside an isolated [RepaintBoundary] without rebuilding the
+/// parent screen. Automatically suspends native capture and ticks when hidden,
+/// paused, silent, or unavailable.
 class PlayerProgressBar extends StatefulWidget {
   const PlayerProgressBar({
     super.key,
@@ -21,9 +25,11 @@ class PlayerProgressBar extends StatefulWidget {
     this.statusLabel,
     this.waveformSeed = '',
     this.visualizerBands,
+    this.visualizerService,
     this.isPlaying = false,
     this.enclosed = false,
     this.onSeek,
+    this.onRequestLiveSpectrum,
   });
 
   final Duration position;
@@ -32,9 +38,11 @@ class PlayerProgressBar extends StatefulWidget {
   final String? statusLabel;
   final String waveformSeed;
   final ValueListenable<List<double>>? visualizerBands;
+  final AudioVisualizerService? visualizerService;
   final bool isPlaying;
   final bool enclosed;
   final ValueChanged<Duration>? onSeek;
+  final VoidCallback? onRequestLiveSpectrum;
 
   @override
   State<PlayerProgressBar> createState() => _PlayerProgressBarState();
@@ -48,7 +56,7 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
   static const Color _textPrimary = Color(0xFFE4E1EE);
   static const Color _textSecondary = Color(0xFFCBC3D7);
 
-  static const int _barCount = 28;
+  static const int _barCount = 32;
 
   double? _draggingMs;
 
@@ -84,10 +92,13 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
     final bufferedProgress = totalMs > 0
         ? (widget.bufferedPosition.inMilliseconds / totalMs).clamp(0.0, 1.0)
         : 0.0;
-    final heights = _waveformHeights(widget.waveformSeed);
     final playheadIndex = progress <= 0
         ? -1
         : ((progress * _barCount).ceil() - 1).clamp(0, _barCount - 1);
+
+    final effectiveBands =
+        widget.visualizerBands ?? widget.visualizerService?.bandsListenable;
+    final service = widget.visualizerService;
 
     final content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -116,16 +127,74 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
                 }
               },
               child: SizedBox(
-                height: 40,
+                height: 46,
                 width: double.infinity,
-                child: _AnimatedWaveformVisualizer(
-                  key: const Key('now_playing_visualizer'),
-                  baseHeights: heights,
-                  maxHeight: 40,
-                  playheadIndex: playheadIndex,
-                  bufferedProgress: bufferedProgress,
-                  isPlaying: widget.isPlaying,
-                  visualizerBands: widget.visualizerBands,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned.fill(
+                      child: _MonstercatSpectrumVisualizer(
+                        key: const Key('now_playing_visualizer'),
+                        barCount: _barCount,
+                        maxHeight: 46,
+                        playheadIndex: playheadIndex,
+                        bufferedProgress: bufferedProgress,
+                        isPlaying: widget.isPlaying,
+                        visualizerBands: effectiveBands,
+                        visualizerService: service,
+                      ),
+                    ),
+                    if (service != null && widget.onRequestLiveSpectrum != null)
+                      ValueListenableBuilder<VisualizerUnavailableReason>(
+                        valueListenable: service.unavailableReasonListenable,
+                        builder: (context, reason, _) {
+                          if (!widget.isPlaying ||
+                              reason !=
+                                  VisualizerUnavailableReason
+                                      .permissionDenied) {
+                            return const SizedBox.shrink();
+                          }
+                          return Material(
+                            color: _cardSurface.withValues(alpha: 0.90),
+                            shape: StadiumBorder(
+                              side: BorderSide(
+                                color: _primaryViolet.withValues(alpha: 0.38),
+                              ),
+                            ),
+                            child: InkWell(
+                              key: const Key('enable_live_spectrum_button'),
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: widget.onRequestLiveSpectrum,
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 5,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.graphic_eq_rounded,
+                                      size: 14,
+                                      color: _primaryViolet,
+                                    ),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Enable Live Spectrum',
+                                      style: TextStyle(
+                                        color: _primaryFixed,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
                 ),
               ),
             );
@@ -214,160 +283,237 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
       child: content,
     );
   }
-
-  List<double> _waveformHeights(String seed) {
-    const basePattern = <double>[
-      8,
-      12,
-      20,
-      16,
-      24,
-      34,
-      28,
-      20,
-      24,
-      34,
-      28,
-      24,
-      34,
-      20,
-      30,
-      24,
-      16,
-      28,
-      20,
-      12,
-      24,
-      16,
-      10,
-      20,
-      12,
-      8,
-      6,
-      10,
-    ];
-    final offset = seed.codeUnits.fold<int>(0, (acc, c) => acc + c) % _barCount;
-    return List<double>.generate(
-      _barCount,
-      (i) => basePattern[(i + offset) % _barCount],
-      growable: false,
-    );
-  }
 }
 
-class _AnimatedWaveformVisualizer extends StatefulWidget {
-  const _AnimatedWaveformVisualizer({
+class _MonstercatSpectrumVisualizer extends StatefulWidget {
+  const _MonstercatSpectrumVisualizer({
     super.key,
-    required this.baseHeights,
+    required this.barCount,
     required this.maxHeight,
     required this.playheadIndex,
     required this.bufferedProgress,
     required this.isPlaying,
     required this.visualizerBands,
+    required this.visualizerService,
   });
 
-  final List<double> baseHeights;
+  final int barCount;
   final double maxHeight;
   final int playheadIndex;
   final double bufferedProgress;
   final bool isPlaying;
   final ValueListenable<List<double>>? visualizerBands;
+  final AudioVisualizerService? visualizerService;
 
   @override
-  State<_AnimatedWaveformVisualizer> createState() =>
-      _AnimatedWaveformVisualizerState();
+  State<_MonstercatSpectrumVisualizer> createState() =>
+      _MonstercatSpectrumVisualizerState();
 }
 
-class _AnimatedWaveformVisualizerState
-    extends State<_AnimatedWaveformVisualizer> {
+class _MonstercatSpectrumVisualizerState
+    extends State<_MonstercatSpectrumVisualizer>
+    with SingleTickerProviderStateMixin {
   late final ValueNotifier<int> _paintTick;
-  late List<double> _displayedHeights;
+  late final Ticker _ticker;
+  late List<double> _displayedLevels;
+  late List<double> _targetLevels;
+  late List<double> _peakLevels;
+  late List<int> _peakHoldFrames;
+  double _beatIntensity = 0.0;
+  bool _hasAcquiredConsumer = false;
+  bool _tickerEnabled = true;
 
-  static const double _minBarHeight = 5.0;
-  static const double _attackAlpha = 0.58;
-  static const double _decayAlpha = 0.28;
+  static const double _attackAlpha = 0.56;
+  static const double _decayAlpha = 0.16;
+  static const int _peakHoldTicks = 12;
+  static const double _peakFallPerFrame = 0.018;
 
   @override
   void initState() {
     super.initState();
     _paintTick = ValueNotifier<int>(0);
-    _displayedHeights = List<double>.from(widget.baseHeights, growable: false);
-    widget.visualizerBands?.addListener(_onBandsUpdated);
-    _stepTowardTargets(immediate: !widget.isPlaying);
+    _displayedLevels = List<double>.filled(widget.barCount, 0.0);
+    _targetLevels = List<double>.filled(widget.barCount, 0.0);
+    _peakLevels = List<double>.filled(widget.barCount, 0.0);
+    _peakHoldFrames = List<int>.filled(widget.barCount, 0);
+    _ticker = createTicker(_onTick);
+    _attachListeners();
+    _syncTargetFromSource();
   }
 
   @override
-  void didUpdateWidget(covariant _AnimatedWaveformVisualizer oldWidget) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled = TickerMode.of(context);
+    _tickerEnabled = enabled;
+    _syncConsumerRegistration(enabled);
+    if (!enabled && _ticker.isActive) {
+      _ticker.stop();
+    } else if (enabled && _needsAnimation) {
+      _ensureTickerRunning();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _MonstercatSpectrumVisualizer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.visualizerBands != widget.visualizerBands) {
-      oldWidget.visualizerBands?.removeListener(_onBandsUpdated);
-      widget.visualizerBands?.addListener(_onBandsUpdated);
+    if (oldWidget.visualizerBands != widget.visualizerBands ||
+        oldWidget.visualizerService != widget.visualizerService) {
+      _detachListeners(oldWidget);
+      if (_hasAcquiredConsumer) {
+        oldWidget.visualizerService?.releaseConsumer();
+        _hasAcquiredConsumer = false;
+      }
+      _attachListeners();
+      _syncConsumerRegistration(_tickerEnabled);
     }
-    if (oldWidget.baseHeights.length != widget.baseHeights.length) {
-      _displayedHeights = List<double>.from(
-        widget.baseHeights,
-        growable: false,
-      );
+    if (oldWidget.isPlaying != widget.isPlaying) {
+      _syncTargetFromSource();
     }
-    _stepTowardTargets(immediate: !widget.isPlaying);
   }
 
-  void _onBandsUpdated() {
+  void _syncConsumerRegistration(bool visible) {
+    final service = widget.visualizerService;
+    if (service == null) return;
+    if (visible && !_hasAcquiredConsumer) {
+      service.acquireConsumer();
+      _hasAcquiredConsumer = true;
+    } else if (!visible && _hasAcquiredConsumer) {
+      service.releaseConsumer();
+      _hasAcquiredConsumer = false;
+    }
+  }
+
+  void _attachListeners() {
+    final service = widget.visualizerService;
+    if (service != null) {
+      service.spectrumFrameListenable.addListener(_onSourceUpdated);
+    } else {
+      widget.visualizerBands?.addListener(_onSourceUpdated);
+    }
+  }
+
+  void _detachListeners([_MonstercatSpectrumVisualizer? target]) {
+    final w = target ?? widget;
+    final service = w.visualizerService;
+    if (service != null) {
+      service.spectrumFrameListenable.removeListener(_onSourceUpdated);
+    } else {
+      w.visualizerBands?.removeListener(_onSourceUpdated);
+    }
+  }
+
+  void _onSourceUpdated() {
     if (!mounted) return;
-    _stepTowardTargets(immediate: false);
-    _paintTick.value++;
+    _syncTargetFromSource();
   }
 
-  void _stepTowardTargets({required bool immediate}) {
-    final count = widget.baseHeights.length;
-    final bands = widget.visualizerBands?.value;
-    final hasLiveBands =
-        widget.isPlaying && bands != null && bands.isNotEmpty;
-
-    for (var i = 0; i < count; i++) {
-      final base = widget.baseHeights[i].clamp(_minBarHeight, widget.maxHeight);
-      final double target;
-      if (!hasLiveBands) {
-        target = base;
-      } else {
-        // Smoothly map the 16 FFT bands across all 28 bars (bass -> mids -> treble).
-        final bandPos = bands.length > 1
-            ? (i / math.max(1, count - 1)) * (bands.length - 1)
-            : 0.0;
-        final lo = bandPos.floor().clamp(0, bands.length - 1);
-        final hi = bandPos.ceil().clamp(0, bands.length - 1);
-        final frac = bandPos - lo;
-        final level = (bands[lo] * (1.0 - frac) + bands[hi] * frac).clamp(
-          0.0,
-          1.0,
-        );
-
-        // Blend live FFT amplitude with subtle base contour so quiet passages
-        // stay graceful and energetic beats peak cleanly without clipping.
-        final fftHeight =
-            _minBarHeight + (widget.maxHeight - _minBarHeight) * level;
-        target = ((fftHeight * 0.78) + (base * 0.22)).clamp(
-          _minBarHeight,
-          widget.maxHeight,
-        );
+  void _syncTargetFromSource() {
+    final service = widget.visualizerService;
+    if (!widget.isPlaying) {
+      for (var i = 0; i < _targetLevels.length; i++) {
+        _targetLevels[i] = 0.0;
       }
-
-      if (immediate) {
-        _displayedHeights[i] = target;
-      } else {
-        final current = _displayedHeights[i];
-        final alpha = target >= current ? _attackAlpha : _decayAlpha;
-        _displayedHeights[i] = (current + (target - current) * alpha).clamp(
-          _minBarHeight,
-          widget.maxHeight,
-        );
+      _beatIntensity = 0.0;
+    } else if (service != null) {
+      final frame = service.spectrumFrameListenable.value;
+      final resampled = AudioSpectrumProcessor.resampleAndNormalize(
+        frame.bars,
+        widget.barCount,
+      );
+      for (var i = 0; i < _targetLevels.length; i++) {
+        _targetLevels[i] = resampled[i];
       }
+      _beatIntensity = frame.beatIntensity;
+    } else {
+      final raw = widget.visualizerBands?.value ?? const <double>[];
+      final resampled = AudioSpectrumProcessor.resampleAndNormalize(
+        raw,
+        widget.barCount,
+      );
+      for (var i = 0; i < _targetLevels.length; i++) {
+        _targetLevels[i] = resampled[i];
+      }
+      _beatIntensity = 0.0;
+    }
+
+    if (_tickerEnabled && _needsAnimation) {
+      _ensureTickerRunning();
+    } else {
+      _paintTick.value++;
+    }
+  }
+
+  bool get _needsAnimation {
+    for (var i = 0; i < _displayedLevels.length; i++) {
+      if ((_targetLevels[i] - _displayedLevels[i]).abs() > 0.002) {
+        return true;
+      }
+      if (_peakLevels[i] > 0.002 && _peakLevels[i] > _displayedLevels[i]) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _ensureTickerRunning() {
+    if (!_ticker.isActive && mounted && _tickerEnabled) {
+      _ticker.start();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    if (!mounted) return;
+    var stillMoving = false;
+
+    for (var i = 0; i < _displayedLevels.length; i++) {
+      final target = _targetLevels[i];
+      final current = _displayedLevels[i];
+      final alpha = target >= current ? _attackAlpha : _decayAlpha;
+      var next = current + (target - current) * alpha;
+      if ((target - next).abs() < 0.002) {
+        next = target;
+      } else {
+        stillMoving = true;
+      }
+      _displayedLevels[i] = next.clamp(0.0, 1.0);
+
+      // Peak-hold cap update with gravity falloff.
+      if (_displayedLevels[i] >= _peakLevels[i]) {
+        _peakLevels[i] = _displayedLevels[i];
+        _peakHoldFrames[i] = _peakHoldTicks;
+      } else if (_peakHoldFrames[i] > 0) {
+        _peakHoldFrames[i]--;
+        stillMoving = true;
+      } else if (_peakLevels[i] > _displayedLevels[i]) {
+        _peakLevels[i] = math.max(
+          _displayedLevels[i],
+          _peakLevels[i] - _peakFallPerFrame,
+        );
+        if (_peakLevels[i] < 0.002) {
+          _peakLevels[i] = 0.0;
+        }
+        if (_peakLevels[i] > _displayedLevels[i]) {
+          stillMoving = true;
+        }
+      }
+    }
+
+    _paintTick.value++;
+
+    if (!stillMoving && _ticker.isActive) {
+      _ticker.stop();
     }
   }
 
   @override
   void dispose() {
-    widget.visualizerBands?.removeListener(_onBandsUpdated);
+    _detachListeners();
+    if (_hasAcquiredConsumer) {
+      widget.visualizerService?.releaseConsumer();
+      _hasAcquiredConsumer = false;
+    }
+    _ticker.dispose();
     _paintTick.dispose();
     super.dispose();
   }
@@ -376,9 +522,11 @@ class _AnimatedWaveformVisualizerState
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: CustomPaint(
-        painter: _WaveformVisualizerPainter(
+        painter: _MonstercatSpectrumPainter(
           repaint: _paintTick,
-          heights: _displayedHeights,
+          levels: _displayedLevels,
+          peaks: _peakLevels,
+          beatIntensity: _beatIntensity,
           playheadIndex: widget.playheadIndex,
           bufferedProgress: widget.bufferedProgress,
           isPlaying: widget.isPlaying,
@@ -388,16 +536,20 @@ class _AnimatedWaveformVisualizerState
   }
 }
 
-class _WaveformVisualizerPainter extends CustomPainter {
-  _WaveformVisualizerPainter({
+class _MonstercatSpectrumPainter extends CustomPainter {
+  _MonstercatSpectrumPainter({
     required super.repaint,
-    required this.heights,
+    required this.levels,
+    required this.peaks,
+    required this.beatIntensity,
     required this.playheadIndex,
     required this.bufferedProgress,
     required this.isPlaying,
   });
 
-  final List<double> heights;
+  final List<double> levels;
+  final List<double> peaks;
+  final double beatIntensity;
   final int playheadIndex;
   final double bufferedProgress;
   final bool isPlaying;
@@ -405,58 +557,88 @@ class _WaveformVisualizerPainter extends CustomPainter {
   static const Color _bassViolet = Color(0xFFA078FF);
   static const Color _midLavender = Color(0xFFD0BCFF);
   static const Color _trebleBlue = Color(0xFFADC6FF);
-  static const Color _playheadColor = Color(0xFFE9DDFF);
-  static const Color _inactiveBar = Color(0xFF34343E);
+  static const Color _peakCapColor = Color(0xFFE9DDFF);
+  static const Color _restingBar = Color(0xFF34343E);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final count = heights.length;
+    final count = levels.length;
     if (count == 0 || size.width <= 0 || size.height <= 0) return;
 
     final slotWidth = size.width / count;
-    final barWidth = (slotWidth - 3.0).clamp(2.5, 9.0);
+    final barWidth = (slotWidth - 2.6).clamp(2.2, 8.0);
     final radius = Radius.circular(barWidth / 2);
-    final paint = Paint()..style = PaintingStyle.fill;
+    final barPaint = Paint()..style = PaintingStyle.fill;
+    final peakPaint = Paint()..style = PaintingStyle.fill;
+    const minRestingHeight = 3.0;
+    const capHeight = 2.5;
+    final usableHeight = math.max(1.0, size.height - capHeight - 2.0);
 
     for (var i = 0; i < count; i++) {
-      final threshold = (i + 1) / count;
-      final isPlayhead = i == playheadIndex;
-      final filled = i < playheadIndex || isPlayhead;
-      final buffered = !filled && threshold <= bufferedProgress;
-
-      final barHeight = heights[i].clamp(4.0, size.height);
+      final level = levels[i].clamp(0.0, 1.0);
+      final peak = i < peaks.length ? peaks[i].clamp(0.0, 1.0) : 0.0;
+      final t = count > 1 ? i / (count - 1) : 0.0;
       final left = i * slotWidth + (slotWidth - barWidth) / 2;
-      final top = size.height - barHeight;
-      final rect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(left, top, barWidth, barHeight),
-        radius,
-      );
 
-      if (isPlayhead) {
-        paint.color = _playheadColor;
-      } else if (filled) {
-        final t = count > 1 ? i / (count - 1) : 0.0;
+      final barHeight = level > 0.002
+          ? (minRestingHeight + usableHeight * level).clamp(
+              minRestingHeight,
+              size.height,
+            )
+          : minRestingHeight;
+      final top = size.height - barHeight;
+
+      if (level > 0.002) {
         final spectrumColor = t < 0.5
             ? Color.lerp(_bassViolet, _midLavender, t * 2)!
             : Color.lerp(_midLavender, _trebleBlue, (t - 0.5) * 2)!;
-        final ramp = i < 3 ? 0.72 + (i * 0.09) : 1.0;
-        paint.color = spectrumColor.withValues(alpha: ramp);
-      } else if (buffered) {
-        paint.color = _midLavender.withValues(alpha: 0.30);
+        // Subtle bass-region luminance boost strictly driven by real beat energy.
+        final isBassRegion = t < 0.28;
+        final alpha = (0.78 + level * 0.22 + (isBassRegion ? beatIntensity * 0.12 : 0.0))
+            .clamp(0.70, 1.0);
+        barPaint.color = spectrumColor.withValues(alpha: alpha);
       } else {
-        paint.color = _inactiveBar;
+        final threshold = (i + 1) / count;
+        final isPlayed = i <= playheadIndex && playheadIndex >= 0;
+        final isBuffered = !isPlayed && threshold <= bufferedProgress;
+        barPaint.color = isPlayed
+            ? _midLavender.withValues(alpha: 0.42)
+            : (isBuffered ? _midLavender.withValues(alpha: 0.22) : _restingBar);
       }
 
-      canvas.drawRRect(rect, paint);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left, top, barWidth, barHeight),
+          radius,
+        ),
+        barPaint,
+      );
+
+      // Draw subtle Monstercat peak-hold cap above active bars.
+      if (peak > 0.05) {
+        final peakY = (size.height - (minRestingHeight + usableHeight * peak) - capHeight - 1.5)
+            .clamp(0.0, size.height - capHeight);
+        peakPaint.color = _peakCapColor.withValues(
+          alpha: (0.45 + peak * 0.45).clamp(0.0, 0.92),
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(left, peakY, barWidth, capHeight),
+            const Radius.circular(1.25),
+          ),
+          peakPaint,
+        );
+      }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _WaveformVisualizerPainter oldDelegate) {
+  bool shouldRepaint(covariant _MonstercatSpectrumPainter oldDelegate) {
     return oldDelegate.playheadIndex != playheadIndex ||
         oldDelegate.bufferedProgress != bufferedProgress ||
         oldDelegate.isPlaying != isPlaying ||
-        oldDelegate.heights.length != heights.length;
+        oldDelegate.beatIntensity != beatIntensity ||
+        oldDelegate.levels.length != levels.length;
   }
 }
 

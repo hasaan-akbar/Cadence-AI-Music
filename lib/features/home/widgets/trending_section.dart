@@ -173,6 +173,8 @@ class _TrendingTrackRow extends StatelessWidget {
                       item.track.artworkUrl!,
                       width: 44,
                       height: 44,
+                      cacheWidth: 120,
+                      cacheHeight: 120,
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => const Icon(
                         Icons.music_note,

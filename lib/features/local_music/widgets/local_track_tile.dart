@@ -205,10 +205,14 @@ class _LocalTrackArtwork extends StatelessWidget {
     final trimmed = artworkPath?.trim();
     Widget art;
     if (!kIsWeb && trimmed != null && trimmed.isNotEmpty) {
+      final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0);
+      final cacheDim = (48 * dpr).round();
       art = Image.file(
         File(trimmed),
         width: 48,
         height: 48,
+        cacheWidth: cacheDim,
+        cacheHeight: cacheDim,
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => _fallbackArt(),
       );

@@ -303,17 +303,16 @@ class _CadenceLifecycleShellState extends State<_CadenceLifecycleShell>
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<SettingsProvider>(
-      builder: (context, settingsProvider, _) {
+    return Selector<SettingsProvider, bool>(
+      selector: (_, settingsProvider) => settingsProvider.settings.darkMode,
+      builder: (context, darkMode, _) {
         return MaterialApp(
           navigatorKey: _navigatorKey,
           title: AppConstants.appName,
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
-          themeMode: settingsProvider.settings.darkMode
-              ? ThemeMode.dark
-              : ThemeMode.light,
+          themeMode: darkMode ? ThemeMode.dark : ThemeMode.light,
           initialRoute: RouteNames.splash,
           onGenerateRoute: AppRouter.onGenerateRoute,
         );

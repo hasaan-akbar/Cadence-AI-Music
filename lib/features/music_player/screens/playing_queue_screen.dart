@@ -740,46 +740,64 @@ class _PlayingQueueScreenState extends State<PlayingQueueScreen> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            minHeight: 4,
-                            value: playback.progress,
-                            backgroundColor: _surfaceVariant,
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              _primaryViolet,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              DurationUtils.formatTrackDuration(
-                                playback.position,
-                              ),
-                              style: const TextStyle(
-                                color: _textSecondary,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: <FontFeature>[
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                            Text(
-                              '-${DurationUtils.formatTrackDuration(playback.remaining)}',
-                              style: const TextStyle(
-                                color: _textSecondary,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: <FontFeature>[
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
+                        ValueListenableBuilder<Duration>(
+                          valueListenable: playerProvider.positionListenable,
+                          builder: (context, pos, _) {
+                            final totalMs = playback.duration.inMilliseconds;
+                            final progress = totalMs > 0
+                                ? (pos.inMilliseconds / totalMs).clamp(0.0, 1.0)
+                                : 0.0;
+                            final remainingMs =
+                                (totalMs - pos.inMilliseconds).clamp(0, totalMs);
+                            final remaining = Duration(
+                              milliseconds: remainingMs,
+                            );
+                            return Column(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: LinearProgressIndicator(
+                                    minHeight: 4,
+                                    value: progress,
+                                    backgroundColor: _surfaceVariant,
+                                    valueColor:
+                                        const AlwaysStoppedAnimation<Color>(
+                                          _primaryViolet,
+                                        ),
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      DurationUtils.formatTrackDuration(pos),
+                                      style: const TextStyle(
+                                        color: _textSecondary,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures: <FontFeature>[
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                    Text(
+                                      '-${DurationUtils.formatTrackDuration(remaining)}',
+                                      style: const TextStyle(
+                                        color: _textSecondary,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures: <FontFeature>[
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ],
                     ),

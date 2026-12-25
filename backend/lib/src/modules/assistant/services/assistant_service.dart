@@ -612,12 +612,23 @@ class AssistantService {
     return service.resolveForUser(userId);
   }
 
+  static const int _maxTrackedRateLimitUsers = 5000;
+
   void _enforceRateLimit(String userId) {
     final limit = config.rateLimitPerMinute;
     if (limit <= 0) return;
 
     final now = _clock();
     final cutoff = now.subtract(const Duration(minutes: 1));
+    if (_rateLimitBuckets.length >= _maxTrackedRateLimitUsers &&
+        !_rateLimitBuckets.containsKey(userId)) {
+      _rateLimitBuckets.removeWhere(
+        (_, timestamps) => timestamps.every((ts) => ts.isBefore(cutoff)),
+      );
+      while (_rateLimitBuckets.length >= _maxTrackedRateLimitUsers) {
+        _rateLimitBuckets.remove(_rateLimitBuckets.keys.first);
+      }
+    }
     final bucket = _rateLimitBuckets.putIfAbsent(userId, () => <DateTime>[]);
     bucket.removeWhere((ts) => ts.isBefore(cutoff));
     if (bucket.length >= limit) {
