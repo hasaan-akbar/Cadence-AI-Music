@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../core/network/network_exceptions.dart';
@@ -36,11 +38,13 @@ class LyricsGenerationProvider extends ChangeNotifier {
   bool _isGenerationRateLimited = false;
   bool _isGenerationInvalidRequest = false;
 
-  // Stage 5: Session-scoped Urdu <-> Roman Urdu transliteration state & cache
-  final Map<String, LyricsTransliterationResultModel> _transliterationCache =
-      <String, LyricsTransliterationResultModel>{};
-  final Map<String, List<String>> _syncedRomanLinesByTrack =
-      <String, List<String>>{};
+  // Stage 5 & 10.8: Bounded LRU Urdu <-> Roman Urdu transliteration cache
+  static const int _maxTransliterationCacheEntries = 40;
+  final LinkedHashMap<String, LyricsTransliterationResultModel>
+  _transliterationCache =
+      LinkedHashMap<String, LyricsTransliterationResultModel>();
+  final LinkedHashMap<String, List<String>> _syncedRomanLinesByTrack =
+      LinkedHashMap<String, List<String>>();
   bool _isTransliterating = false;
   bool _preferRomanUrduDisplay = false;
   bool _showGeneratedRomanUrdu = false;
@@ -323,8 +327,9 @@ class LyricsGenerationProvider extends ChangeNotifier {
   Future<LyricsTransliterationResultModel?> _performTransliteration(
     LyricsTransliterationRequestModel request,
   ) async {
-    final cached = _transliterationCache[request.cacheKey];
+    final cached = _transliterationCache.remove(request.cacheKey);
     if (cached != null) {
+      _transliterationCache[request.cacheKey] = cached;
       _transliterationWarnings = cached.warnings;
       _transliterationErrorMessage = null;
       return cached;
@@ -352,7 +357,11 @@ class LyricsGenerationProvider extends ChangeNotifier {
       );
       if (token != _transliterationToken) return null;
 
+      _transliterationCache.remove(request.cacheKey);
       _transliterationCache[request.cacheKey] = result;
+      while (_transliterationCache.length > _maxTransliterationCacheEntries) {
+        _transliterationCache.remove(_transliterationCache.keys.first);
+      }
       _transliterationWarnings = result.warnings;
       _transliterationErrorMessage = null;
       return result;

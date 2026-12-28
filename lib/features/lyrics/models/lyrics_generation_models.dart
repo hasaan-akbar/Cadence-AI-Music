@@ -102,12 +102,30 @@ abstract final class LyricsGenerationPresets {
       ],
     ),
     LyricsLanguageOption(
+      code: 'roman_ur',
+      name: 'Roman Urdu',
+      nativeName: 'Roman Urdu',
+      defaultScript: 'Roman Urdu',
+      scripts: <LyricsScriptOption>[
+        LyricsScriptOption(code: 'Latn-UR', name: 'Roman Urdu', isRtl: false),
+      ],
+    ),
+    LyricsLanguageOption(
       code: 'hi',
       name: 'Hindi',
       nativeName: 'हिन्दी',
       defaultScript: 'Devanagari',
       scripts: <LyricsScriptOption>[
         LyricsScriptOption(code: 'Deva', name: 'Devanagari', isRtl: false),
+      ],
+    ),
+    LyricsLanguageOption(
+      code: 'ps',
+      name: 'Pashto',
+      nativeName: 'پښتو',
+      defaultScript: 'Pashto',
+      scripts: <LyricsScriptOption>[
+        LyricsScriptOption(code: 'Arab-PS', name: 'Pashto', isRtl: true),
       ],
     ),
     LyricsLanguageOption(
@@ -301,6 +319,66 @@ class TrackLyricsContextModel {
   }
 }
 
+/// Single validated lyric line inside a structured Stage 10.3 song section.
+class GeneratedLyricsLineModel {
+  const GeneratedLyricsLineModel({required this.text});
+
+  final String text;
+
+  factory GeneratedLyricsLineModel.fromMap(Map<String, dynamic> map) {
+    return GeneratedLyricsLineModel(
+      text: (map['text'] as String? ?? '').trim(),
+    );
+  }
+
+  Map<String, dynamic> toMap() => <String, dynamic>{'text': text};
+}
+
+/// Validated structured song section returned by Stage 10.3 generation.
+class GeneratedLyricsSectionModel {
+  const GeneratedLyricsSectionModel({
+    required this.sectionType,
+    required this.title,
+    required this.lines,
+  });
+
+  final String sectionType;
+  final String title;
+  final List<GeneratedLyricsLineModel> lines;
+
+  bool get isValid => title.trim().isNotEmpty && lines.isNotEmpty;
+
+  factory GeneratedLyricsSectionModel.fromMap(Map<String, dynamic> map) {
+    final rawLines = map['lines'];
+    final parsedLines = <GeneratedLyricsLineModel>[];
+    if (rawLines is List) {
+      for (final item in rawLines) {
+        if (item is Map<String, dynamic>) {
+          final parsed = GeneratedLyricsLineModel.fromMap(item);
+          if (parsed.text.isNotEmpty) parsedLines.add(parsed);
+        } else if (item is String && item.trim().isNotEmpty) {
+          parsedLines.add(GeneratedLyricsLineModel(text: item.trim()));
+        }
+      }
+    }
+    return GeneratedLyricsSectionModel(
+      sectionType:
+          (map['section_type'] ?? map['sectionType'] ?? 'verse')
+              .toString()
+              .trim()
+              .toLowerCase(),
+      title: (map['title'] as String? ?? '').trim(),
+      lines: List<GeneratedLyricsLineModel>.unmodifiable(parsedLines),
+    );
+  }
+
+  Map<String, dynamic> toMap() => <String, dynamic>{
+    'section_type': sectionType,
+    'title': title,
+    'lines': lines.map((l) => l.toMap()).toList(growable: false),
+  };
+}
+
 /// Creative parameters or automatic track context submitted for AI lyrics generation.
 class LyricsGenerationRequestModel {
   const LyricsGenerationRequestModel({
@@ -313,7 +391,10 @@ class LyricsGenerationRequestModel {
     this.length = 'medium',
     this.creativeInstructions,
     this.language = 'en',
+    this.sourceLanguage,
+    this.displayLanguage,
     this.script,
+    this.generationType = 'original',
     this.trackContext,
     this.autoAnalyze = false,
   });
@@ -327,7 +408,10 @@ class LyricsGenerationRequestModel {
   final String length;
   final String? creativeInstructions;
   final String language;
+  final String? sourceLanguage;
+  final String? displayLanguage;
   final String? script;
+  final String generationType;
   final TrackLyricsContextModel? trackContext;
   final bool autoAnalyze;
 
@@ -348,7 +432,12 @@ class LyricsGenerationRequestModel {
           creativeInstructions!.trim().isNotEmpty)
         'creativeInstructions': creativeInstructions!.trim(),
       'language': language.trim(),
+      if (sourceLanguage != null && sourceLanguage!.trim().isNotEmpty)
+        'sourceLanguage': sourceLanguage!.trim(),
+      if (displayLanguage != null && displayLanguage!.trim().isNotEmpty)
+        'displayLanguage': displayLanguage!.trim(),
       if (script != null && script!.trim().isNotEmpty) 'script': script!.trim(),
+      'generationType': generationType.trim(),
       if (trackContext != null) 'trackContext': trackContext!.toApiPayload(),
       if (isAutoAnalyze) 'autoAnalyze': true,
     };
@@ -363,6 +452,12 @@ class LyricsGenerationResultModel {
     required this.mood,
     required this.language,
     this.languageCode = 'en',
+    this.sourceLanguage,
+    this.displayLanguage,
+    this.lyricsType = 'original',
+    this.lyricsSource,
+    this.fromPersistentStorage = false,
+    this.sections = const <GeneratedLyricsSectionModel>[],
     this.nativeLanguageName,
     this.script = 'Latin',
     this.textDirection = 'ltr',
@@ -382,6 +477,12 @@ class LyricsGenerationResultModel {
   final LyricsGenerationStatus status;
   final String? title;
   final String? lyrics;
+  final List<GeneratedLyricsSectionModel> sections;
+  final String lyricsType;
+  final String? lyricsSource;
+  final bool fromPersistentStorage;
+  final String? sourceLanguage;
+  final String? displayLanguage;
   final String genre;
   final String mood;
   final String languageCode;
@@ -401,23 +502,49 @@ class LyricsGenerationResultModel {
 
   bool get isRtl => textDirection.trim().toLowerCase() == 'rtl';
 
+  bool get hasStructuredSections => sections.isNotEmpty;
+
+  String get effectiveDisplayLanguage =>
+      (displayLanguage != null && displayLanguage!.trim().isNotEmpty)
+      ? displayLanguage!.trim()
+      : languageCode;
+
+  String get effectiveSourceLanguage =>
+      (sourceLanguage != null && sourceLanguage!.trim().isNotEmpty)
+      ? sourceLanguage!.trim()
+      : languageCode;
+
   bool get hasGeneratedLyrics =>
       status == LyricsGenerationStatus.generated &&
-      lyrics != null &&
-      lyrics!.trim().isNotEmpty;
+      ((lyrics != null && lyrics!.trim().isNotEmpty) || sections.isNotEmpty);
 
   /// Converts generated original lyrics into a [LyricsModel] strictly bound to
   /// [trackId] for immediate display in `SynchronizedLyricsScreen` and editing
   /// in `LyricsEditorScreen`.
   LyricsModel? toLyricsModel({required String trackId}) {
     if (!hasGeneratedLyrics) return null;
-    final rawLines = lyrics!
-        .replaceAll('\r\n', '\n')
-        .replaceAll('\r', '\n')
-        .split('\n')
-        .map((line) => line.trim())
-        .where((line) => line.isNotEmpty)
-        .toList(growable: false);
+
+    final rawLines = <String>[];
+    if (sections.isNotEmpty) {
+      for (final section in sections) {
+        if (!section.isValid) continue;
+        rawLines.add('[${section.title}]');
+        for (final line in section.lines) {
+          if (line.text.trim().isNotEmpty) {
+            rawLines.add(line.text.trim());
+          }
+        }
+      }
+    } else if (lyrics != null && lyrics!.trim().isNotEmpty) {
+      rawLines.addAll(
+        lyrics!
+            .replaceAll('\r\n', '\n')
+            .replaceAll('\r', '\n')
+            .split('\n')
+            .map((line) => line.trim())
+            .where((line) => line.isNotEmpty),
+      );
+    }
     if (rawLines.isEmpty) return null;
 
     final parsedLines = rawLines
@@ -439,12 +566,17 @@ class LyricsGenerationResultModel {
     return LyricsModel(
       lyricsId: 'ai_gen_${trackId}_${(generatedAt ?? DateTime.now().toUtc()).millisecondsSinceEpoch}',
       trackId: trackId,
-      language: MusicLanguage.fromCode(languageCode),
+      language: MusicLanguage.fromCode(effectiveDisplayLanguage),
+      sourceLanguage: effectiveSourceLanguage,
+      displayLanguage: effectiveDisplayLanguage,
       outputMode: LyricsOutputMode.source,
       availableModes: const <LyricsOutputMode>[LyricsOutputMode.source],
       isSynchronized: false,
       isAiGenerated: true,
       sourceLabel: 'Cadence AI Original',
+      lyricsSource: lyricsSource ?? 'ai_generated',
+      lyricsType: lyricsType,
+      fromPersistentStorage: fromPersistentStorage,
       narrativeSummary: summaryParts.join(' '),
       hasPersonalVersion: false,
       versionNumber: 1,
@@ -457,16 +589,42 @@ class LyricsGenerationResultModel {
     final metadata = map['metadata'] is Map<String, dynamic>
         ? map['metadata'] as Map<String, dynamic>
         : const <String, dynamic>{};
+
+    final parsedSections = <GeneratedLyricsSectionModel>[];
+    final rawSections = map['sections'];
+    if (rawSections is List) {
+      for (final item in rawSections) {
+        if (item is Map<String, dynamic>) {
+          final section = GeneratedLyricsSectionModel.fromMap(item);
+          if (section.isValid) {
+            parsedSections.add(section);
+          }
+        }
+      }
+    }
+
     final rawStructure = map['structure'] is List
         ? (map['structure'] as List)
               .whereType<String>()
               .map((s) => s.trim())
               .where((s) => s.isNotEmpty)
               .toList(growable: false)
-        : const <String>[];
+        : parsedSections.map((s) => s.title).toList(growable: false);
+
     final rawTime = (map['generated_at'] ?? map['generatedAt']) as String?;
     final langCode =
-        (map['language_code'] ?? map['languageCode'] ?? 'en').toString();
+        (map['display_language'] ??
+                map['displayLanguage'] ??
+                map['language_code'] ??
+                map['languageCode'] ??
+                'en')
+            .toString();
+    final srcLang =
+        (map['source_language'] ?? map['sourceLanguage']) as String?;
+    final dispLang =
+        (map['display_language'] ?? map['displayLanguage']) as String?;
+    final lyricsType =
+        (map['lyrics_type'] ?? map['lyricsType'] ?? 'original').toString();
     final script = (map['script'] as String?) ?? 'Latin';
     final rawDir =
         (map['text_direction'] ?? map['textDirection']) as String?;
@@ -476,10 +634,32 @@ class LyricsGenerationResultModel {
               ? 'rtl'
               : 'ltr');
 
+    String? resolvedLyrics = map['lyrics'] as String?;
+    if ((resolvedLyrics == null || resolvedLyrics.trim().isEmpty) &&
+        parsedSections.isNotEmpty) {
+      resolvedLyrics = parsedSections
+          .map(
+            (s) => <String>[
+              '[${s.title}]',
+              ...s.lines.map((l) => l.text),
+            ].join('\n'),
+          )
+          .join('\n\n');
+    }
+
     return LyricsGenerationResultModel(
       status: LyricsGenerationStatus.fromApi(map['status'] as String?),
       title: map['title'] as String?,
-      lyrics: map['lyrics'] as String?,
+      lyrics: resolvedLyrics,
+      sections: List<GeneratedLyricsSectionModel>.unmodifiable(parsedSections),
+      lyricsType: lyricsType,
+      lyricsSource:
+          (map['lyrics_source'] ?? map['lyricsSource']) as String?,
+      fromPersistentStorage:
+          (map['fromPersistentStorage'] ?? map['cached']) as bool? ?? false,
+      sourceLanguage: srcLang?.trim().isNotEmpty == true ? srcLang!.trim() : null,
+      displayLanguage:
+          dispLang?.trim().isNotEmpty == true ? dispLang!.trim() : langCode,
       genre: (map['genre'] as String?) ?? 'Pop',
       mood: (map['mood'] as String?) ?? 'Emotional',
       languageCode: langCode,
@@ -499,7 +679,9 @@ class LyricsGenerationResultModel {
       sectionCount:
           ((metadata['section_count'] ?? metadata['sectionCount']) as num?)
               ?.toInt() ??
-          rawStructure.length,
+          (parsedSections.isNotEmpty
+              ? parsedSections.length
+              : rawStructure.length),
       policyNote:
           (metadata['policy_note'] ?? metadata['policyNote']) as String?,
       languageValidationWarning:

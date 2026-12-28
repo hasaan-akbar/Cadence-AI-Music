@@ -108,7 +108,8 @@ class RequestGuardMiddleware(BaseHTTPMiddleware):
         # 3. Execute downstream handler with route-aware configurable timeout.
         effective_timeout = (
             self._settings.effective_generation_request_timeout
-            if request.url.path.rstrip("/") == "/internal/v1/lyrics/generate"
+            if request.url.path.rstrip("/")
+            in {"/internal/v1/lyrics/generate", "/internal/v1/lyrics/translate"}
             else self._settings.request_timeout
         )
         try:

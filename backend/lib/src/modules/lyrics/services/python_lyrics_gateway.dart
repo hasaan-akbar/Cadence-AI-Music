@@ -77,8 +77,8 @@ class PythonLyricsRequest {
 }
 
 /// Outbound request dispatched from the Dart Shelf backend to the independent
-/// Python Lyrics Service (`POST /internal/v1/lyrics/generate`) for Stage 3
-/// AI original lyrics generation and one-click automatic song analysis.
+/// Python Lyrics Service (`POST /internal/v1/lyrics/generate`) for Stage 3 /
+/// Stage 10.3 structured multilingual AI original lyrics generation.
 class PythonLyricsGenerationRequest {
   const PythonLyricsGenerationRequest({
     this.theme,
@@ -90,7 +90,13 @@ class PythonLyricsGenerationRequest {
     this.length,
     this.creativeInstructions,
     this.language,
+    this.sourceLanguage,
+    this.displayLanguage,
     this.script,
+    this.generationType,
+    this.trackTitle,
+    this.artist,
+    this.durationSeconds,
     this.trackContext,
     this.autoAnalyze = false,
     this.requestId,
@@ -105,7 +111,13 @@ class PythonLyricsGenerationRequest {
   final String? length;
   final String? creativeInstructions;
   final String? language;
+  final String? sourceLanguage;
+  final String? displayLanguage;
   final String? script;
+  final String? generationType;
+  final String? trackTitle;
+  final String? artist;
+  final double? durationSeconds;
   final Map<String, Object?>? trackContext;
   final bool autoAnalyze;
   final String? requestId;
@@ -126,7 +138,18 @@ class PythonLyricsGenerationRequest {
         'creative_instructions': creativeInstructions!.trim(),
       if (language != null && language!.trim().isNotEmpty)
         'language': language!.trim(),
+      if (sourceLanguage != null && sourceLanguage!.trim().isNotEmpty)
+        'source_language': sourceLanguage!.trim(),
+      if (displayLanguage != null && displayLanguage!.trim().isNotEmpty)
+        'display_language': displayLanguage!.trim(),
       if (script != null && script!.trim().isNotEmpty) 'script': script!.trim(),
+      if (generationType != null && generationType!.trim().isNotEmpty)
+        'generation_type': generationType!.trim(),
+      if (trackTitle != null && trackTitle!.trim().isNotEmpty)
+        'track_title': trackTitle!.trim(),
+      if (artist != null && artist!.trim().isNotEmpty) 'artist': artist!.trim(),
+      if (durationSeconds != null && durationSeconds! > 0)
+        'duration_seconds': durationSeconds,
       if (trackContext != null && trackContext!.isNotEmpty)
         'track_context': trackContext,
       if (autoAnalyze || (trackContext != null && trackContext!.isNotEmpty))
@@ -166,6 +189,55 @@ class PythonTransliterationRequest {
   }
 }
 
+/// Outbound request dispatched from the Dart Shelf backend to the independent
+/// Python Lyrics Service (`POST /internal/v1/lyrics/translate`) for Stage 10.5
+/// multilingual structure-preserving lyrics translation.
+class PythonLyricsTranslationRequest {
+  const PythonLyricsTranslationRequest({
+    required this.sourceLanguage,
+    required this.targetLanguage,
+    required this.sections,
+    this.trackId,
+    this.trackFingerprint,
+    this.sourceVariantId,
+    this.title,
+    this.script,
+    this.lyricsType = 'original',
+    this.lyricsSource = 'ai_generated',
+    this.requestId,
+  });
+
+  final String sourceLanguage;
+  final String targetLanguage;
+  final List<Map<String, Object?>> sections;
+  final String? trackId;
+  final String? trackFingerprint;
+  final String? sourceVariantId;
+  final String? title;
+  final String? script;
+  final String lyricsType;
+  final String lyricsSource;
+  final String? requestId;
+
+  Map<String, Object?> toPythonPayload() {
+    return <String, Object?>{
+      if (trackId != null && trackId!.trim().isNotEmpty)
+        'track_id': trackId!.trim(),
+      if (trackFingerprint != null && trackFingerprint!.trim().isNotEmpty)
+        'track_fingerprint': trackFingerprint!.trim(),
+      if (sourceVariantId != null && sourceVariantId!.trim().isNotEmpty)
+        'source_variant_id': sourceVariantId!.trim(),
+      if (title != null && title!.trim().isNotEmpty) 'title': title!.trim(),
+      'source_language': sourceLanguage.trim(),
+      'target_language': targetLanguage.trim(),
+      if (script != null && script!.trim().isNotEmpty) 'script': script!.trim(),
+      'sections': sections,
+      'lyrics_type': lyricsType.trim(),
+      'lyrics_source': lyricsSource.trim(),
+    };
+  }
+}
+
 /// Abstraction over the internal HTTP client communicating with the Python
 /// Lyrics Service so unit tests can inject deterministic fakes.
 abstract interface class PythonLyricsGateway {
@@ -175,6 +247,10 @@ abstract interface class PythonLyricsGateway {
 
   Future<Map<String, dynamic>> generateLyrics(
     PythonLyricsGenerationRequest request,
+  );
+
+  Future<Map<String, dynamic>> translateLyrics(
+    PythonLyricsTranslationRequest request,
   );
 
   Future<Map<String, dynamic>> transliterateLyrics(
@@ -194,12 +270,14 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
     CircuitBreaker? circuitBreaker,
     CircuitBreaker? identifyCircuitBreaker,
     CircuitBreaker? generateCircuitBreaker,
+    CircuitBreaker? translateCircuitBreaker,
     CircuitBreaker? transliterateCircuitBreaker,
     void Function(String event, Map<String, Object?> fields)? diagnosticLog,
   }) : _ownsHttpClient = httpClient == null,
        _identifyCircuitBreaker =
            identifyCircuitBreaker ?? circuitBreaker ?? CircuitBreaker(),
        _generateCircuitBreaker = generateCircuitBreaker ?? CircuitBreaker(),
+       _translateCircuitBreaker = translateCircuitBreaker ?? CircuitBreaker(),
        _transliterateCircuitBreaker =
            transliterateCircuitBreaker ?? CircuitBreaker(),
        _diagnosticLog = diagnosticLog,
@@ -209,6 +287,7 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
   final bool _ownsHttpClient;
   final CircuitBreaker _identifyCircuitBreaker;
   final CircuitBreaker _generateCircuitBreaker;
+  final CircuitBreaker _translateCircuitBreaker;
   final CircuitBreaker _transliterateCircuitBreaker;
   final void Function(String event, Map<String, Object?> fields)?
   _diagnosticLog;
@@ -289,6 +368,25 @@ class HttpPythonLyricsGateway implements PythonLyricsGateway {
           'Invalid creative parameters supplied for lyrics generation.',
       circuitOpenMessage:
           'AI lyrics generation is temporarily paused after repeated upstream failures. Please try again shortly.',
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> translateLyrics(
+    PythonLyricsTranslationRequest request,
+  ) {
+    return _postInternal(
+      capability: 'translate',
+      circuitBreaker: _translateCircuitBreaker,
+      path: '/internal/v1/lyrics/translate',
+      payload: request.toPythonPayload(),
+      requestId: request.requestId,
+      idempotent: false,
+      validationErrorCode: 'invalid_lyrics_translation_request',
+      validationFallbackMessage:
+          'Invalid parameters supplied for lyrics translation.',
+      circuitOpenMessage:
+          'AI lyrics translation is temporarily paused after repeated upstream failures. Please try again shortly.',
     );
   }
 

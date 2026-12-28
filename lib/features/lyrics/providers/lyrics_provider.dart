@@ -8,10 +8,13 @@ import '../../../shared/enums/playback_status.dart';
 import '../../music_player/models/track_model.dart';
 import '../models/lyrics_generation_models.dart';
 import '../models/lyrics_identification_result.dart';
+import '../models/lyrics_line_model.dart';
 import '../models/lyrics_model.dart';
 import '../models/lyrics_version_model.dart';
 import '../models/user_lyrics_model.dart';
 import '../repositories/lyrics_repository.dart';
+import '../services/lyrics_language_preferences_service.dart';
+import '../services/lyrics_lru_cache.dart';
 import '../services/lyrics_sync_service.dart';
 import '../services/track_lyrics_context_analyzer.dart';
 import 'lyrics_generation_provider.dart';
@@ -29,11 +32,16 @@ class LyricsProvider extends ChangeNotifier {
   LyricsProvider({
     LyricsRepository? repository,
     LyricsSyncService? syncService,
+    LyricsLanguagePreferencesService? languagePreferencesService,
+    LyricsLruCache? cache,
     this.readAccessToken,
     LyricsPlaybackSyncProvider? playbackSyncProvider,
     LyricsGenerationProvider? generationProvider,
     PersonalLyricsLibraryProvider? libraryProvider,
   }) : _repository = repository ?? LyricsRepository(),
+       _languagePreferencesService =
+           languagePreferencesService ?? LyricsLanguagePreferencesService(),
+       _cache = cache ?? LyricsLruCache(),
        _ownsPlaybackSync = playbackSyncProvider == null,
        _ownsGeneration = generationProvider == null,
        _ownsLibrary = libraryProvider == null,
@@ -60,7 +68,22 @@ class LyricsProvider extends ChangeNotifier {
   }
 
   final LyricsRepository _repository;
+  final LyricsLanguagePreferencesService _languagePreferencesService;
+  final LyricsLruCache _cache;
   final Future<String?> Function()? readAccessToken;
+
+  // Stage 10.8: In-flight request deduplication maps (always cleaned in finally)
+  final Map<String, Future<LyricsModel?>> _inFlightLoads =
+      <String, Future<LyricsModel?>>{};
+  final Map<String, Future<LyricsModel?>> _inFlightTranslations =
+      <String, Future<LyricsModel?>>{};
+
+  // Stage 10.2: Separate source language & display language with persistence
+  LyricsLanguagePreferencesSnapshot _languagePreferences =
+      const LyricsLanguagePreferencesSnapshot();
+  bool _languagePreferencesLoaded = false;
+  TrackLanguageResolution? _languageResolution;
+  TrackModel? _lastResolvedLanguageTrack;
 
   final bool _ownsPlaybackSync;
   final bool _ownsGeneration;
@@ -93,6 +116,20 @@ class LyricsProvider extends ChangeNotifier {
   int _requestToken = 0;
   int _versionsRequestToken = 0;
 
+  // Stage 10.5: Multilingual lyrics translation state
+  static const Set<String> _eligibleTranslationSources = <String>{
+    'ai_generated',
+    'ai_translation',
+    'user_created',
+    'user_supplied',
+    'personal_edit',
+    'authorized_original',
+  };
+  bool _isTranslatingLyrics = false;
+  String? _lyricsTranslationError;
+  LyricsModel? _originalLyricsBeforeTranslation;
+  int _translationRequestToken = 0;
+
   /// Focused child providers for callers that prefer narrow listening scopes.
   LyricsPlaybackSyncProvider get playbackSync => _playbackSync;
   LyricsGenerationProvider get generation => _generation;
@@ -101,6 +138,18 @@ class LyricsProvider extends ChangeNotifier {
   // Track lyrics & versions getters
   LyricsModel? get lyrics => _lyrics;
   String? get loadedTrackId => _loadedTrackId;
+
+  // Stage 10.2: Source language vs display language getters
+  TrackLanguageResolution? get languageResolution => _languageResolution;
+  String? get sourceLanguageCode => _languageResolution?.sourceLanguage;
+  String? get displayLanguageCode => _languageResolution?.displayLanguage;
+  bool get needsLanguageSelection =>
+      _languageResolution?.needsUserSelection ?? false;
+  bool get isDisplayLanguageRtl => _languageResolution?.isDisplayRtl ?? false;
+  String? displayLanguageOverrideForTrack(String trackId) =>
+      _languagePreferences.overrideForTrack(trackId);
+  String? get defaultDisplayLanguagePreference =>
+      _languagePreferences.defaultDisplayLanguage;
   List<LyricsVersionModel> get personalVersions =>
       List.unmodifiable(_personalVersions);
   bool get isLoading => _isLoading;
@@ -120,6 +169,35 @@ class LyricsProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   String? get versionErrorMessage => _versionErrorMessage;
   bool get hasLyrics => _lyrics != null && _lyrics!.lines.isNotEmpty;
+  bool get lastLyricsFromPersistentStorage =>
+      _lyrics?.fromPersistentStorage ?? false;
+
+  // Stage 10.8: Bounded LRU cache observability getters
+  LyricsCacheMetrics get cacheMetrics => _cache.metrics;
+  int get cachedLyricsCount => _cache.length;
+
+  // Stage 10.5 translation getters
+  bool get isTranslatingLyrics => _isTranslatingLyrics;
+  String? get lyricsTranslationError => _lyricsTranslationError;
+  bool get isShowingTranslatedVariant => _lyrics?.isTranslation == true;
+  LyricsModel? get originalLyricsBeforeTranslation =>
+      _originalLyricsBeforeTranslation;
+
+  /// True when the active lyrics variant is eligible for AI translation
+  /// (Cadence AI-generated original, user-created/personal edit, or an
+  /// existing authorized translation). Copyrighted LRCLIB lyrics return false.
+  bool get canTranslateCurrentLyrics {
+    final current = _lyrics;
+    if (current == null || current.lines.isEmpty) return false;
+    final src = current.lyricsSource?.trim().toLowerCase();
+    if (src == 'lrclib' || src == 'musixmatch') return false;
+    if (current.isAiGenerated ||
+        current.hasPersonalVersion ||
+        current.isTranslation) {
+      return true;
+    }
+    return src != null && _eligibleTranslationSources.contains(src);
+  }
 
   // Delegated Phase 6 playback sync getters
   int get activeLineIndex => _playbackSync.activeLineIndex;
@@ -197,6 +275,7 @@ class LyricsProvider extends ChangeNotifier {
   Future<void> loadLyrics(
     String trackId, {
     Duration? initialPosition,
+    String? displayLanguage,
     bool force = false,
   }) async {
     final normalizedId = trackId.trim();
@@ -217,6 +296,44 @@ class LyricsProvider extends ChangeNotifier {
       return;
     }
 
+    final cacheKey = LyricsLruCache.buildKey(
+      trackId: normalizedId,
+      displayLanguage: displayLanguage,
+      isTranslation: false,
+    );
+
+    if (!force) {
+      final cached = _cache.get(cacheKey);
+      if (cached != null && cached.lines.isNotEmpty) {
+        final switchingTrack = _loadedTrackId != normalizedId;
+        _requestToken++;
+        _loadedTrackId = normalizedId;
+        _lyrics = cached;
+        if (switchingTrack) {
+          _originalLyricsBeforeTranslation = null;
+          _lyricsTranslationError = null;
+          _isTranslatingLyrics = false;
+          _translationRequestToken++;
+          _personalVersions = const <LyricsVersionModel>[];
+          _versionsTrackId = null;
+        }
+        _isLoading = false;
+        _isNotFound = false;
+        _errorMessage = null;
+        _isSessionExpired = false;
+        _isProviderUnavailable = false;
+        _isInsufficientMetadata = false;
+        _applyDefaultOutputMode(cached);
+        _playbackSync.setTrackLyrics(
+          cached,
+          initialPosition: initialPosition,
+          notify: false,
+        );
+        notifyListeners();
+        return;
+      }
+    }
+
     final token = ++_requestToken;
     final switchingTrack = _loadedTrackId != normalizedId;
     _loadedTrackId = normalizedId;
@@ -232,6 +349,10 @@ class LyricsProvider extends ChangeNotifier {
     _externalLyricsUrl = null;
     if (switchingTrack) {
       _lyrics = null;
+      _originalLyricsBeforeTranslation = null;
+      _lyricsTranslationError = null;
+      _isTranslatingLyrics = false;
+      _translationRequestToken++;
       _personalVersions = const <LyricsVersionModel>[];
       _versionsTrackId = null;
       _playbackSync.setTrackLyrics(null, notify: false);
@@ -246,10 +367,34 @@ class LyricsProvider extends ChangeNotifier {
 
     try {
       final accessToken = await _readTokenSafely();
-      final result = await _repository.getLyricsForTrack(
-        normalizedId,
-        accessToken: accessToken,
-      );
+      Future<LyricsModel?> fetchFuture;
+      final existingInFlight = !force ? _inFlightLoads[cacheKey] : null;
+      if (existingInFlight != null) {
+        _cache.recordDeduplicatedRequest();
+        fetchFuture = existingInFlight;
+      } else {
+        fetchFuture =
+            (displayLanguage != null && displayLanguage.trim().isNotEmpty)
+            ? _repository.getLyricsVariantForTrack(
+                trackId: normalizedId,
+                displayLanguage: displayLanguage.trim(),
+                accessToken: accessToken,
+              )
+            : _repository.getLyricsForTrack(
+                normalizedId,
+                accessToken: accessToken,
+              );
+        _inFlightLoads[cacheKey] = fetchFuture;
+      }
+
+      LyricsModel? result;
+      try {
+        result = await fetchFuture;
+      } finally {
+        if (identical(_inFlightLoads[cacheKey], fetchFuture)) {
+          _inFlightLoads.remove(cacheKey);
+        }
+      }
       if (token != _requestToken) return;
 
       _lyrics = result;
@@ -257,7 +402,8 @@ class LyricsProvider extends ChangeNotifier {
       _errorMessage = null;
       _isSessionExpired = false;
 
-      if (result != null) {
+      if (result != null && result.lines.isNotEmpty) {
+        _cache.put(cacheKey, result);
         _applyDefaultOutputMode(result);
       }
       _playbackSync.setTrackLyrics(
@@ -309,9 +455,16 @@ class LyricsProvider extends ChangeNotifier {
       return;
     }
 
+    if (!_languagePreferencesLoaded) {
+      await loadLanguagePreferences();
+    }
+    resolveLanguageForTrack(track);
+    final explicitOverride = displayLanguageOverrideForTrack(normalizedId);
+
     await loadLyrics(
       normalizedId,
       initialPosition: initialPosition,
+      displayLanguage: explicitOverride,
       force: force,
     );
     if (_loadedTrackId != normalizedId || hasLyrics || _isSessionExpired) {
@@ -371,6 +524,10 @@ class LyricsProvider extends ChangeNotifier {
     _externalLyricsUrl = null;
     if (switchingTrack) {
       _lyrics = null;
+      _originalLyricsBeforeTranslation = null;
+      _lyricsTranslationError = null;
+      _isTranslatingLyrics = false;
+      _translationRequestToken++;
       _personalVersions = const <LyricsVersionModel>[];
       _versionsTrackId = null;
       _playbackSync.setTrackLyrics(null, notify: false);
@@ -491,6 +648,122 @@ class LyricsProvider extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
+  // Stage 10.2: Language Detection & Persisted Display-Language Overrides
+  // ---------------------------------------------------------------------------
+
+  /// Loads persisted user display-language preferences from local storage.
+  Future<void> loadLanguagePreferences() async {
+    final loaded = await _languagePreferencesService.load();
+    _languagePreferencesLoaded = true;
+    _languagePreferences = loaded;
+    final activeTrack = _lastResolvedLanguageTrack;
+    if (activeTrack != null) {
+      resolveLanguageForTrack(activeTrack);
+    }
+  }
+
+  /// Resolves [sourceLanguageCode] and [displayLanguageCode] for [track]
+  /// without triggering redundant widget rebuilds when unchanged.
+  TrackLanguageResolution resolveLanguageForTrack(
+    TrackModel track, {
+    String? existingLyricsText,
+    bool metadataLanguageIsExplicit = false,
+  }) {
+    _lastResolvedLanguageTrack = track;
+    final override =
+        _languagePreferences.overrideForTrack(track.id) ??
+        _languagePreferences.defaultDisplayLanguage;
+    final next = TrackLyricsContextAnalyzer.detectLanguage(
+      track,
+      existingLyricsText: existingLyricsText,
+      userDisplayLanguageOverride: override,
+      metadataLanguageIsExplicit: metadataLanguageIsExplicit,
+    );
+    if (_languageResolution != next) {
+      _languageResolution = next;
+      if (!_isDisposed) {
+        notifyListeners();
+      }
+    }
+    return next;
+  }
+
+  /// Persists a user-selected display-language override for [trackId] (or
+  /// globally when [applyAsDefault] is `true`) without overwriting
+  /// [sourceLanguageCode].
+  Future<void> setDisplayLanguageOverride({
+    required String trackId,
+    required String languageCode,
+    bool applyAsDefault = false,
+  }) async {
+    final normalized = MusicLanguage.tryFromCode(languageCode)?.code;
+    if (normalized == null ||
+        !TrackLyricsContextAnalyzer.supportedLanguageCodes.contains(
+          normalized,
+        )) {
+      return;
+    }
+    if (!_languagePreferencesLoaded) {
+      _languagePreferences = await _languagePreferencesService.load();
+      _languagePreferencesLoaded = true;
+    }
+    final nextOverrides = Map<String, String>.from(
+      _languagePreferences.trackDisplayLanguageOverrides,
+    );
+    final trimmedTrack = trackId.trim();
+    if (trimmedTrack.isNotEmpty) {
+      nextOverrides[trimmedTrack] = normalized;
+    }
+    _languagePreferences = _languagePreferences.copyWith(
+      defaultDisplayLanguage: applyAsDefault ? normalized : null,
+      trackDisplayLanguageOverrides: Map<String, String>.unmodifiable(
+        nextOverrides,
+      ),
+    );
+    await _languagePreferencesService.save(_languagePreferences);
+
+    final activeTrack = _lastResolvedLanguageTrack;
+    if (activeTrack != null &&
+        (trimmedTrack.isEmpty || activeTrack.id == trimmedTrack)) {
+      resolveLanguageForTrack(activeTrack);
+    } else if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  /// Clears a track-specific display-language override and reverts to the
+  /// Stage 10.2 automatic display-language policy.
+  Future<void> clearDisplayLanguageOverride(String trackId) async {
+    final trimmedTrack = trackId.trim();
+    if (trimmedTrack.isEmpty) return;
+    if (!_languagePreferencesLoaded) {
+      _languagePreferences = await _languagePreferencesService.load();
+      _languagePreferencesLoaded = true;
+    }
+    if (!_languagePreferences.trackDisplayLanguageOverrides.containsKey(
+      trimmedTrack,
+    )) {
+      return;
+    }
+    final nextOverrides = Map<String, String>.from(
+      _languagePreferences.trackDisplayLanguageOverrides,
+    )..remove(trimmedTrack);
+    _languagePreferences = _languagePreferences.copyWith(
+      trackDisplayLanguageOverrides: Map<String, String>.unmodifiable(
+        nextOverrides,
+      ),
+    );
+    await _languagePreferencesService.save(_languagePreferences);
+
+    final activeTrack = _lastResolvedLanguageTrack;
+    if (activeTrack != null && activeTrack.id == trimmedTrack) {
+      resolveLanguageForTrack(activeTrack);
+    } else if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Delegated Stage 3 & 5: AI Generation & Transliteration
   // ---------------------------------------------------------------------------
 
@@ -520,12 +793,16 @@ class LyricsProvider extends ChangeNotifier {
     _isProviderUnavailable = false;
     _isSessionExpired = false;
 
+    final override =
+        _languagePreferences.overrideForTrack(normalizedId) ??
+        _languagePreferences.defaultDisplayLanguage;
     final request = TrackLyricsContextAnalyzer.buildRequest(
       track,
       energy: energy,
       tempoBpm: tempoBpm,
       moodHint: moodHint,
       audioFeatures: audioFeatures,
+      userDisplayLanguageOverride: override,
     );
 
     final result = await _generation.generateOriginalLyrics(
@@ -546,14 +823,294 @@ class LyricsProvider extends ChangeNotifier {
     if (model == null) return null;
 
     _lyrics = model;
+    _originalLyricsBeforeTranslation = null;
+    _lyricsTranslationError = null;
     _isNotFound = false;
     _isInsufficientMetadata = false;
     _isProviderUnavailable = false;
     _errorMessage = null;
+    _cache.put(
+      LyricsLruCache.buildKey(
+        trackId: normalizedId,
+        displayLanguage: model.displayLanguage ?? model.language.code,
+        isTranslation: false,
+      ),
+      model,
+    );
+    _cache.put(
+      LyricsLruCache.buildKey(trackId: normalizedId, isTranslation: false),
+      model,
+    );
     _applyDefaultOutputMode(model);
     _playbackSync.setTrackLyrics(model, notify: false);
     notifyListeners();
     return model;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stage 10.5: Multilingual Lyrics Translation
+  // ---------------------------------------------------------------------------
+
+  /// Translates the currently displayed eligible lyrics variant into
+  /// [targetLanguage] via `POST /api/v1/lyrics/translate`.
+  ///
+  /// Preserves the original lyrics variant in [_originalLyricsBeforeTranslation]
+  /// so the user can switch back instantly without a network call, never
+  /// interrupts audio playback, and preserves the original lyrics on failure.
+  Future<LyricsModel?> translateCurrentLyrics(
+    String targetLanguage, {
+    String? script,
+  }) async {
+    final current = _lyrics;
+    if (current == null || current.lines.isEmpty) return null;
+    if (!canTranslateCurrentLyrics) {
+      _lyricsTranslationError =
+          'These third-party lyrics are not eligible for AI translation.';
+      notifyListeners();
+      return null;
+    }
+    if (_isTranslatingLyrics) return null;
+
+    final normalizedTarget = MusicLanguage.tryFromCode(targetLanguage)?.code;
+    if (normalizedTarget == null ||
+        !TrackLyricsContextAnalyzer.supportedLanguageCodes.contains(
+          normalizedTarget,
+        )) {
+      _lyricsTranslationError = 'Unsupported target translation language.';
+      notifyListeners();
+      return null;
+    }
+
+    final baseSource = _originalLyricsBeforeTranslation ?? current;
+    final currentDisplay = (current.displayLanguage ?? current.language.code)
+        .trim()
+        .toLowerCase();
+    if (normalizedTarget == currentDisplay &&
+        !(normalizedTarget == 'pa' && script != null && script.trim().isNotEmpty)) {
+      return current;
+    }
+
+    final trCacheKey = LyricsLruCache.buildKey(
+      trackId: current.trackId,
+      displayLanguage: script != null && script.trim().isNotEmpty
+          ? '$normalizedTarget:${script.trim().toLowerCase()}'
+          : normalizedTarget,
+      isTranslation: true,
+    );
+
+    // Stage 10.8: Instant LRU cache hit for previously fetched translated variant
+    final cachedTranslation = _cache.get(trCacheKey);
+    if (cachedTranslation != null && cachedTranslation.lines.isNotEmpty) {
+      _originalLyricsBeforeTranslation ??= current;
+      _lyrics = cachedTranslation;
+      _lyricsTranslationError = null;
+      _applyDefaultOutputMode(cachedTranslation);
+      _playbackSync.setTrackLyrics(
+        cachedTranslation,
+        initialPosition: _playbackSync.currentPlaybackPosition,
+        notify: false,
+      );
+      notifyListeners();
+      return cachedTranslation;
+    }
+
+    // Deduplicate identical simultaneous translation requests
+    final inFlight = _inFlightTranslations[trCacheKey];
+    if (inFlight != null) {
+      _cache.recordDeduplicatedRequest();
+      return inFlight;
+    }
+
+    if (_isTranslatingLyrics) return null;
+
+    final accessToken = await _readTokenSafely();
+    if (accessToken == null || accessToken.isEmpty) {
+      _isSessionExpired = true;
+      _lyricsTranslationError = 'Please sign in to translate lyrics.';
+      notifyListeners();
+      return null;
+    }
+
+    final token = ++_translationRequestToken;
+    final trackId = current.trackId;
+    _isTranslatingLyrics = true;
+    _lyricsTranslationError = null;
+    notifyListeners();
+
+    Future<LyricsModel?> runTranslation() async {
+      try {
+        final sourceLang = (baseSource.sourceLanguage ??
+                baseSource.displayLanguage ??
+                baseSource.language.code)
+            .trim()
+            .toLowerCase();
+        final resolvedSourceKind =
+            baseSource.lyricsSource?.trim().isNotEmpty == true
+            ? baseSource.lyricsSource!.trim()
+            : (baseSource.hasPersonalVersion ? 'user_created' : 'ai_generated');
+        final payload = <String, dynamic>{
+          'track_id': trackId,
+          if (baseSource.lyricsId.trim().isNotEmpty)
+            'source_variant_id': baseSource.lyricsId.trim(),
+          'source_language': sourceLang,
+          'target_language': normalizedTarget,
+          'lyrics_source': resolvedSourceKind,
+          'lyrics_type': baseSource.lyricsType ?? 'original',
+          'sections': _extractStructuredSections(baseSource),
+          if (script != null && script.trim().isNotEmpty) 'script': script.trim(),
+        };
+
+        final translated = await _repository.translateLyrics(
+          payload: payload,
+          accessToken: accessToken,
+        );
+
+        // Cache valid translated variant independently under its target language.
+        if (translated.lines.isNotEmpty) {
+          _cache.put(trCacheKey, translated);
+        }
+
+        // Discard stale UI update if the user switched tracks mid-request.
+        if (token != _translationRequestToken || _loadedTrackId != trackId) {
+          return null;
+        }
+
+        _originalLyricsBeforeTranslation ??= current;
+        _lyrics = translated;
+        _lyricsTranslationError = null;
+        _applyDefaultOutputMode(translated);
+        _playbackSync.setTrackLyrics(
+          translated,
+          initialPosition: _playbackSync.currentPlaybackPosition,
+          notify: false,
+        );
+        return translated;
+      } on UnauthorizedNetworkException catch (e) {
+        if (token != _translationRequestToken) return null;
+        _isSessionExpired = true;
+        _lyricsTranslationError = e.message;
+        return null;
+      } on NetworkException catch (e) {
+        if (token != _translationRequestToken) return null;
+        _lyricsTranslationError = e.message;
+        return null;
+      } catch (_) {
+        if (token != _translationRequestToken) return null;
+        _lyricsTranslationError =
+            'Could not translate lyrics right now. Please try again.';
+        return null;
+      } finally {
+        if (token == _translationRequestToken) {
+          _isTranslatingLyrics = false;
+          notifyListeners();
+        }
+      }
+    }
+
+    final future = runTranslation();
+    _inFlightTranslations[trCacheKey] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlightTranslations[trCacheKey], future)) {
+        _inFlightTranslations.remove(trCacheKey);
+      }
+    }
+  }
+
+  /// Switches back from a translated variant to the preserved original lyrics
+  /// immediately without making a network request or interrupting playback.
+  void switchBackToOriginalLyrics() {
+    final original = _originalLyricsBeforeTranslation;
+    if (original == null) return;
+    _lyrics = original;
+    _lyricsTranslationError = null;
+    _applyDefaultOutputMode(original);
+    _playbackSync.setTrackLyrics(
+      original,
+      initialPosition: _playbackSync.currentPlaybackPosition,
+      notify: false,
+    );
+    notifyListeners();
+  }
+
+  void clearTranslationError() {
+    if (_lyricsTranslationError == null) return;
+    _lyricsTranslationError = null;
+    notifyListeners();
+  }
+
+  static List<Map<String, dynamic>> _extractStructuredSections(
+    LyricsModel source,
+  ) {
+    final sections = <Map<String, dynamic>>[];
+    String currentTitle = 'Verse 1';
+    var currentLines = <Map<String, Object?>>[];
+
+    Map<String, Object?> serializeLine(LyricsLineModel line, String text) {
+      final hasValidTiming =
+          line.hasTimestamp &&
+          line.startTimeMs >= 0 &&
+          line.endTimeMs >= 0 &&
+          (line.endTimeMs == 0 || line.endTimeMs >= line.startTimeMs);
+      return <String, Object?>{
+        'text': text,
+        if (hasValidTiming) 'start_time_ms': line.startTimeMs,
+        if (hasValidTiming && line.endTimeMs > 0) 'end_time_ms': line.endTimeMs,
+      };
+    }
+
+    void flush() {
+      if (currentLines.isEmpty) return;
+      sections.add(<String, dynamic>{
+        'section_type': _inferSectionTypeFromTitle(currentTitle),
+        'title': currentTitle,
+        'lines': List<Map<String, Object?>>.unmodifiable(currentLines),
+      });
+      currentLines = <Map<String, Object?>>[];
+    }
+
+    for (final line in source.lines) {
+      final trimmed = line.text.trim();
+      if (trimmed.isEmpty) continue;
+      if (trimmed.startsWith('[') &&
+          trimmed.endsWith(']') &&
+          trimmed.length > 2) {
+        flush();
+        currentTitle = trimmed.substring(1, trimmed.length - 1).trim();
+      } else {
+        currentLines.add(serializeLine(line, trimmed));
+      }
+    }
+    flush();
+
+    if (sections.isEmpty && source.lines.isNotEmpty) {
+      sections.add(<String, dynamic>{
+        'section_type': 'verse',
+        'title': 'Verse 1',
+        'lines': source.lines
+            .where((l) => l.text.trim().isNotEmpty)
+            .map((l) => serializeLine(l, l.text.trim()))
+            .toList(growable: false),
+      });
+    }
+    return sections;
+  }
+
+  static String _inferSectionTypeFromTitle(String title) {
+    final lower = title.trim().toLowerCase();
+    if (lower.contains('intro')) return 'intro';
+    if (lower.contains('pre-chorus') || lower.contains('pre chorus')) {
+      return 'pre_chorus';
+    }
+    if (lower.contains('post-chorus') || lower.contains('post chorus')) {
+      return 'post_chorus';
+    }
+    if (lower.contains('final chorus')) return 'final_chorus';
+    if (lower.contains('chorus')) return 'chorus';
+    if (lower.contains('bridge')) return 'bridge';
+    if (lower.contains('outro')) return 'outro';
+    return 'verse';
   }
 
   void clearGeneratedLyrics() => _generation.clearGeneratedLyrics();
@@ -768,6 +1325,11 @@ class LyricsProvider extends ChangeNotifier {
       _lyrics = saved;
       _loadedTrackId = saved.trackId;
       _isNotFound = false;
+      _cache.invalidateTrack(saved.trackId);
+      _cache.put(
+        LyricsLruCache.buildKey(trackId: saved.trackId, isTranslation: false),
+        saved,
+      );
       final versionEntry = LyricsVersionModel(
         versionId: saved.lyricsId,
         authorId: '',
@@ -829,6 +1391,11 @@ class LyricsProvider extends ChangeNotifier {
       _lyrics = updated;
       _loadedTrackId = updated.trackId;
       _isNotFound = false;
+      _cache.invalidateTrack(updated.trackId);
+      _cache.put(
+        LyricsLruCache.buildKey(trackId: updated.trackId, isTranslation: false),
+        updated,
+      );
       final versionEntry = LyricsVersionModel(
         versionId: updated.lyricsId,
         authorId: '',
@@ -936,6 +1503,7 @@ class LyricsProvider extends ChangeNotifier {
         accessToken: accessToken,
       );
       final wasActive = _lyrics?.lyricsId == lyricsId;
+      _cache.invalidateTrack(trackId);
       _personalVersions = _personalVersions
           .where((v) => v.versionId != lyricsId)
           .toList(growable: false);
@@ -1004,7 +1572,11 @@ class LyricsProvider extends ChangeNotifier {
     final normalized = nextTrackId?.trim();
     if (normalized == _loadedTrackId && _loadedTrackId != null) return;
     _requestToken++;
+    _translationRequestToken++;
     _lyrics = null;
+    _originalLyricsBeforeTranslation = null;
+    _isTranslatingLyrics = false;
+    _lyricsTranslationError = null;
     _loadedTrackId = normalized;
     _playbackSync.resetForTrackChange(notify: false);
     notifyListeners();
@@ -1040,7 +1612,11 @@ class LyricsProvider extends ChangeNotifier {
   void clear() {
     _requestToken++;
     _versionsRequestToken++;
+    _translationRequestToken++;
     _lyrics = null;
+    _originalLyricsBeforeTranslation = null;
+    _isTranslatingLyrics = false;
+    _lyricsTranslationError = null;
     _loadedTrackId = null;
     _personalVersions = const <LyricsVersionModel>[];
     _versionsTrackId = null;
@@ -1086,10 +1662,48 @@ class LyricsProvider extends ChangeNotifier {
     }
   }
 
+  /// Invalidates all cached lyrics variants for [trackId] (Stage 10.8).
+  void invalidateTrackCache(String trackId) {
+    _cache.invalidateTrack(trackId);
+  }
+
+  /// Invalidates a single language/translation variant without affecting
+  /// unrelated language variants for the same track (Stage 10.8).
+  void invalidateVariantCache({
+    required String trackId,
+    String? displayLanguage,
+    bool isTranslation = false,
+  }) {
+    _cache.invalidateVariant(
+      trackId: trackId,
+      displayLanguage: displayLanguage,
+      isTranslation: isTranslation,
+    );
+  }
+
+  /// Cleans up user-specific cached lyrics and active personal state on logout
+  /// without leaking private user versions across sessions (Stage 10.8).
+  void onUserLoggedOut() {
+    _cache.invalidateUserSpecificEntries();
+    _inFlightLoads.clear();
+    _inFlightTranslations.clear();
+    _personalVersions = const <LyricsVersionModel>[];
+    _versionsTrackId = null;
+    if (_lyrics?.hasPersonalVersion == true) {
+      _lyrics = null;
+      _originalLyricsBeforeTranslation = null;
+      _playbackSync.resetForTrackChange(notify: false);
+    }
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     if (_isDisposed) return;
     _isDisposed = true;
+    _inFlightLoads.clear();
+    _inFlightTranslations.clear();
+    _originalLyricsBeforeTranslation = null;
     _playbackSync.removeListener(_handleChildChanged);
     _generation.removeListener(_handleChildChanged);
     _library.removeListener(_handleChildChanged);

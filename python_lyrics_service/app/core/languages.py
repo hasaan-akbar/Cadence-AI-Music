@@ -81,7 +81,9 @@ class LanguageDefinition:
 
 
 _LATIN = ScriptDefinition(code="Latn", name="Latin", direction="ltr")
+_ROMAN_URDU = ScriptDefinition(code="Latn-UR", name="Roman Urdu", direction="ltr")
 _URDU = ScriptDefinition(code="Arab-UR", name="Urdu", direction="rtl")
+_PASHTO = ScriptDefinition(code="Arab-PS", name="Pashto", direction="rtl")
 _DEVANAGARI = ScriptDefinition(code="Deva", name="Devanagari", direction="ltr")
 _ARABIC = ScriptDefinition(code="Arab", name="Arabic", direction="rtl")
 _GURMUKHI = ScriptDefinition(code="Guru", name="Gurmukhi", direction="ltr")
@@ -114,6 +116,20 @@ SUPPORTED_LANGUAGES: dict[str, LanguageDefinition] = {
             "Do NOT use Roman Urdu, Devanagari, or unnecessary English words."
         ),
     ),
+    "roman_ur": LanguageDefinition(
+        code="roman_ur",
+        name="Roman Urdu",
+        native_name="Roman Urdu",
+        scripts=(_ROMAN_URDU,),
+        default_script="Roman Urdu",
+        generation_support="supported",
+        retrieval_support="post_filter_only",
+        writing_guidance=(
+            "Write exclusively in natural, idiomatic Roman Urdu using Latin characters "
+            "(for example: 'dil ki baat', 'raat ki khamoshi'). Maintain natural Urdu/Hindi "
+            "poetic cadence without switching into English sentences or Perso-Arabic script."
+        ),
+    ),
     "hi": LanguageDefinition(
         code="hi",
         name="Hindi",
@@ -126,6 +142,20 @@ SUPPORTED_LANGUAGES: dict[str, LanguageDefinition] = {
             "Write exclusively in Hindi using Devanagari script. "
             "Use natural Hindi grammar, poetic rhythm, and authentic vocabulary. "
             "Do NOT use Urdu/Arabic script, Romanized Hinglish, or unnecessary English words."
+        ),
+    ),
+    "ps": LanguageDefinition(
+        code="ps",
+        name="Pashto",
+        native_name="پښتو",
+        scripts=(_PASHTO,),
+        default_script="Pashto",
+        generation_support="supported",
+        retrieval_support="post_filter_only",
+        writing_guidance=(
+            "Write exclusively in authentic Pashto script (پښتو Unicode, RTL) using "
+            "natural Pashto poetic vocabulary, grammar, and Pashto-specific letters "
+            "(ټ، ډ، ړ، ږ، ښ، ځ، څ، ڼ، ې، ۍ). Do NOT switch to English or Urdu."
         ),
     ),
     "ar": LanguageDefinition(
@@ -227,7 +257,13 @@ _LANGUAGE_ALIASES: dict[str, str] = {
     **{lang.name.lower(): code for code, lang in SUPPORTED_LANGUAGES.items()},
     "eng": "en",
     "urd": "ur",
+    "roman-ur": "roman_ur",
+    "roman_urdu": "roman_ur",
+    "romanurdu": "roman_ur",
     "hin": "hi",
+    "pus": "ps",
+    "pbt": "ps",
+    "pakhto": "ps",
     "ara": "ar",
     "pan": "pa",
     "spa": "es",
@@ -279,12 +315,331 @@ _LATIN_SCRIPT_RE = re.compile(r"[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]")
 # Distinct script families mapped to regex counters.
 _SCRIPT_FAMILY_BY_NAME: dict[str, str] = {
     "Latin": "latin",
+    "Roman Urdu": "latin",
     "Urdu": "arabic",
+    "Pashto": "arabic",
     "Arabic": "arabic",
     "Shahmukhi": "arabic",
     "Devanagari": "devanagari",
     "Gurmukhi": "gurmukhi",
 }
+
+# Stage 10.2: Deterministic default display-language policy and song language detection.
+DEFAULT_DISPLAY_LANGUAGE_MAP: dict[str, str] = {
+    "en": "en",
+    "hi": "roman_ur",
+    "pa": "roman_ur",
+    "ur": "roman_ur",
+    "ps": "ps",
+}
+
+DetectionStatus = Literal["detected", "uncertain", "user_override"]
+
+_PASHTO_SPECIFIC_RE = re.compile(r"[\u067C\u0681\u0685\u0689\u0693\u0696\u069A\u06BC\u06CD\u06D0]")
+_URDU_SPECIFIC_RE = re.compile(
+    r"[\u0679\u0688\u0691\u06BA\u06C1\u06D2\u067E\u0686\u0698\u06AF\u06A9\u06CC]"
+)
+_ROMAN_URDU_WORDS: frozenset[str] = frozenset(
+    {
+        "dil",
+        "ishq",
+        "mohabbat",
+        "pyar",
+        "pyaar",
+        "yaad",
+        "raat",
+        "khamoshi",
+        "teri",
+        "mera",
+        "meri",
+        "tum",
+        "tumhari",
+        "zindagi",
+        "duniya",
+        "chahat",
+        "sapna",
+        "khwab",
+        "aankhen",
+        "saath",
+        "waqt",
+        "safar",
+        "chand",
+        "chaand",
+        "sitare",
+        "tanha",
+        "tanhai",
+        "junoon",
+        "sukoon",
+        "kuch",
+        "nahi",
+        "nahin",
+        "hai",
+        "hain",
+        "mein",
+        "hum",
+        "tu",
+        "tera",
+        "jaan",
+    }
+)
+_ENGLISH_COMMON_WORDS: frozenset[str] = frozenset(
+    {
+        "the",
+        "and",
+        "with",
+        "without",
+        "night",
+        "midnight",
+        "rain",
+        "light",
+        "lights",
+        "love",
+        "heart",
+        "dream",
+        "dreams",
+        "sky",
+        "stars",
+        "time",
+        "away",
+        "home",
+        "forever",
+        "shadow",
+        "shadows",
+        "echo",
+        "echoes",
+        "ocean",
+        "city",
+        "fire",
+        "river",
+        "shine",
+        "moon",
+        "broken",
+        "falling",
+        "waiting",
+        "memories",
+        "tonight",
+        "morning",
+        "horizon",
+        "silence",
+    }
+)
+_GENRE_LANGUAGE_HINTS: dict[str, tuple[str, float]] = {
+    "pashto": ("ps", 0.90),
+    "pakhto": ("ps", 0.90),
+    "punjabi": ("pa", 0.88),
+    "bhangra": ("pa", 0.86),
+    "hindi": ("hi", 0.88),
+    "bollywood": ("hi", 0.85),
+    "urdu": ("ur", 0.88),
+    "ghazal": ("ur", 0.82),
+    "qawwali": ("ur", 0.84),
+    "arabic": ("ar", 0.88),
+    "turkish": ("tr", 0.88),
+    "spanish": ("es", 0.85),
+    "reggaeton": ("es", 0.82),
+    "french": ("fr", 0.85),
+    "chanson": ("fr", 0.82),
+    "german": ("de", 0.85),
+    "portuguese": ("pt", 0.85),
+    "bossa nova": ("pt", 0.82),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class LanguageDetectionResult:
+    """Structured outcome of automatic song language detection and display policy."""
+
+    source_language: str | None
+    display_language: str | None
+    confidence: float
+    status: DetectionStatus
+    needs_user_selection: bool
+    reason: str
+
+
+def resolve_default_display_language(source_language: str | None) -> str | None:
+    """Map a detected/known ``source_language`` to its default display language.
+
+    Policy (Stage 10.2):
+    - ``en`` -> ``en``
+    - ``hi`` -> ``roman_ur``
+    - ``pa`` -> ``roman_ur``
+    - ``ur`` -> ``roman_ur``
+    - ``ps`` -> ``ps``
+    - Other supported languages -> original language code
+    - ``None`` or unsupported -> ``None`` (never silently defaults to English)
+    """
+    if not source_language or not source_language.strip():
+        return None
+    key = source_language.strip().lower()
+    canonical = _LANGUAGE_ALIASES.get(key)
+    if canonical is None:
+        return None
+    return DEFAULT_DISPLAY_LANGUAGE_MAP.get(canonical, canonical)
+
+
+def detect_song_language(
+    *,
+    metadata_language: str | None = None,
+    metadata_language_explicit: bool = False,
+    existing_lyrics: str | None = None,
+    title: str | None = None,
+    album: str | None = None,
+    genre: str | None = None,
+    user_display_language_override: str | None = None,
+) -> LanguageDetectionResult:
+    """Deterministically detect ``source_language`` and resolve ``display_language``.
+
+    Priority:
+    1. Reliable existing ``metadata_language`` (when explicitly known or non-ambiguous).
+    2. Existing lyrics text identification (when available).
+    3. Relevant text metadata (``title``, ``album``, ``genre`` — never artist name alone).
+    4. Uncertain outcome requesting explicit user selection (never silently defaults to English).
+
+    ``user_display_language_override`` always overrides ``display_language`` without
+    overwriting ``source_language``.
+    """
+    override_code: str | None = None
+    if user_display_language_override and user_display_language_override.strip():
+        override_code = resolve_language(user_display_language_override).code
+
+    def _finalize(
+        source: str | None,
+        confidence: float,
+        reason: str,
+    ) -> LanguageDetectionResult:
+        if override_code is not None:
+            return LanguageDetectionResult(
+                source_language=source,
+                display_language=override_code,
+                confidence=confidence,
+                status="user_override",
+                needs_user_selection=False,
+                reason=f"User selected display language '{override_code}' ({reason}).",
+            )
+        if source is None or confidence < 0.70:
+            return LanguageDetectionResult(
+                source_language=source,
+                display_language=None,
+                confidence=confidence,
+                status="uncertain",
+                needs_user_selection=True,
+                reason=reason,
+            )
+        return LanguageDetectionResult(
+            source_language=source,
+            display_language=resolve_default_display_language(source),
+            confidence=confidence,
+            status="detected",
+            needs_user_selection=False,
+            reason=reason,
+        )
+
+    # 1. Reliable existing source-language metadata.
+    if metadata_language and metadata_language.strip():
+        normalized_meta = _LANGUAGE_ALIASES.get(metadata_language.strip().lower())
+        if normalized_meta is not None and (metadata_language_explicit or normalized_meta != "en"):
+            return _finalize(
+                normalized_meta,
+                0.96,
+                f"Resolved from track source-language metadata ('{normalized_meta}').",
+            )
+
+    # 2. Existing lyrics text identification (highest-signal text when available).
+    if existing_lyrics and existing_lyrics.strip():
+        lyrics_lang, lyrics_conf, lyrics_reason = _detect_from_text(existing_lyrics)
+        if lyrics_lang is not None and lyrics_conf >= 0.70:
+            return _finalize(lyrics_lang, lyrics_conf, lyrics_reason)
+
+    # 3. Relevant text metadata (genre hint + title + album; never artist name alone).
+    if genre and genre.strip():
+        lower_genre = genre.strip().lower()
+        for hint, (lang_code, conf) in _GENRE_LANGUAGE_HINTS.items():
+            if hint in lower_genre:
+                return _finalize(
+                    lang_code,
+                    conf,
+                    f"Detected from genre metadata ('{genre.strip()}').",
+                )
+
+    combined_meta = " ".join(part.strip() for part in (title, album) if part and part.strip())
+    if combined_meta:
+        meta_lang, meta_conf, meta_reason = _detect_from_text(combined_meta)
+        if meta_lang is not None and meta_conf >= 0.70:
+            return _finalize(meta_lang, meta_conf, meta_reason)
+        if meta_reason:
+            return _finalize(meta_lang, meta_conf, meta_reason)
+
+    # 4. Insufficient evidence: return uncertain rather than silently picking English.
+    return _finalize(
+        None,
+        0.0,
+        "Language could not be determined reliably from available metadata; "
+        "explicit user language selection is required.",
+    )
+
+
+def _detect_from_text(text: str) -> tuple[str | None, float, str]:
+    """Identify language from Unicode script signatures and high-confidence lexical cues."""
+    cleaned = _SECTION_LINE_RE.sub("", text).strip()
+    if not cleaned:
+        return None, 0.0, ""
+
+    # Distinct single-language scripts first.
+    if _DEVANAGARI_SCRIPT_RE.search(cleaned):
+        return "hi", 0.94, "Detected Devanagari script (Hindi)."
+    if _GURMUKHI_SCRIPT_RE.search(cleaned):
+        return "pa", 0.94, "Detected Gurmukhi script (Punjabi)."
+
+    # Perso-Arabic script disambiguation: Pashto -> Urdu -> Arabic.
+    if _ARABIC_SCRIPT_RE.search(cleaned):
+        if _PASHTO_SPECIFIC_RE.search(cleaned):
+            return "ps", 0.95, "Detected Pashto-specific Unicode characters."
+        if _URDU_SPECIFIC_RE.search(cleaned):
+            return "ur", 0.90, "Detected Urdu-specific Perso-Arabic characters."
+        return "ar", 0.84, "Detected Arabic script."
+
+    # Latin script disambiguation: Roman Urdu vs accented European languages vs English.
+    words = [w.lower() for w in re.findall(r"[A-Za-z\u00C0-\u024F\u1E00-\u1EFF']+", cleaned)]
+    if not words:
+        return None, 0.0, ""
+
+    roman_hits = sum(1 for w in words if w in _ROMAN_URDU_WORDS)
+    english_hits = sum(1 for w in words if w in _ENGLISH_COMMON_WORDS)
+
+    if roman_hits >= 2 or (roman_hits == 1 and len(words) <= 3 and english_hits == 0):
+        # Romanized South Asian titles/lyrics can belong to Hindi, Urdu, or Punjabi;
+        # classify as roman_ur when clearly Roman Urdu, or uncertain if ambiguous.
+        if roman_hits >= 2:
+            return "roman_ur", 0.82, "Detected Roman Urdu lexical markers."
+        return (
+            None,
+            0.55,
+            "Ambiguous South Asian Romanized text (could be Hindi, Punjabi, or Urdu); "
+            "explicit language selection recommended.",
+        )
+
+    # Distinct diacritic cues for supported European languages.
+    if re.search(r"[ğşışİ]", cleaned):
+        return "tr", 0.85, "Detected Turkish diacritics."
+    if re.search(r"[ñ¿¡]", cleaned):
+        return "es", 0.85, "Detected Spanish diacritics."
+    if re.search(r"[ßäöüÄÖÜ]", cleaned):
+        return "de", 0.80, "Detected German diacritics."
+    if re.search(r"[ãõÃÕ]", cleaned):
+        return "pt", 0.82, "Detected Portuguese diacritics."
+    if re.search(r"[œçêèéàùâîôû]", cleaned.lower()):
+        return "fr", 0.78, "Detected French diacritics."
+
+    if english_hits >= 2 or (english_hits >= 1 and len(words) <= 3 and roman_hits == 0):
+        return "en", 0.84, "Detected English lexical markers."
+
+    return (
+        None,
+        0.40,
+        "Language could not be determined confidently from Latin-script text; "
+        "explicit language selection required.",
+    )
 
 
 def detect_dominant_script_family(text: str) -> str | None:
@@ -354,6 +709,30 @@ def validate_multilingual_text(
                 f"predominantly '{detected_family}' script characters."
             ),
         )
+
+    # Stage 10.3 practical language-specific quality checks:
+    # 1. Pashto must include Pashto-specific characters rather than Urdu/Arabic-only text.
+    if language.code == "ps" and not _PASHTO_SPECIFIC_RE.search(body):
+        return MultilingualValidationResult(
+            status="script_mismatch",
+            detected_script_family=detected_family,
+            warning=(
+                "Expected Pashto script with authentic Pashto characters, "
+                "but received generic Urdu/Arabic-only text."
+            ),
+        )
+
+    # 2. English must not accidentally become predominantly Roman Urdu.
+    if language.code == "en":
+        words = [w.lower() for w in re.findall(r"[A-Za-z']+", body)]
+        roman_hits = sum(1 for w in words if w in _ROMAN_URDU_WORDS)
+        english_hits = sum(1 for w in words if w in _ENGLISH_COMMON_WORDS)
+        if roman_hits >= 3 and roman_hits > max(1, english_hits * 2):
+            return MultilingualValidationResult(
+                status="script_mismatch",
+                detected_script_family=detected_family,
+                warning="Expected natural English lyrics, but detected predominantly Roman Urdu.",
+            )
 
     # Distinct single-language scripts can be verified with high confidence;
     # shared scripts (Arabic/Latin) are honestly noted as script-verified.

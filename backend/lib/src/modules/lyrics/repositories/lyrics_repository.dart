@@ -50,8 +50,39 @@ abstract interface class LyricsRepository {
   });
 }
 
-/// MongoDB implementation enforcing strict owner scoping for personal versions.
-class MongoLyricsRepository implements LyricsRepository {
+/// Optional Stage 10.4 persistence contract for shared track lyrics language
+/// variants stored in MongoDB `lyrics` (`ownerId == null`).
+///
+/// Kept as a separate interface implemented by [MongoLyricsRepository] so
+/// existing unit-test [LyricsRepository] stubs remain 100% backward-compatible.
+abstract interface class LyricsVariantPersistenceRepository {
+  /// Finds a saved shared lyrics variant matching [trackId] (or
+  /// [trackFingerprint]) and [displayLanguage].
+  Future<LyricsRecord?> findPersistentVariant({
+    required String trackId,
+    String? trackFingerprint,
+    required String displayLanguage,
+    String lyricsType = 'original',
+    String lyricsSource = 'ai_generated',
+  });
+
+  /// Lists all saved shared display-language variants (`ownerId == null`) for
+  /// [trackId] (or [trackFingerprint]), newest first. Never returns private
+  /// user-owned lyrics.
+  Future<List<LyricsRecord>> listTrackVariants({
+    required String trackId,
+    String? trackFingerprint,
+  });
+
+  /// Atomically upserts a validated shared lyrics variant keyed on
+  /// `record.variantKey`, preventing duplicate variants under concurrency.
+  Future<LyricsRecord> upsertPersistentVariant(LyricsRecord record);
+}
+
+/// MongoDB implementation enforcing strict owner scoping for personal versions
+/// and atomic upsert uniqueness for shared Stage 10.4 language variants.
+class MongoLyricsRepository
+    implements LyricsRepository, LyricsVariantPersistenceRepository {
   const MongoLyricsRepository(this._connection);
 
   final MongoConnection _connection;
@@ -176,5 +207,192 @@ class MongoLyricsRepository implements LyricsRepository {
       where.eq('lyricsId', lyricsId).eq('ownerId', ownerId),
     );
     return true;
+  }
+
+  @override
+  Future<LyricsRecord?> findPersistentVariant({
+    required String trackId,
+    String? trackFingerprint,
+    required String displayLanguage,
+    String lyricsType = 'original',
+    String lyricsSource = 'ai_generated',
+  }) async {
+    final collection = await _connection.getCollection(
+      DatabaseCollections.lyrics,
+    );
+    final normalizedLang = displayLanguage.trim().toLowerCase();
+    final normalizedTrackId = trackId.trim();
+
+    if (normalizedTrackId.isNotEmpty) {
+      final variantKey = TrackIdentityHelper.buildVariantKey(
+        trackIdentity: normalizedTrackId,
+        displayLanguage: normalizedLang,
+        lyricsType: lyricsType,
+        lyricsSource: lyricsSource,
+      );
+      final byKey = await collection.findOne(
+        where.eq('variantKey', variantKey).eq('ownerId', null),
+      );
+      if (byKey != null) {
+        return LyricsRecord.fromDocument(byKey);
+      }
+
+      final byTrackAndLang = await collection
+          .find(
+            where
+                .eq('trackId', normalizedTrackId)
+                .eq('ownerId', null)
+                .eq('displayLanguage', normalizedLang)
+                .eq('lyricsType', lyricsType)
+                .eq('lyricsSource', lyricsSource)
+                .sortBy('updatedAt', descending: true)
+                .limit(1),
+          )
+          .toList();
+      if (byTrackAndLang.isNotEmpty) {
+        return LyricsRecord.fromDocument(byTrackAndLang.first);
+      }
+    }
+
+    final fp = trackFingerprint?.trim();
+    if (fp != null && fp.isNotEmpty) {
+      final byFingerprint = await collection
+          .find(
+            where
+                .eq('trackFingerprint', fp)
+                .eq('ownerId', null)
+                .eq('displayLanguage', normalizedLang)
+                .eq('lyricsType', lyricsType)
+                .eq('lyricsSource', lyricsSource)
+                .sortBy('updatedAt', descending: true)
+                .limit(1),
+          )
+          .toList();
+      if (byFingerprint.isNotEmpty) {
+        return LyricsRecord.fromDocument(byFingerprint.first);
+      }
+    }
+
+    return null;
+  }
+
+  @override
+  Future<List<LyricsRecord>> listTrackVariants({
+    required String trackId,
+    String? trackFingerprint,
+  }) async {
+    final collection = await _connection.getCollection(
+      DatabaseCollections.lyrics,
+    );
+    final normalizedTrackId = trackId.trim();
+    final docs = <Map<String, dynamic>>[];
+
+    if (normalizedTrackId.isNotEmpty) {
+      docs.addAll(
+        await collection
+            .find(
+              where
+                  .eq('trackId', normalizedTrackId)
+                  .eq('ownerId', null)
+                  .sortBy('updatedAt', descending: true),
+            )
+            .toList(),
+      );
+    }
+
+    final fp = trackFingerprint?.trim();
+    if (fp != null && fp.isNotEmpty) {
+      final fpDocs = await collection
+          .find(
+            where
+                .eq('trackFingerprint', fp)
+                .eq('ownerId', null)
+                .sortBy('updatedAt', descending: true),
+          )
+          .toList();
+      final seenIds = docs.map((d) => d['lyricsId']).toSet();
+      for (final d in fpDocs) {
+        if (!seenIds.contains(d['lyricsId'])) {
+          docs.add(d);
+        }
+      }
+    }
+
+    return docs.map(LyricsRecord.fromDocument).toList(growable: false);
+  }
+
+  @override
+  Future<LyricsRecord> upsertPersistentVariant(LyricsRecord record) async {
+    final collection = await _connection.getCollection(
+      DatabaseCollections.lyrics,
+    );
+    final key =
+        record.variantKey ??
+        TrackIdentityHelper.buildVariantKey(
+          trackIdentity: record.trackId,
+          displayLanguage: record.effectiveDisplayLanguage,
+          lyricsType: record.effectiveLyricsType,
+          lyricsSource: record.effectiveLyricsSource,
+        );
+    final existing = await collection.findOne(
+      where.eq('variantKey', key).eq('ownerId', null),
+    );
+    final persisted = LyricsRecord(
+      lyricsId: existing != null
+          ? (existing['lyricsId'] as String? ?? record.lyricsId)
+          : record.lyricsId,
+      trackId: record.trackId,
+      ownerId: null,
+      variantKey: key,
+      trackFingerprint: record.trackFingerprint,
+      trackTitle: record.trackTitle,
+      artist: record.artist,
+      album: record.album,
+      versionName: record.versionName,
+      parentVersionId: record.parentVersionId,
+      timingStatus: record.timingStatus,
+      timestampProvenance: record.timestampProvenance,
+      language: record.effectiveDisplayLanguage,
+      sourceLanguage: record.effectiveSourceLanguage,
+      displayLanguage: record.effectiveDisplayLanguage,
+      outputMode: record.outputMode,
+      isSynchronized: record.isSynchronized,
+      isAiGenerated: record.isAiGenerated,
+      sourceLabel: record.sourceLabel,
+      lyricsSource: record.effectiveLyricsSource,
+      lyricsType: record.effectiveLyricsType,
+      generationProvider: record.generationProvider,
+      generationModel: record.generationModel,
+      genre: record.genre,
+      mood: record.mood,
+      script: record.script,
+      textDirection: record.textDirection,
+      nativeLanguageName: record.nativeLanguageName,
+      languageName: record.languageName,
+      sections: record.sections,
+      lyricsText: record.lyricsText,
+      structure: record.structure,
+      status: record.status,
+      isTranslation: record.isTranslation,
+      translationOf: record.translationOf,
+      translatedAt: record.translatedAt,
+      translationLanguage: record.translationLanguage,
+      narrativeSummary: record.narrativeSummary,
+      lines: record.lines,
+      versionNumber: existing != null
+          ? ((existing['versionNumber'] as num?)?.toInt() ?? 1) + 1
+          : record.versionNumber,
+      createdAt: existing != null
+          ? LyricsRecord.fromDocument(existing).createdAt
+          : record.createdAt,
+      updatedAt: record.updatedAt,
+    );
+
+    await collection.replaceOne(
+      where.eq('variantKey', key).eq('ownerId', null),
+      persisted.toDocument(),
+      upsert: true,
+    );
+    return persisted;
   }
 }

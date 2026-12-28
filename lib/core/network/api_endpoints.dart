@@ -137,8 +137,11 @@ abstract final class ApiEndpoints {
       '/api/v1/lyrics/$lyricsId/favorite';
   static const String transliterateLyrics = '/api/v1/lyrics/transliterate';
   static const String generateLyrics = '/api/v1/lyrics/generate';
+  static const String translateLyrics = '/api/v1/lyrics/translate';
   static const String identifyLyrics = '/api/v1/lyrics/identify';
   static String trackLyrics(String trackId) => '/api/v1/lyrics/tracks/$trackId';
+  static String trackLyricsVariants(String trackId) =>
+      '/api/v1/lyrics/tracks/$trackId/variants';
   static String trackLyricsVersions(String trackId) =>
       '/api/v1/lyrics/tracks/$trackId/versions';
   static String trackLyricsVersionItem(String trackId, String lyricsId) =>

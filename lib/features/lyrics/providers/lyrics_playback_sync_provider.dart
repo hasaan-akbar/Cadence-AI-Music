@@ -74,27 +74,49 @@ class LyricsPlaybackSyncProvider extends ChangeNotifier {
   }
 
   /// Updates the active track [LyricsModel] and rebuilds the `O(log n)` timing
-  /// index without emitting a duplicate notification when driven by a parent
-  /// facade (`notify: false`).
+  /// index only when the underlying lyrics payload actually changed, without
+  /// emitting a duplicate notification when driven by a parent facade
+  /// (`notify: false`).
   void setTrackLyrics(
     LyricsModel? lyrics, {
     Duration? initialPosition,
     bool notify = true,
   }) {
+    final canReuseIndex =
+        !_syncingUserLyrics &&
+        lyrics != null &&
+        _attachedLyrics != null &&
+        _isSameTimingSource(_attachedLyrics!, lyrics);
+
     _attachedLyrics = lyrics;
     _syncingUserLyrics = false;
+
     if (lyrics == null || lyrics.lines.isEmpty) {
       _timingIndex = LyricsTimingIndex.empty();
-    } else {
+      _resetSyncState();
+    } else if (!canReuseIndex) {
       _timingIndex = _syncService.buildIndex(lyrics.lines);
+      _resetSyncState();
     }
-    _resetSyncState();
+
     if (initialPosition != null) {
       _applySync(initialPosition);
     }
     if (notify) {
       notifyListeners();
     }
+  }
+
+  static bool _isSameTimingSource(LyricsModel a, LyricsModel b) {
+    if (identical(a, b)) return true;
+    return a.trackId == b.trackId &&
+        a.lyricsId.isNotEmpty &&
+        a.lyricsId == b.lyricsId &&
+        a.isSynchronized == b.isSynchronized &&
+        a.isTranslation == b.isTranslation &&
+        a.timingStatus == b.timingStatus &&
+        a.lines.length == b.lines.length &&
+        a.updatedAt == b.updatedAt;
   }
 
   /// Attaches a Stage 6 [UserLyricsModel] for real-time synchronization

@@ -28,6 +28,18 @@ MULTILINGUAL_SAMPLES: dict[tuple[str, str | None], tuple[str, str, str]] = {
         "[Chorus]\nفاصلوں کے پار بھی یہ روشنی جگمگائی ہے",
         "rtl",
     ),
+    ("roman_ur", "Roman Urdu"): (
+        "Dooriyan",
+        "[Verse 1]\nRaat ki khamoshi mein teri yaad aayi hai\n"
+        "[Chorus]\nFaaslon ke paar bhi yeh roshni jagmagayi hai",
+        "ltr",
+    ),
+    ("ps", "Pashto"): (
+        "د شپې سندره",
+        "[Verse 1]\nد شپې په خاموشۍ کې ستا یادونه راځي\n"
+        "[Chorus]\nزما زړه کې ستا د مینې رڼا تل پاتې ده",
+        "rtl",
+    ),
     ("hi", "Devanagari"): (
         "दूरियाँ",
         "[Verse 1]\nरात की खामोशी में तेरी याद आती है\n[Chorus]\nदूरियों के पार भी यह रोशनी जगमगाती है",
@@ -90,8 +102,21 @@ def test_language_registry_endpoint_and_validation(
     assert res.status_code == 200
     items = res.json()["data"]
     codes = {item["code"] for item in items}
-    assert codes == {"en", "ur", "hi", "ar", "pa", "es", "fr", "de", "tr", "pt"}
-    assert len(SUPPORTED_LANGUAGES) == 10
+    assert codes == {
+        "en",
+        "ur",
+        "roman_ur",
+        "hi",
+        "pa",
+        "ps",
+        "ar",
+        "es",
+        "fr",
+        "de",
+        "tr",
+        "pt",
+    }
+    assert len(SUPPORTED_LANGUAGES) == 12
 
     # Valid multi-script Punjabi resolution.
     pa_guru, guru_script = resolve_language_and_script("pa", "Gurmukhi")

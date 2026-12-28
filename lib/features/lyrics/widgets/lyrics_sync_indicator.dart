@@ -1,13 +1,37 @@
 import 'package:flutter/material.dart';
 
-/// Compact badge indicating synchronized vs static lyrics display (SRS FR-LYR-10).
+/// Compact badge indicating live synchronized, estimated synchronized, or
+/// plain unsynchronized lyrics display (SRS FR-LYR-10, Stage 10.7).
 class LyricsSyncIndicator extends StatelessWidget {
-  const LyricsSyncIndicator({super.key, this.isSynced = false});
+  const LyricsSyncIndicator({
+    super.key,
+    this.isSynced = false,
+    this.isEstimated = false,
+  });
 
   final bool isSynced;
+  final bool isEstimated;
 
   @override
   Widget build(BuildContext context) {
+    final String label;
+    final IconData icon;
+    final Color accentColor;
+
+    if (isSynced && isEstimated) {
+      label = 'Estimated sync';
+      icon = Icons.schedule_rounded;
+      accentColor = const Color(0xFFADC6FF);
+    } else if (isSynced) {
+      label = 'Synced';
+      icon = Icons.graphic_eq_rounded;
+      accentColor = const Color(0xFFD0BCFF);
+    } else {
+      label = 'Timing unavailable';
+      icon = Icons.notes_rounded;
+      accentColor = const Color(0xFF958EA0);
+    }
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
@@ -15,21 +39,17 @@ class LyricsSyncIndicator extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(
           color: isSynced
-              ? const Color(0xFFD0BCFF).withValues(alpha: 0.35)
+              ? accentColor.withValues(alpha: 0.40)
               : const Color(0xFF494454),
         ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            isSynced ? Icons.graphic_eq_rounded : Icons.article_outlined,
-            size: 13,
-            color: isSynced ? const Color(0xFFD0BCFF) : const Color(0xFFCBC3D7),
-          ),
+          Icon(icon, size: 13, color: accentColor),
           const SizedBox(width: 5),
           Text(
-            isSynced ? 'Synced Lyrics' : 'Static Lyrics',
+            label,
             style: TextStyle(
               color: isSynced
                   ? const Color(0xFFE4E1EE)

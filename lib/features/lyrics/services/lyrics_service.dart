@@ -38,6 +38,21 @@ class LyricsService {
     return _unwrapData(response);
   }
 
+  /// Requests Stage 10.5 multilingual translation of an eligible lyrics variant
+  /// via the Dart Shelf backend (`POST /api/v1/lyrics/translate`).
+  Future<Map<String, dynamic>> translateLyrics({
+    required Map<String, dynamic> payload,
+    required String accessToken,
+  }) async {
+    final response = await _apiClient.post(
+      ApiEndpoints.translateLyrics,
+      body: payload,
+      headers: ApiClient.bearerHeaders(accessToken),
+      receiveTimeout: const Duration(seconds: 55),
+    );
+    return _unwrapData(response);
+  }
+
   /// Requests song identification and authorized lyrics retrieval via the
   /// Dart Shelf backend (`POST /api/v1/lyrics/identify`).
   Future<Map<String, dynamic>> identifyLyrics({
@@ -62,17 +77,22 @@ class LyricsService {
   Future<Map<String, dynamic>?> fetchLyrics(
     String trackId, {
     String? mode,
+    String? displayLanguage,
     String? accessToken,
   }) async {
     final normalizedId = trackId.trim();
     if (normalizedId.isEmpty) return null;
 
+    final query = <String, String>{
+      if (mode != null && mode.trim().isNotEmpty) 'mode': mode.trim(),
+      if (displayLanguage != null && displayLanguage.trim().isNotEmpty)
+        'displayLanguage': displayLanguage.trim(),
+    };
+
     try {
       final response = await _apiClient.get(
         ApiEndpoints.trackLyrics(normalizedId),
-        queryParameters: (mode != null && mode.trim().isNotEmpty)
-            ? <String, String>{'mode': mode.trim()}
-            : null,
+        queryParameters: query.isNotEmpty ? query : null,
         headers: (accessToken != null && accessToken.isNotEmpty)
             ? ApiClient.bearerHeaders(accessToken)
             : null,
@@ -84,6 +104,28 @@ class LyricsService {
       }
       rethrow;
     }
+  }
+
+  /// Lists all saved shared display-language variants for [trackId]
+  /// (`GET /api/v1/lyrics/tracks/<trackId>/variants`).
+  Future<List<Map<String, dynamic>>> listTrackVariants({
+    required String trackId,
+    String? accessToken,
+  }) async {
+    final normalizedId = trackId.trim();
+    if (normalizedId.isEmpty) return const <Map<String, dynamic>>[];
+    final response = await _apiClient.get(
+      ApiEndpoints.trackLyricsVariants(normalizedId),
+      headers: (accessToken != null && accessToken.isNotEmpty)
+          ? ApiClient.bearerHeaders(accessToken)
+          : null,
+    );
+    final data = _unwrapData(response);
+    final raw = data['variants'];
+    if (raw is List) {
+      return raw.whereType<Map<String, dynamic>>().toList(growable: false);
+    }
+    return const <Map<String, dynamic>>[];
   }
 
   /// Lists personal lyric versions owned by the signed-in user for [trackId]

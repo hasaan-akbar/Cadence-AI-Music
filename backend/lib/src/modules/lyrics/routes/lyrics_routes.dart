@@ -18,6 +18,13 @@ class LyricsRoutes {
       verifyToken: sessionService.verifyBearerToken,
     );
 
+    router.post('/translate', (Request request) {
+      final guarded = const Pipeline()
+          .addMiddleware(authGuard)
+          .addHandler(controller.translateLyrics);
+      return guarded(request);
+    });
+
     router.post('/transliterate', (Request request) {
       final guarded = const Pipeline()
           .addMiddleware(authGuard)
@@ -94,6 +101,8 @@ class LyricsRoutes {
           .addHandler((req) => controller.savePersonalVersion(req, trackId));
       return guarded(request);
     });
+
+    router.get('/tracks/<trackId>/variants', controller.listTrackVariants);
 
     router.get('/tracks/<trackId>', controller.getTrackLyrics);
 

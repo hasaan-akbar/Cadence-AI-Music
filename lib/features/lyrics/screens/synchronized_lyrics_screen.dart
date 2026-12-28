@@ -9,6 +9,8 @@ import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/duration_utils.dart';
 import '../../../core/widgets/app_empty_state.dart';
+import '../../../shared/enums/music_language.dart';
+import '../../../shared/enums/playback_status.dart';
 import '../../music_player/models/playback_state_model.dart';
 import '../../music_player/models/track_model.dart';
 import '../../music_player/providers/player_provider.dart';
@@ -17,6 +19,7 @@ import '../../playlists/widgets/playlist_cover.dart';
 import '../models/lyrics_line_model.dart';
 import '../models/lyrics_model.dart';
 import '../providers/lyrics_provider.dart';
+import '../services/track_lyrics_context_analyzer.dart';
 import '../widgets/lyrics_line_widget.dart';
 import '../widgets/lyrics_sync_indicator.dart';
 import '../widgets/lyrics_translation_button.dart';
@@ -61,10 +64,12 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
   String? _boundTrackId;
   int _lastScrolledIndex = -1;
   int _autoScrollToken = 0;
-  int _activeTabIndex = 0; // 0 = Synced Lyrics, 1 = Track & Notes
+  int _activeTabIndex = 0; // 0 = Lyrics, 1 = Track & Notes
   bool _userManualScroll = false;
   bool _isProgrammaticScroll = false;
   double? _draggingSliderMs;
+  Duration? _lastSyncedPosition;
+  PlaybackStatus? _lastSyncedStatus;
 
   @override
   void dispose() {
@@ -87,6 +92,8 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
     if (_boundTrackId != resolvedTrackId) {
       _boundTrackId = resolvedTrackId;
       _lastScrolledIndex = -1;
+      _lastSyncedPosition = null;
+      _lastSyncedStatus = null;
       _autoScrollToken++;
       _userManualScroll = false;
       _isProgrammaticScroll = false;
@@ -120,14 +127,19 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
         lyricsProvider.lyrics!.trackId == resolvedTrackId &&
         lyricsProvider.isSynchronized) {
       final status = playerProvider?.state.status;
-      // Keep active line and playback status synchronized cleanly.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (status != null) {
-          lyricsProvider.onPlaybackStatusChanged(status);
-        }
-        lyricsProvider.syncToPosition(position);
-      });
+      if (_lastSyncedPosition != position || _lastSyncedStatus != status) {
+        _lastSyncedPosition = position;
+        _lastSyncedStatus = status;
+        // Keep active line and playback status synchronized without scheduling
+        // redundant post-frame callbacks when playback state has not changed.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (status != null) {
+            lyricsProvider.onPlaybackStatusChanged(status);
+          }
+          lyricsProvider.syncToPosition(position);
+        });
+      }
     }
   }
 
@@ -326,7 +338,7 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
       backgroundColor: _bgLowest.withValues(alpha: 0.90),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      toolbarHeight: 60,
+      toolbarHeight: 64,
       titleSpacing: 0,
       leading: IconButton(
         key: const Key('lyrics_dismiss_button'),
@@ -341,19 +353,41 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'NOW PLAYING',
-            style: TextStyle(
-              color: _primaryViolet,
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.2,
-            ),
+          Row(
+            children: [
+              const Text(
+                'NOW PLAYING',
+                style: TextStyle(
+                  color: _primaryViolet,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              if (lyricsProvider.lyrics != null) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    lyricsProvider.isShowingTranslatedVariant
+                        ? '${lyricsProvider.lyrics!.language.displayName} • Translated'
+                        : lyricsProvider.lyrics!.language.displayName,
+                    key: const Key('lyrics_header_language'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: _secondaryBlue,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
           Text(
             track?.title.isNotEmpty == true
                 ? track!.title
-                : 'Synchronized Lyrics',
+                : 'Lyrics',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
@@ -362,6 +396,18 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
               fontWeight: FontWeight.w600,
             ),
           ),
+          if (track != null && track.artistName.trim().isNotEmpty)
+            Text(
+              track.artistName.trim(),
+              key: const Key('lyrics_header_artist'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: _textSecondary,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
         ],
       ),
       actions: [
@@ -464,47 +510,116 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
     required TrackModel? track,
   }) {
     final hasTranslations = lyrics?.hasTranslations ?? false;
+    final canAiTranslate = lyricsProvider.canTranslateCurrentLyrics;
+    final isShowingAiTranslation = lyricsProvider.isShowingTranslatedVariant;
     final isUrduTrack = lyrics?.language.code == 'ur';
     final hasRoman = (lyrics?.hasRomanTransliteration ?? false) || isUrduTrack;
     final translationLang =
         lyrics?.translationLanguage?.trim().toUpperCase() ?? 'DUAL';
+    final translateButtonLabel = lyricsProvider.isTranslatingLyrics
+        ? 'Translating...'
+        : (isShowingAiTranslation && lyrics != null
+              ? lyrics.language.displayName
+              : 'Translate');
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              LyricsTranslationButton(
-                key: const Key('lyrics_translate_toggle'),
-                isEnabled: lyricsProvider.showDualTranslation,
-                isAvailable: hasTranslations,
-                onPressed: () => lyricsProvider.toggleDualTranslation(),
-              ),
-              if (lyricsProvider.showDualTranslation && hasTranslations) ...[
-                const SizedBox(width: 8),
-                Container(
-                  key: const Key('lyrics_translation_badge'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  LyricsTranslationButton(
+                    key: const Key('lyrics_translate_toggle'),
+                    isEnabled:
+                        lyricsProvider.showDualTranslation ||
+                        isShowingAiTranslation,
+                    isAvailable: hasTranslations || canAiTranslate,
+                    label: translateButtonLabel,
+                    onPressed: () {
+                      if (hasTranslations) {
+                        lyricsProvider.toggleDualTranslation();
+                      } else if (lyrics != null &&
+                          !lyricsProvider.isTranslatingLyrics) {
+                        _openTranslateLanguageSheet(
+                          context,
+                          lyricsProvider: lyricsProvider,
+                          lyrics: lyrics,
+                        );
+                      }
+                    },
                   ),
-                  decoration: BoxDecoration(
-                    color: _surfaceContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '$translationLang • Dual',
-                    style: const TextStyle(
-                      color: _secondaryBlue,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
+                  if (lyricsProvider.showDualTranslation && hasTranslations)
+                    Container(
+                      key: const Key('lyrics_translation_badge'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _surfaceContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '$translationLang • Dual',
+                        style: const TextStyle(
+                          color: _secondaryBlue,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ],
-              const Spacer(),
+                  if (isShowingAiTranslation &&
+                      lyrics != null &&
+                      lyrics.hasEstimatedTimestamps)
+                    Container(
+                      key: const Key('lyrics_estimated_sync_badge'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _surfaceContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'Estimated sync',
+                        style: TextStyle(
+                          color: _outline,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  if (isShowingAiTranslation &&
+                      lyricsProvider.originalLyricsBeforeTranslation != null)
+                    ActionChip(
+                      key: const Key('lyrics_switch_original_button'),
+                      label: const Text('Original'),
+                      onPressed: () =>
+                          lyricsProvider.switchBackToOriginalLyrics(),
+                      backgroundColor: _surfaceContainer,
+                      labelStyle: const TextStyle(
+                        color: _secondaryBlue,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      side: BorderSide(
+                        color: _secondaryBlue.withValues(alpha: 0.45),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                ],
+              ),
               Material(
                 color: _surfaceContainer,
                 borderRadius: BorderRadius.circular(999),
@@ -552,6 +667,58 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
               ),
             ],
           ),
+          if (lyricsProvider.isTranslatingLyrics) ...[
+            const SizedBox(height: 8),
+            const LinearProgressIndicator(
+              key: Key('lyrics_translating_progress'),
+              minHeight: 2,
+              color: _primaryViolet,
+              backgroundColor: _surfaceContainer,
+            ),
+          ],
+          if (lyricsProvider.lyricsTranslationError != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              key: const Key('lyrics_translation_error_banner'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: _surfaceHigh,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: const Color(0xFFFFB4AB).withValues(alpha: 0.45),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    size: 16,
+                    color: Color(0xFFFFB4AB),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      lyricsProvider.lyricsTranslationError!,
+                      style: const TextStyle(
+                        color: _textPrimary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: _textSecondary,
+                    ),
+                    onPressed: lyricsProvider.clearTranslationError,
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (hasRoman || hasTranslations) ...[
             const SizedBox(height: 8),
             SingleChildScrollView(
@@ -631,7 +798,7 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
                     icon: Icons.graphic_eq_rounded,
                     label: (lyrics?.hasReliableTimestamps ?? true)
                         ? 'Synced Lyrics'
-                        : 'Static Lyrics',
+                        : 'Lyrics',
                     selected: _activeTabIndex == 0,
                     onTap: () => setState(() => _activeTabIndex = 0),
                   ),
@@ -973,60 +1140,66 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
           child: SingleChildScrollView(
             key: const Key('synchronized_lyrics_scroll_view'),
             controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 140),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (lyrics.narrativeSummary != null ||
-                    lyrics.isAiGenerated ||
-                    !isSynced) ...[
-                  _buildNarrativeBanner(lyrics: lyrics, isSynced: isSynced),
-                  const SizedBox(height: 16),
-                ],
-                for (var i = 0; i < lyrics.lines.length; i++)
-                  KeyedSubtree(
-                    key: _lineKeys[i],
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: LyricsLineWidget(
-                        key: Key('lyrics_line_$i'),
-                        line: lyrics.lines[i],
-                        isActive: isSynced && i == activeIdx,
-                        isUpcoming: isSynced && i == nextIdx && i != activeIdx,
-                        isPast: isSynced && activeIdx >= 0 && i < activeIdx,
-                        isSynchronized: isSynced,
-                        showTranslation: lyricsProvider.showDualTranslation,
-                        outputMode: lyricsProvider.outputMode,
-                        lineProgress: (isSynced && i == activeIdx)
-                            ? lyricsProvider.activeLineProgress
-                            : 0.0,
-                        fontScale: lyricsProvider.fontScale,
-                        overrideRomanText: lyricsProvider.derivedRomanLineAt(i),
-                        textDirection:
-                            (lyricsProvider.outputMode ==
-                                    LyricsOutputMode.source &&
-                                (lyrics.language.code == 'ur' ||
-                                    lyrics.language.code == 'ar'))
-                            ? TextDirection.rtl
-                            : TextDirection.ltr,
-                        onTap: (isSynced && playerProvider != null)
-                            ? () {
-                                setState(() => _userManualScroll = false);
-                                _lastScrolledIndex = -1;
-                                playerProvider.seek(
-                                  lyrics.lines[i].startDuration,
-                                );
-                                _scheduleAutoScrollIfNeeded(
-                                  i,
-                                  true,
-                                  force: true,
-                                );
-                              }
-                            : null,
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 140),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (lyrics.narrativeSummary != null ||
+                        lyrics.isAiGenerated ||
+                        !isSynced) ...[
+                      _buildNarrativeBanner(lyrics: lyrics, isSynced: isSynced),
+                      const SizedBox(height: 16),
+                    ],
+                    for (var i = 0; i < lyrics.lines.length; i++)
+                      KeyedSubtree(
+                        key: _lineKeys[i],
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: LyricsLineWidget(
+                            key: Key('lyrics_line_$i'),
+                            line: lyrics.lines[i],
+                            isActive: isSynced && i == activeIdx,
+                            isUpcoming:
+                                isSynced && i == nextIdx && i != activeIdx,
+                            isPast: isSynced && activeIdx >= 0 && i < activeIdx,
+                            isSynchronized: isSynced,
+                            showTranslation: lyricsProvider.showDualTranslation,
+                            outputMode: lyricsProvider.outputMode,
+                            lineProgress: (isSynced && i == activeIdx)
+                                ? lyricsProvider.activeLineProgress
+                                : 0.0,
+                            fontScale: lyricsProvider.fontScale,
+                            overrideRomanText:
+                                lyricsProvider.derivedRomanLineAt(i),
+                            textDirection:
+                                (lyricsProvider.outputMode ==
+                                        LyricsOutputMode.source &&
+                                    lyrics.language.isRtl)
+                                ? TextDirection.rtl
+                                : TextDirection.ltr,
+                            onTap: (isSynced && playerProvider != null)
+                                ? () {
+                                    setState(() => _userManualScroll = false);
+                                    _lastScrolledIndex = -1;
+                                    playerProvider.seek(
+                                      lyrics.lines[i].startDuration,
+                                    );
+                                    _scheduleAutoScrollIfNeeded(
+                                      i,
+                                      true,
+                                      force: true,
+                                    );
+                                  }
+                                : null,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-              ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -1067,10 +1240,12 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
     final body = lyrics.narrativeSummary?.trim().isNotEmpty == true
         ? lyrics.narrativeSummary!.trim()
         : (!isSynced
-              ? 'Timestamps are not available for this track. Displaying static lyrics mode.'
-              : (lyrics.isAiGenerated
-                    ? 'Generated automatically — you can edit and save a personal corrected version anytime.'
-                    : 'Tap any lyric line to jump playback directly to that timestamp.'));
+              ? 'Synchronization timestamps are unavailable for this track. Displaying plain lyrics.'
+              : (lyrics.hasEstimatedTimestamps
+                    ? 'Synchronization timing is estimated from the original lyrics timeline.'
+                    : (lyrics.isAiGenerated
+                          ? 'Generated automatically — you can edit and save a personal corrected version anytime.'
+                          : 'Tap any lyric line to jump playback directly to that timestamp.')));
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -1177,7 +1352,10 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
                         ),
                       ),
                     ),
-                    LyricsSyncIndicator(isSynced: lyrics.hasReliableTimestamps),
+                    LyricsSyncIndicator(
+                      isSynced: lyrics.hasReliableTimestamps,
+                      isEstimated: lyrics.hasEstimatedTimestamps,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -1664,6 +1842,146 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
         );
       },
     );
+  }
+
+  Future<void> _openTranslateLanguageSheet(
+    BuildContext context, {
+    required LyricsProvider lyricsProvider,
+    required LyricsModel lyrics,
+  }) async {
+    final currentDisplayCode = (lyrics.displayLanguage ?? lyrics.language.code)
+        .trim()
+        .toLowerCase();
+    final targetLanguages = TrackLyricsContextAnalyzer.supportedLanguageCodes
+        .where((code) => code != currentDisplayCode)
+        .map(MusicLanguage.tryFromCode)
+        .whereType<MusicLanguage>()
+        .toList(growable: false);
+
+    final selectedCode = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _surfaceHigh,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.translate_rounded,
+                      size: 18,
+                      color: _primaryViolet,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Translate Lyrics',
+                        style: TextStyle(
+                          color: _textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      lyrics.language.displayName,
+                      style: const TextStyle(
+                        color: _outline,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (lyricsProvider.isShowingTranslatedVariant &&
+                    lyricsProvider.originalLyricsBeforeTranslation != null) ...[
+                  ListTile(
+                    key: const Key('translate_option_original'),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    leading: const Icon(
+                      Icons.undo_rounded,
+                      color: _secondaryBlue,
+                    ),
+                    title: const Text(
+                      'Switch back to Original',
+                      style: TextStyle(
+                        color: _secondaryBlue,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onTap: () => Navigator.of(sheetContext).pop('__original__'),
+                  ),
+                  const Divider(color: Color(0xFF34343E), height: 12),
+                ],
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: targetLanguages.length,
+                    separatorBuilder: (_, _) => const Divider(
+                      color: Color(0xFF28283F),
+                      height: 1,
+                    ),
+                    itemBuilder: (_, index) {
+                      final lang = targetLanguages[index];
+                      return ListTile(
+                        key: Key('translate_option_${lang.code}'),
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                        ),
+                        title: Text(
+                          lang.displayName,
+                          style: const TextStyle(
+                            color: _textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: lang.nativeName != lang.displayName
+                            ? Text(
+                                lang.nativeName,
+                                style: const TextStyle(
+                                  color: _textSecondary,
+                                  fontSize: 12,
+                                ),
+                              )
+                            : null,
+                        trailing: lang.isRtl
+                            ? const Text(
+                                'RTL',
+                                style: TextStyle(
+                                  color: _outline,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              )
+                            : null,
+                        onTap: () => Navigator.of(sheetContext).pop(lang.code),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (selectedCode == null || !mounted) return;
+    if (selectedCode == '__original__') {
+      lyricsProvider.switchBackToOriginalLyrics();
+      return;
+    }
+    unawaited(lyricsProvider.translateCurrentLyrics(selectedCode));
   }
 
   static T? _watchOptional<T>(BuildContext context) {

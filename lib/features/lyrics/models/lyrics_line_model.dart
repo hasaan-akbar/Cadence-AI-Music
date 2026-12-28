@@ -8,6 +8,7 @@ class LyricsLineModel {
     this.translation,
     this.confidence,
     this.timingStale = false,
+    this.timestampSource,
   });
 
   final int startTimeMs;
@@ -21,7 +22,13 @@ class LyricsLineModel {
   /// re-stamping its synchronization timestamp (SRS §6.3).
   final bool timingStale;
 
+  /// Stage 10.6 timestamp provenance (`original`, `estimated_from_original`,
+  /// `unavailable`).
+  final String? timestampSource;
+
   bool get hasTimestamp => startTimeMs > 0 || endTimeMs > 0;
+  bool get isEstimatedTimestamp =>
+      timestampSource == 'estimated_from_original';
   bool get hasRoman => romanText != null && romanText!.trim().isNotEmpty;
   bool get hasTranslation =>
       translation != null && translation!.trim().isNotEmpty;
@@ -41,6 +48,7 @@ class LyricsLineModel {
     String? translation,
     double? confidence,
     bool? timingStale,
+    String? timestampSource,
   }) {
     return LyricsLineModel(
       startTimeMs: startTimeMs ?? this.startTimeMs,
@@ -50,19 +58,24 @@ class LyricsLineModel {
       translation: translation ?? this.translation,
       confidence: confidence ?? this.confidence,
       timingStale: timingStale ?? this.timingStale,
+      timestampSource: timestampSource ?? this.timestampSource,
     );
   }
 
   factory LyricsLineModel.fromMap(Map<String, dynamic> map) {
     final rawConf = map['confidence'];
     return LyricsLineModel(
-      startTimeMs: (map['startTimeMs'] as num?)?.toInt() ?? 0,
-      endTimeMs: (map['endTimeMs'] as num?)?.toInt() ?? 0,
+      startTimeMs:
+          ((map['startTimeMs'] ?? map['start_time_ms']) as num?)?.toInt() ?? 0,
+      endTimeMs:
+          ((map['endTimeMs'] ?? map['end_time_ms']) as num?)?.toInt() ?? 0,
       text: map['text'] as String? ?? '',
       romanText: map['romanText'] as String?,
       translation: map['translation'] as String?,
       confidence: rawConf is num ? rawConf.toDouble().clamp(0.0, 1.0) : null,
       timingStale: map['timingStale'] as bool? ?? false,
+      timestampSource:
+          (map['timestampSource'] ?? map['timestamp_source']) as String?,
     );
   }
 
@@ -75,6 +88,7 @@ class LyricsLineModel {
       if (translation != null) 'translation': translation,
       if (confidence != null) 'confidence': confidence,
       if (timingStale) 'timingStale': true,
+      if (timestampSource != null) 'timestampSource': timestampSource,
     };
   }
 }

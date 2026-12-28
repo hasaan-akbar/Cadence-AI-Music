@@ -44,12 +44,55 @@ class LyricsLineWidget extends StatelessWidget {
   static const Color _secondaryBlue = Color(0xFFADC6FF);
   static const Color _textPrimary = Color(0xFFE4E1EE);
   static const Color _textSecondary = Color(0xFFCBC3D7);
+  static final RegExp _sectionHeaderRe = RegExp(r'^\[([^\[\]]{1,48})\]$');
 
   @override
   Widget build(BuildContext context) {
     final primaryText = _resolvePrimaryText();
     final secondaryText = _resolveSecondaryText();
     final isRtl = textDirection == TextDirection.rtl;
+
+    // Render bracketed structural section markers (e.g., [Verse 1], [Chorus])
+    // as clean Neo Note section headers without altering line indices.
+    final sectionMatch = _sectionHeaderRe.firstMatch(primaryText.trim());
+    if (sectionMatch != null && !line.hasTimestamp) {
+      final sectionLabel = sectionMatch.group(1)!.trim();
+      return RepaintBoundary(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 4, left: 6, right: 6),
+          child: Directionality(
+            textDirection: textDirection,
+            child: Row(
+              mainAxisAlignment: isRtl
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.start,
+              children: [
+                Container(
+                  width: 3,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: _primaryViolet.withValues(alpha: 0.75),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    sectionLabel.toUpperCase(),
+                    style: TextStyle(
+                      color: _primaryViolet,
+                      fontSize: (11.5 * fontScale).clamp(10.0, 16.0),
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     final double opacity;
     final Color primaryColor;
@@ -183,20 +226,23 @@ class LyricsLineWidget extends StatelessWidget {
                   ),
                   if (secondaryText != null) ...[
                     const SizedBox(height: 5),
-                    Text(
-                      secondaryText,
-                      softWrap: true,
-                      textAlign: isRtl ? TextAlign.right : TextAlign.left,
-                      style: TextStyle(
-                        color: isActive ? _secondaryFixed : _secondaryBlue,
-                        fontSize: (isActive ? 14.5 : 12.5) * fontScale,
-                        fontStyle: isActive
-                            ? FontStyle.italic
-                            : FontStyle.normal,
-                        fontWeight: isActive
-                            ? FontWeight.w500
-                            : FontWeight.w400,
-                        height: 1.38,
+                    Directionality(
+                      textDirection: textDirection,
+                      child: Text(
+                        secondaryText,
+                        softWrap: true,
+                        textAlign: isRtl ? TextAlign.right : TextAlign.left,
+                        style: TextStyle(
+                          color: isActive ? _secondaryFixed : _secondaryBlue,
+                          fontSize: (isActive ? 14.5 : 12.5) * fontScale,
+                          fontStyle: isActive
+                              ? FontStyle.italic
+                              : FontStyle.normal,
+                          fontWeight: isActive
+                              ? FontWeight.w500
+                              : FontWeight.w400,
+                          height: 1.38,
+                        ),
                       ),
                     ),
                   ],

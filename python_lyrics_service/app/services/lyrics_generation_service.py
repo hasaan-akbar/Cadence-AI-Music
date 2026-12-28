@@ -38,11 +38,14 @@ from app.providers.base_generation_provider import (
     GenerationProviderUnavailableError,
 )
 from app.schemas.generation import (
+    GeneratedLyricsLine,
+    GeneratedLyricsSection,
     LyricsGenerationMetadata,
     LyricsGenerationRequest,
     LyricsGenerationResponse,
     LyricsGenerationStatus,
     LyricsLength,
+    normalize_section_type,
 )
 
 logger = logging.getLogger("cadence.lyrics.generation")
@@ -155,7 +158,11 @@ class LyricsGenerationService:
         # 1. Enforce copyright and artist-imitation policy before any provider call.
         check_originality_policy(request)
 
-        lang_def, script_def = resolve_language_and_script(request.language, request.script)
+        lang_def, script_def = resolve_language_and_script(
+            request.display_language or request.language,
+            request.script,
+        )
+        source_lang_code = request.source_language or lang_def.code
         now = datetime.now(UTC)
 
         # 2. Return honest unavailable state when AI provider credentials are missing.
@@ -268,7 +275,7 @@ class LyricsGenerationService:
                 message="The AI model returned empty or unusable lyrics output.",
             )
 
-        title, normalized_lyrics, sections = parsed
+        title, normalized_lyrics, structured_sections, section_titles = parsed
         validation = validate_multilingual_text(
             normalized_lyrics,
             language=lang_def,
@@ -293,6 +300,10 @@ class LyricsGenerationService:
             status=LyricsGenerationStatus.GENERATED,
             title=title,
             lyrics=normalized_lyrics,
+            sections=structured_sections,
+            lyrics_type="original",
+            source_language=source_lang_code,
+            display_language=lang_def.code,
             genre=request.genre.value,
             mood=request.mood.value,
             language_code=lang_def.code,
@@ -300,13 +311,13 @@ class LyricsGenerationService:
             native_language_name=lang_def.native_name,
             script=script_def.name,
             text_direction=script_def.direction,
-            structure=sections,
+            structure=section_titles,
             provider=provider_result.provider,
             model=provider_result.model,
             generated_at=now,
             metadata=LyricsGenerationMetadata(
                 length=request.length,
-                section_count=len(sections),
+                section_count=len(structured_sections),
                 word_count=word_count,
                 policy_check_passed=True,
                 language_validation_status=validation.status,
@@ -336,9 +347,12 @@ class LyricsGenerationService:
             "Maintain consistent language throughout every section, avoid unintended English "
             "words in non-English lyrics, and preserve natural grammar, rhythm, and diacritics. "
             "Return strictly valid JSON with keys: "
-            '"title" (string in the requested language), '
-            '"lyrics" (string with [Section] headers on their own lines), '
-            'and "structure" (array of section header strings without brackets).'
+            '"title" (string in the requested display language) and '
+            '"sections" (non-empty array of objects, each with '
+            '"section_type" in ["intro","verse","pre_chorus","chorus","bridge",'
+            '"post_chorus","final_chorus","outro"], '
+            '"title" such as "Verse 1" or "Chorus", and '
+            '"lines" as a non-empty array of {"text": "..."} objects).'
         )
 
         sections_formatted = ", ".join(request.structure)
@@ -346,11 +360,17 @@ class LyricsGenerationService:
             f"Theme: {request.theme or 'Original expressive songwriting'}",
             f"Genre: {request.genre.value}",
             f"Mood: {request.mood.value}",
-            f"Language: {lang_def.name} ({lang_def.code} / {lang_def.native_name})",
+            f"Display Language (REQUIRED output language): {lang_def.name} "
+            f"({lang_def.code} / {lang_def.native_name})",
             f"Writing Script: {script_def.name} ({script_def.direction.upper()})",
             f"Target Length: {request.length.value} — {length_desc}",
             f"Requested Structure: {sections_formatted}",
         ]
+        if request.source_language and request.source_language != lang_def.code:
+            user_lines.append(
+                f"Song Cultural Origin Language: {request.source_language} "
+                f"(keep all output lines strictly in {lang_def.name} / {script_def.name})"
+            )
         if request.song_title:
             user_lines.append(f"Preferred Song Title: {request.song_title}")
         if request.style_description:
@@ -398,53 +418,129 @@ class LyricsGenerationService:
         *,
         raw_text: str,
         request: LyricsGenerationRequest,
-    ) -> tuple[str, str, list[str]] | None:
+    ) -> tuple[str, str, list[GeneratedLyricsSection], list[str]] | None:
         cleaned_raw = _CODE_FENCE_RE.sub("", raw_text.strip()).strip()
         if not cleaned_raw:
             return None
 
-        title = request.song_title or ""
-        lyrics_text = ""
-        parsed_structure: list[str] = []
-
         try:
             decoded: Any = json.loads(cleaned_raw)
         except ValueError:
-            decoded = None
-
-        if isinstance(decoded, dict):
-            raw_title = decoded.get("title")
-            if isinstance(raw_title, str) and raw_title.strip():
-                title = raw_title.strip()[:120]
-            raw_lyrics = decoded.get("lyrics")
-            if isinstance(raw_lyrics, str):
-                lyrics_text = raw_lyrics.strip()
-            raw_structure = decoded.get("structure")
-            if isinstance(raw_structure, list):
-                parsed_structure = [
-                    str(item).strip().strip("[]")
-                    for item in raw_structure
-                    if isinstance(item, str) and item.strip()
-                ]
-        elif "[" in cleaned_raw and "]" in cleaned_raw:
-            # Safe fallback when a model emits plain sectioned lyrics directly.
-            lyrics_text = cleaned_raw
-
-        if not lyrics_text:
+            # Stage 10.3: Invalid JSON must never be accepted as valid structured lyrics.
             return None
 
-        normalized_lyrics = self._normalize_lyrics_text(lyrics_text)
+        if not isinstance(decoded, dict):
+            return None
+
+        title = request.song_title or ""
+        raw_title = decoded.get("title")
+        if isinstance(raw_title, str) and raw_title.strip():
+            title = raw_title.strip()[:120]
+
+        structured_sections: list[GeneratedLyricsSection] = []
+
+        # 1. Preferred Stage 10.3 structured `sections` array.
+        raw_sections = decoded.get("sections")
+        if isinstance(raw_sections, list):
+            for idx, item in enumerate(raw_sections):
+                if not isinstance(item, dict):
+                    continue
+                sec_title = (
+                    str(
+                        item.get("title")
+                        or item.get("name")
+                        or item.get("type")
+                        or f"Section {idx + 1}"
+                    )
+                    .strip()
+                    .strip("[]")[:60]
+                )
+                sec_type = normalize_section_type(
+                    str(item.get("section_type") or item.get("type") or ""),
+                    sec_title,
+                )
+                raw_lines = item.get("lines")
+                if not isinstance(raw_lines, list):
+                    continue
+                valid_lines: list[GeneratedLyricsLine] = []
+                for line_item in raw_lines:
+                    if isinstance(line_item, dict):
+                        text = str(line_item.get("text", "")).strip()
+                    elif isinstance(line_item, str):
+                        text = line_item.strip()
+                    else:
+                        text = ""
+                    if text:
+                        valid_lines.append(GeneratedLyricsLine(text=text[:400]))
+                if valid_lines:
+                    structured_sections.append(
+                        GeneratedLyricsSection(
+                            section_type=sec_type,
+                            title=sec_title or sec_type.value.replace("_", " ").title(),
+                            lines=valid_lines,
+                        )
+                    )
+
+        # 2. Backward-compatible fallback for JSON payloads containing flat `lyrics`.
+        if not structured_sections:
+            raw_lyrics = decoded.get("lyrics")
+            if isinstance(raw_lyrics, str) and raw_lyrics.strip():
+                normalized_flat = self._normalize_lyrics_text(raw_lyrics.strip())
+                structured_sections = self._sections_from_flat_lyrics(normalized_flat)
+
+        if not structured_sections:
+            return None
+
+        normalized_lyrics = self._render_sections_to_lyrics(structured_sections)
         if not normalized_lyrics or len(normalized_lyrics) < 20:
             return None
 
         if len(normalized_lyrics) > _MAX_OUTPUT_CHARS:
             normalized_lyrics = normalized_lyrics[:_MAX_OUTPUT_CHARS].rstrip()
 
-        extracted_sections = self._extract_sections(normalized_lyrics)
-        final_sections = extracted_sections or parsed_structure or list(request.structure)
+        section_titles = [sec.title for sec in structured_sections]
         final_title = title.strip() or self._fallback_title(request.theme or "")
 
-        return final_title, normalized_lyrics, final_sections
+        return final_title, normalized_lyrics, structured_sections, section_titles
+
+    @staticmethod
+    def _sections_from_flat_lyrics(flat_lyrics: str) -> list[GeneratedLyricsSection]:
+        sections: list[GeneratedLyricsSection] = []
+        current_title: str | None = None
+        current_lines: list[GeneratedLyricsLine] = []
+
+        def _flush() -> None:
+            if current_lines:
+                label = (current_title or "Verse 1").strip()
+                sections.append(
+                    GeneratedLyricsSection(
+                        section_type=normalize_section_type(None, label),
+                        title=label[:60],
+                        lines=list(current_lines),
+                    )
+                )
+
+        for raw_line in flat_lyrics.split("\n"):
+            stripped = raw_line.strip()
+            if not stripped:
+                continue
+            header_match = _SECTION_HEADER_RE.match(stripped)
+            if header_match:
+                _flush()
+                current_title = header_match.group(1).strip()
+                current_lines = []
+            else:
+                current_lines.append(GeneratedLyricsLine(text=stripped[:400]))
+        _flush()
+        return sections
+
+    @staticmethod
+    def _render_sections_to_lyrics(sections: list[GeneratedLyricsSection]) -> str:
+        blocks: list[str] = []
+        for sec in sections:
+            lines = [f"[{sec.title}]", *(line.text for line in sec.lines)]
+            blocks.append("\n".join(lines))
+        return "\n\n".join(blocks).strip()
 
     @staticmethod
     def _normalize_lyrics_text(raw: str) -> str:
@@ -500,6 +596,10 @@ class LyricsGenerationService:
             status=status,
             title=request.song_title,
             lyrics=None,
+            sections=[],
+            lyrics_type="original",
+            source_language=request.source_language or lang_def.code,
+            display_language=lang_def.code,
             genre=request.genre.value,
             mood=request.mood.value,
             language_code=lang_def.code,

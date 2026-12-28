@@ -18,10 +18,12 @@ from app.providers.provider_factory import create_lyrics_provider
 from app.schemas.common import InternalStatusData, SuccessResponse
 from app.schemas.generation import LyricsGenerationRequest, LyricsGenerationResponse
 from app.schemas.lyrics import LyricsRequest, LyricsResponse
+from app.schemas.translation import LyricsTranslationRequest, LyricsTranslationResponse
 from app.schemas.transliteration import TransliterationRequest, TransliterationResponse
 from app.services.lyrics_cache import LyricsCache
 from app.services.lyrics_generation_service import LyricsGenerationService
 from app.services.lyrics_service import LyricsService
+from app.services.lyrics_translation_service import LyricsTranslationService
 from app.services.song_matcher import SongMatcher
 from app.services.transliteration.service import TransliterationService
 
@@ -62,6 +64,20 @@ def get_lyrics_generation_service(
         provider=provider,
         max_output_tokens=settings.lyrics_generation_max_output_tokens,
         temperature=settings.lyrics_generation_temperature,
+    )
+
+
+def get_lyrics_translation_service(
+    request: Request,
+    settings: Settings = Depends(get_app_settings),
+) -> LyricsTranslationService:
+    """Resolve the active Stage 10.5 LyricsTranslationService wired to app state."""
+    provider = getattr(request.app.state, "generation_provider", None)
+    if provider is None:
+        provider = create_generation_provider(settings)
+    return LyricsTranslationService(
+        provider=provider,
+        max_output_tokens=max(settings.lyrics_generation_max_output_tokens, 2048),
     )
 
 
@@ -163,6 +179,24 @@ async def generate_lyrics(
 ) -> SuccessResponse[LyricsGenerationResponse]:
     """Generate original structured song lyrics while enforcing copyright safeguards."""
     result = await service.generate_lyrics(payload)
+    return SuccessResponse(
+        data=result,
+        request_id=getattr(request.state, "request_id", None),
+    )
+
+
+@router.post(
+    "/lyrics/translate",
+    response_model=SuccessResponse[LyricsTranslationResponse],
+    summary="Translate eligible structured lyrics into another supported language",
+)
+async def translate_lyrics(
+    payload: LyricsTranslationRequest,
+    request: Request,
+    service: LyricsTranslationService = Depends(get_lyrics_translation_service),
+) -> SuccessResponse[LyricsTranslationResponse]:
+    """Translate eligible original/user lyrics while preserving section and line structure."""
+    result = await service.translate_lyrics(payload)
     return SuccessResponse(
         data=result,
         request_id=getattr(request.state, "request_id", None),

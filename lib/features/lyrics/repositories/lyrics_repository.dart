@@ -37,6 +37,19 @@ class LyricsRepository {
     return LyricsGenerationResultModel.fromMap(data);
   }
 
+  /// Translates an eligible lyrics variant into a target language via
+  /// `POST /api/v1/lyrics/translate` (Stage 10.5).
+  Future<LyricsModel> translateLyrics({
+    required Map<String, dynamic> payload,
+    required String accessToken,
+  }) async {
+    final data = await _service.translateLyrics(
+      payload: payload,
+      accessToken: accessToken,
+    );
+    return LyricsModel.fromMap(data);
+  }
+
   static const Set<String> _supportedPreferredLanguages = <String>{
     'en',
     'ur',
@@ -105,6 +118,35 @@ class LyricsRepository {
     );
     if (data == null) return null;
     return LyricsModel.fromMap(data);
+  }
+
+  /// Fetches a specific persisted Stage 10.4 display-language variant for
+  /// [trackId] (`GET /api/v1/lyrics/tracks/<trackId>?displayLanguage=<code>`).
+  Future<LyricsModel?> getLyricsVariantForTrack({
+    required String trackId,
+    required String displayLanguage,
+    LyricsOutputMode? mode,
+    String? accessToken,
+  }) async {
+    final data = await _service.fetchLyrics(
+      trackId,
+      mode: mode?.apiValue,
+      displayLanguage: displayLanguage,
+      accessToken: accessToken,
+    );
+    if (data == null) return null;
+    return LyricsModel.fromMap(data);
+  }
+
+  Future<List<LyricsModel>> listTrackVariants({
+    required String trackId,
+    String? accessToken,
+  }) async {
+    final raw = await _service.listTrackVariants(
+      trackId: trackId,
+      accessToken: accessToken,
+    );
+    return raw.map(LyricsModel.fromMap).toList(growable: false);
   }
 
   Future<List<LyricsVersionModel>> listPersonalVersions({

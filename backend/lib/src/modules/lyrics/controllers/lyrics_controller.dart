@@ -21,6 +21,22 @@ class LyricsController {
   final AuthSessionService sessionService;
   final UserLyricsService? userLyricsService;
 
+  /// `POST /api/v1/lyrics/translate` (strictly authenticated).
+  ///
+  /// Translates eligible lyrics into another supported language while preserving
+  /// musical structure and persisting each translated variant independently.
+  Future<Response> translateLyrics(Request request) async {
+    final userId = _requireUserId(request);
+    final body = await _readJsonObject(request);
+    final requestId = request.headers['x-request-id'];
+    final payload = await service.translateLyrics(
+      body: body,
+      userId: userId,
+      requestId: requestId,
+    );
+    return ApiResponse.ok(payload);
+  }
+
   /// `POST /api/v1/lyrics/transliterate` (strictly authenticated).
   ///
   /// Forwards Urdu ↔ Roman Urdu transliteration requests to the Python Lyrics
@@ -66,18 +82,33 @@ class LyricsController {
     return ApiResponse.ok(payload);
   }
 
-  /// `GET /api/v1/lyrics/tracks/<trackId>?mode=<source|roman|translation>`
+  /// `GET /api/v1/lyrics/tracks/<trackId>?mode=<source|roman|translation>&displayLanguage=<code|>&trackFingerprint=<fp>`
   ///
-  /// Optional Bearer JWT: guests receive canonical track lyrics; signed-in
-  /// users receive their latest personal version if one exists, otherwise
-  /// canonical lyrics. Invalid Bearer tokens return HTTP 401.
+  /// Optional Bearer JWT: guests receive canonical / shared AI track lyrics;
+  /// signed-in users receive their latest personal version if one exists,
+  /// otherwise matching display-language variant or canonical lyrics.
   Future<Response> getTrackLyrics(Request request, String trackId) async {
     final userId = await _resolveOptionalUserId(request);
-    final mode = request.url.queryParameters['mode'];
+    final q = request.url.queryParameters;
     final payload = await service.getTrackLyrics(
       trackId: trackId,
       userId: userId,
-      mode: mode,
+      mode: q['mode'],
+      displayLanguage: q['displayLanguage'] ?? q['display_language'],
+      trackFingerprint: q['trackFingerprint'] ?? q['track_fingerprint'],
+    );
+    return ApiResponse.ok(payload);
+  }
+
+  /// `GET /api/v1/lyrics/tracks/<trackId>/variants`
+  ///
+  /// Lists all saved shared display-language variants for [trackId] without
+  /// ever exposing any user's private personal lyrics.
+  Future<Response> listTrackVariants(Request request, String trackId) async {
+    final q = request.url.queryParameters;
+    final payload = await service.listTrackVariants(
+      trackId: trackId,
+      trackFingerprint: q['trackFingerprint'] ?? q['track_fingerprint'],
     );
     return ApiResponse.ok(payload);
   }

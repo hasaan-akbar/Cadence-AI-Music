@@ -271,6 +271,34 @@ class DatabaseIndexes {
       name: 'idx_lyrics_track_owner_updated',
       keys: <String, Object>{'trackId': 1, 'ownerId': 1, 'updatedAt': -1},
     ),
+    // Stage 10.4: Persistent AI lyrics & language-variant indexes.
+    const IndexDefinition(
+      collection: DatabaseCollections.lyrics,
+      name: 'idx_lyrics_variant_key_unique',
+      keys: <String, Object>{'variantKey': 1},
+      unique: true,
+      sparse: true,
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.lyrics,
+      name: 'idx_lyrics_track_display_lang_source',
+      keys: <String, Object>{
+        'trackId': 1,
+        'displayLanguage': 1,
+        'lyricsType': 1,
+        'lyricsSource': 1,
+      },
+    ),
+    const IndexDefinition(
+      collection: DatabaseCollections.lyrics,
+      name: 'idx_lyrics_fingerprint_display_lang',
+      keys: <String, Object>{
+        'trackFingerprint': 1,
+        'displayLanguage': 1,
+        'updatedAt': -1,
+      },
+      sparse: true,
+    ),
     const IndexDefinition(
       collection: DatabaseCollections.userLyrics,
       name: 'idx_user_lyrics_id_unique',
