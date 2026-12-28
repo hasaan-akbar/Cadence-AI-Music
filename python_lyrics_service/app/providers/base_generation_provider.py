@@ -45,6 +45,36 @@ class GenerationProviderResponseError(GenerationProviderError):
     """Raised when the AI provider returns malformed, blocked, or empty content."""
 
 
+class GenerationProviderInvalidRequestError(GenerationProviderResponseError):
+    """Raised when the AI provider rejects the request payload (HTTP 400)."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        provider: str,
+        error_code: str | None = None,
+        error_type: str | None = None,
+    ) -> None:
+        super().__init__(message, provider=provider)
+        self.error_code = error_code
+        self.error_type = error_type
+
+
+class GenerationProviderModelError(GenerationProviderResponseError):
+    """Raised when the configured AI model is unavailable, unsupported, or retired."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        provider: str,
+        error_code: str | None = None,
+    ) -> None:
+        super().__init__(message, provider=provider)
+        self.error_code = error_code
+
+
 @dataclass(frozen=True, slots=True)
 class GenerationPromptPayload:
     """Structured prompt & generation parameters passed to an AI provider."""

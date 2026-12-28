@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -23,6 +24,8 @@ from app.providers.base_generation_provider import (
     BaseGenerationProvider,
     GenerationPromptPayload,
     GenerationProviderAuthError,
+    GenerationProviderInvalidRequestError,
+    GenerationProviderModelError,
     GenerationProviderRateLimitError,
     GenerationProviderResponseError,
     GenerationProviderTimeoutError,
@@ -31,6 +34,23 @@ from app.providers.base_generation_provider import (
 )
 
 logger = logging.getLogger("cadence.lyrics.provider.generation")
+
+_SECRET_TOKEN_RE = re.compile(
+    r"(?:Bearer\s+\S+|gsk_[A-Za-z0-9_\-]+|sk-[A-Za-z0-9_\-]+|AIza[A-Za-z0-9_\-]+)",
+    flags=re.IGNORECASE,
+)
+_GROQ_REASONING_MODEL_PREFIXES: tuple[str, ...] = (
+    "openai/gpt-oss",
+    "qwen/qwen3",
+    "deepseek-r1",
+)
+_MIN_REASONING_COMPLETION_TOKENS = 2048
+_MAX_REASONING_COMPLETION_TOKENS = 4096
+
+
+def _is_groq_reasoning_model(model: str) -> bool:
+    lowered = model.strip().lower()
+    return any(lowered.startswith(prefix) for prefix in _GROQ_REASONING_MODEL_PREFIXES)
 
 
 class ProviderCircuitBreaker:
@@ -255,16 +275,7 @@ class OpenAiGenerationProvider(BaseGenerationProvider):
             "Accept": "application/json",
             "Authorization": f"Bearer {self._api_key}",
         }
-        body: dict[str, Any] = {
-            "model": self._model,
-            "temperature": prompt.temperature,
-            "max_tokens": prompt.max_output_tokens,
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {"role": "system", "content": prompt.system_instruction},
-                {"role": "user", "content": prompt.user_prompt},
-            ],
-        }
+        body = self._build_request_body(prompt)
 
         try:
             payload = await _post_json(
@@ -306,6 +317,18 @@ class OpenAiGenerationProvider(BaseGenerationProvider):
             raw_text=raw_text.strip(),
         )
 
+    def _build_request_body(self, prompt: GenerationPromptPayload) -> dict[str, Any]:
+        return {
+            "model": self._model,
+            "temperature": prompt.temperature,
+            "max_tokens": prompt.max_output_tokens,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": prompt.system_instruction},
+                {"role": "user", "content": prompt.user_prompt},
+            ],
+        }
+
 
 class GroqGenerationProvider(OpenAiGenerationProvider):
     """Groq OpenAI-compatible Chat Completions REST API provider."""
@@ -332,6 +355,34 @@ class GroqGenerationProvider(OpenAiGenerationProvider):
     @property
     def provider_name(self) -> str:
         return "groq"
+
+    def _build_request_body(self, prompt: GenerationPromptPayload) -> dict[str, Any]:
+        is_reasoning = _is_groq_reasoning_model(self._model)
+        max_completion_tokens = (
+            min(
+                _MAX_REASONING_COMPLETION_TOKENS,
+                max(prompt.max_output_tokens, _MIN_REASONING_COMPLETION_TOKENS),
+            )
+            if is_reasoning
+            else prompt.max_output_tokens
+        )
+        body: dict[str, Any] = {
+            "model": self._model,
+            "temperature": prompt.temperature,
+            "max_completion_tokens": max_completion_tokens,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": prompt.system_instruction},
+                {"role": "user", "content": prompt.user_prompt},
+            ],
+        }
+        if is_reasoning:
+            # Groq reasoning models (e.g. openai/gpt-oss-120b) spend completion
+            # tokens on internal thinking before emitting JSON. Low reasoning
+            # effort prevents token-budget exhaustion and HTTP 400
+            # `json_validate_failed` with empty `failed_generation`.
+            body["reasoning_effort"] = "low"
+        return body
 
 
 class DisabledGenerationProvider(BaseGenerationProvider):
@@ -420,6 +471,8 @@ async def _post_json(
             provider=provider_name,
         )
 
+    err_info = _extract_sanitized_provider_error(response) if response.status_code != 200 else {}
+
     if response.status_code in {401, 403}:
         logger.error(
             "AI generation provider rejected credentials.",
@@ -428,6 +481,7 @@ async def _post_json(
                     "event": "generation_auth_error",
                     "provider": provider_name,
                     "status_code": response.status_code,
+                    **err_info,
                 }
             },
         )
@@ -443,6 +497,7 @@ async def _post_json(
                     "event": "generation_auth_error",
                     "provider": provider_name,
                     "status_code": 400,
+                    **err_info,
                 }
             },
         )
@@ -460,12 +515,14 @@ async def _post_json(
                     "event": "generation_model_error",
                     "provider": provider_name,
                     "status_code": response.status_code,
+                    **err_info,
                 }
             },
         )
-        raise GenerationProviderResponseError(
+        raise GenerationProviderModelError(
             "Configured AI lyrics generation model is unavailable or unsupported by the provider.",
             provider=provider_name,
+            error_code=err_info.get("error_code"),
         )
     if response.status_code == 429:
         retry_after = _parse_retry_after(response.headers.get("retry-after"))
@@ -476,6 +533,7 @@ async def _post_json(
                     "event": "generation_rate_limited",
                     "provider": provider_name,
                     "retry_after_seconds": retry_after,
+                    **err_info,
                 }
             },
         )
@@ -483,6 +541,32 @@ async def _post_json(
             "AI lyrics generation provider rate limit exceeded.",
             provider=provider_name,
             retry_after_seconds=retry_after,
+        )
+    if response.status_code == 400:
+        logger.warning(
+            "AI generation provider rejected the request with HTTP 400.",
+            extra={
+                "extra_fields": {
+                    "event": "generation_invalid_request",
+                    "provider": provider_name,
+                    "status_code": 400,
+                    **err_info,
+                }
+            },
+        )
+        error_code = err_info.get("error_code")
+        if error_code == "json_validate_failed":
+            safe_msg = (
+                "AI lyrics generation provider could not format structured lyrics output. "
+                "Please try again."
+            )
+        else:
+            safe_msg = "AI lyrics generation request was rejected by the provider."
+        raise GenerationProviderInvalidRequestError(
+            safe_msg,
+            provider=provider_name,
+            error_code=error_code,
+            error_type=err_info.get("error_type"),
         )
     if response.status_code >= 500:
         logger.warning(
@@ -492,6 +576,7 @@ async def _post_json(
                     "event": "generation_upstream_5xx",
                     "provider": provider_name,
                     "status_code": response.status_code,
+                    **err_info,
                 }
             },
         )
@@ -507,6 +592,7 @@ async def _post_json(
                     "event": "generation_unexpected_status",
                     "provider": provider_name,
                     "status_code": response.status_code,
+                    **err_info,
                 }
             },
         )
@@ -571,6 +657,36 @@ def _is_unsupported_model_400(response: httpx.Response) -> bool:
     return "model" in msg and (
         "does not exist" in msg or "decommissioned" in msg or "not supported" in msg
     )
+
+
+def _extract_sanitized_provider_error(response: httpx.Response) -> dict[str, str]:
+    """Extract safe diagnostic fields from an upstream error response without secrets."""
+    info: dict[str, str] = {}
+    req_id = response.headers.get("x-request-id") or response.headers.get("request-id")
+    if req_id and req_id.strip():
+        info["provider_request_id"] = req_id.strip()[:128]
+
+    try:
+        payload = response.json()
+    except ValueError:
+        return info
+    if not isinstance(payload, dict):
+        return info
+    err = payload.get("error")
+    if not isinstance(err, dict):
+        return info
+
+    raw_type = err.get("type")
+    if isinstance(raw_type, str) and raw_type.strip():
+        info["error_type"] = raw_type.strip()[:80]
+    raw_code = err.get("code")
+    if isinstance(raw_code, str) and raw_code.strip():
+        info["error_code"] = raw_code.strip()[:80]
+    raw_msg = err.get("message")
+    if isinstance(raw_msg, str) and raw_msg.strip():
+        sanitized = _SECRET_TOKEN_RE.sub("[REDACTED]", raw_msg.strip())
+        info["error_message"] = sanitized[:300]
+    return info
 
 
 def _parse_retry_after(raw: str | None) -> int | None:

@@ -30,6 +30,8 @@ from app.providers.base_generation_provider import (
     GenerationPromptPayload,
     GenerationProviderAuthError,
     GenerationProviderError,
+    GenerationProviderInvalidRequestError,
+    GenerationProviderModelError,
     GenerationProviderRateLimitError,
     GenerationProviderResponseError,
     GenerationProviderTimeoutError,
@@ -222,6 +224,24 @@ class LyricsGenerationService:
                 status=LyricsGenerationStatus.PROVIDER_ERROR,
                 generated_at=now,
                 message="AI lyrics generation provider authentication failed.",
+            )
+        except GenerationProviderModelError as exc:
+            return self._failure_response(
+                request=request,
+                lang_def=lang_def,
+                script_def=script_def,
+                status=LyricsGenerationStatus.PROVIDER_ERROR,
+                generated_at=now,
+                message=exc.message,
+            )
+        except GenerationProviderInvalidRequestError as exc:
+            return self._failure_response(
+                request=request,
+                lang_def=lang_def,
+                script_def=script_def,
+                status=LyricsGenerationStatus.PROVIDER_ERROR,
+                generated_at=now,
+                message=exc.message,
             )
         except (GenerationProviderResponseError, GenerationProviderError):
             return self._failure_response(

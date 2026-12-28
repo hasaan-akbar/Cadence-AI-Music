@@ -22,6 +22,8 @@ from app.providers.ai_generation_provider import (
 from app.providers.base_generation_provider import (
     GenerationPromptPayload,
     GenerationProviderAuthError,
+    GenerationProviderInvalidRequestError,
+    GenerationProviderModelError,
     GenerationProviderRateLimitError,
     GenerationProviderResponseError,
     GenerationProviderTimeoutError,
@@ -523,3 +525,206 @@ def test_one_click_track_context_generation_infers_metadata_and_handles_missing_
         assert providers["lyrics_retrieval"]["provider"] == "lrclib"
         assert providers["ai_generation"]["provider"] == "groq"
         assert providers["ai_generation"]["status"] == "available"
+
+
+@pytest.mark.anyio
+async def test_groq_reasoning_model_uses_max_completion_tokens_and_low_effort() -> None:
+    captured_body: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal captured_body
+        captured_body = json.loads(request.content.decode("utf-8"))
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "title": "Silent Horizon",
+                                    "lyrics": (
+                                        "[Verse 1]\nCity lights whisper through the rain\n"
+                                        "[Chorus]\nEvery melody washes away the pain"
+                                    ),
+                                    "structure": ["Verse 1", "Chorus"],
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = GroqGenerationProvider(
+            api_key="gsk_test_reasoning_key",
+            model="openai/gpt-oss-120b",
+            http_client=client,
+        )
+        result = await provider.generate(_sample_prompt())
+
+    assert result.provider == "groq"
+    assert result.model == "openai/gpt-oss-120b"
+    assert "max_tokens" not in captured_body
+    assert captured_body["max_completion_tokens"] == 2048
+    assert captured_body["reasoning_effort"] == "low"
+    assert captured_body["response_format"] == {"type": "json_object"}
+
+
+@pytest.mark.anyio
+async def test_groq_non_reasoning_model_omits_reasoning_effort() -> None:
+    captured_body: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal captured_body
+        captured_body = json.loads(request.content.decode("utf-8"))
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": '{"title":"A","lyrics":"[Chorus]\\nHi"}'}}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = GroqGenerationProvider(
+            api_key="gsk_test_standard_key",
+            model="llama-3.3-70b-versatile",
+            http_client=client,
+        )
+        await provider.generate(_sample_prompt())
+
+    assert "max_tokens" not in captured_body
+    assert captured_body["max_completion_tokens"] == 256
+    assert "reasoning_effort" not in captured_body
+
+
+@pytest.mark.anyio
+async def test_groq_http_400_json_validate_failed_classified_logged_safely_and_no_secret_leak(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    secret_key = "gsk_super_secret_should_never_appear_in_logs_999"
+    calls = 0
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            400,
+            headers={"x-request-id": "req_groq_400_abc123"},
+            json={
+                "error": {
+                    "type": "invalid_request_error",
+                    "code": "json_validate_failed",
+                    "message": (
+                        f"Failed to validate JSON for key {secret_key}. "
+                        "See 'failed_generation' for more details."
+                    ),
+                    "failed_generation": "",
+                }
+            },
+        )
+
+    caplog.set_level("WARNING", logger="cadence.lyrics.provider.generation")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = GroqGenerationProvider(
+            api_key=secret_key,
+            model="openai/gpt-oss-120b",
+            http_client=client,
+        )
+        with pytest.raises(GenerationProviderInvalidRequestError) as exc_info:
+            await provider.generate(_sample_prompt())
+
+    assert calls == 1
+    assert exc_info.value.error_code == "json_validate_failed"
+    assert exc_info.value.error_type == "invalid_request_error"
+    assert "structured lyrics output" in exc_info.value.message
+    assert secret_key not in exc_info.value.message
+
+    records = [r for r in caplog.records if getattr(r, "extra_fields", None)]
+    assert records
+    fields = records[-1].extra_fields  # type: ignore[attr-defined]
+    assert fields["event"] == "generation_invalid_request"
+    assert fields["status_code"] == 400
+    assert fields["error_code"] == "json_validate_failed"
+    assert fields["error_type"] == "invalid_request_error"
+    assert fields["provider_request_id"] == "req_groq_400_abc123"
+    assert "[REDACTED]" in fields["error_message"]
+    assert secret_key not in str(fields)
+
+
+@pytest.mark.anyio
+async def test_groq_malformed_json_and_invalid_model_classification() -> None:
+    def malformed_handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="not-valid-json{{{")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(malformed_handler)) as client:
+        provider = GroqGenerationProvider(api_key="gsk_valid", http_client=client)
+        with pytest.raises(GenerationProviderResponseError, match="malformed JSON"):
+            await provider.generate(_sample_prompt())
+
+    def model_handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            404,
+            headers={"x-request-id": "req_groq_404_xyz"},
+            json={
+                "error": {
+                    "type": "invalid_request_error",
+                    "code": "model_not_found",
+                    "message": "The model `missing-model` does not exist.",
+                }
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(model_handler)) as client:
+        provider = GroqGenerationProvider(
+            api_key="gsk_valid",
+            model="missing-model",
+            http_client=client,
+        )
+        with pytest.raises(GenerationProviderModelError) as exc_info:
+            await provider.generate(_sample_prompt())
+    assert exc_info.value.error_code == "model_not_found"
+
+
+def test_internal_endpoint_surfaces_sanitized_message_for_groq_400_and_model_errors() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400,
+            headers={"x-request-id": "req_groq_400_endpoint"},
+            json={
+                "error": {
+                    "type": "invalid_request_error",
+                    "code": "json_validate_failed",
+                    "message": "Failed to validate JSON.",
+                }
+            },
+        )
+
+    settings = Settings(
+        _env_file=None,
+        service_env="test",
+        internal_api_key=SecretStr("test-internal-api-key-12345678901234567890"),
+        lyrics_generation_provider="groq",
+        groq_api_key=SecretStr("gsk_mock_key_endpoint"),
+        lyrics_generation_model="openai/gpt-oss-120b",
+    )
+    mock_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GroqGenerationProvider(
+        api_key="gsk_mock_key_endpoint",
+        model="openai/gpt-oss-120b",
+        http_client=mock_client,
+    )
+    app = create_app(settings=settings, generation_provider=provider)
+    with TestClient(app) as client:
+        res = client.post(
+            "/internal/v1/lyrics/generate",
+            headers={"X-Internal-API-Key": "test-internal-api-key-12345678901234567890"},
+            json={
+                "auto_analyze": True,
+                "track_context": {"track_id": "t1", "title": "Night Drive"},
+            },
+        )
+        assert res.status_code == 200
+        data = res.json()["data"]
+        assert data["status"] == "provider_error"
+        assert "structured lyrics output" in data["message"]
+        assert data["message"] != "AI lyrics generation provider returned an invalid response."
