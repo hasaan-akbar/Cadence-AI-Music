@@ -98,7 +98,7 @@ class LyricsService {
       );
     }
 
-    final normalizedDisplayLang = displayLanguage?.trim().toLowerCase();
+    final normalizedDisplayLang = _normalizeLanguageCode(displayLanguage);
     final variantRepo = _variantRepository;
     if (record == null &&
         variantRepo != null &&
@@ -111,7 +111,18 @@ class LyricsService {
       );
     }
 
-    record ??= await _repository.findCanonicalLyrics(normalizedTrackId);
+    if (record == null) {
+      final canonical = await _repository.findCanonicalLyrics(
+        normalizedTrackId,
+      );
+      if (canonical != null &&
+          (normalizedDisplayLang == null ||
+              normalizedDisplayLang.isEmpty ||
+              _normalizeLanguageCode(canonical.effectiveDisplayLanguage) ==
+                  normalizedDisplayLang)) {
+        record = canonical;
+      }
+    }
 
     if (record == null) {
       throw const NotFoundException(
@@ -303,16 +314,18 @@ class LyricsService {
       }
     }
 
-    final requestedSourceLang = _readOptionalString(
-      body['sourceLanguage'] ?? body['source_language'],
-    )?.toLowerCase();
-    final requestedDisplayLang = _readOptionalString(
-      body['displayLanguage'] ??
-          body['display_language'] ??
-          body['language'] ??
-          body['languageCode'] ??
-          body['language_code'],
-    )?.toLowerCase();
+    final requestedSourceLang = _normalizeLanguageCode(
+      _readOptionalString(body['sourceLanguage'] ?? body['source_language']),
+    );
+    final requestedDisplayLang = _normalizeLanguageCode(
+      _readOptionalString(
+        body['displayLanguage'] ??
+            body['display_language'] ??
+            body['language'] ??
+            body['languageCode'] ??
+            body['language_code'],
+      ),
+    );
     final generationType =
         _readOptionalString(
           body['generationType'] ?? body['generation_type'],
@@ -425,13 +438,23 @@ class LyricsService {
           creativeInstructions: _readOptionalString(
             body['creativeInstructions'] ?? body['creative_instructions'],
           ),
-          language: _readOptionalString(
-            body['language'] ?? body['languageCode'] ?? body['language_code'],
-          ),
+          language:
+              requestedDisplayLang ??
+              _normalizeLanguageCode(
+                _readOptionalString(
+                  body['language'] ??
+                      body['languageCode'] ??
+                      body['language_code'],
+                ),
+              ),
           sourceLanguage: requestedSourceLang,
-          displayLanguage: _readOptionalString(
-            body['displayLanguage'] ?? body['display_language'],
-          ),
+          displayLanguage:
+              requestedDisplayLang ??
+              _normalizeLanguageCode(
+                _readOptionalString(
+                  body['displayLanguage'] ?? body['display_language'],
+                ),
+              ),
           script: _readOptionalString(body['script']),
           generationType: generationType,
           trackTitle: trackTitle,
@@ -442,6 +465,35 @@ class LyricsService {
           requestId: requestId,
         ),
       );
+
+      // Guard: Never silently accept or persist lyrics in the wrong language
+      // (e.g., English output for a Roman Urdu request).
+      if (pythonResult['status'] == 'generated' &&
+          lookupDisplayLang != null &&
+          lookupDisplayLang.isNotEmpty) {
+        final returnedLang = _normalizeLanguageCode(
+          _readOptionalString(
+            pythonResult['display_language'] ??
+                pythonResult['displayLanguage'] ??
+                pythonResult['language_code'] ??
+                pythonResult['languageCode'],
+          ),
+        );
+        if (returnedLang != null && returnedLang != lookupDisplayLang) {
+          return <String, dynamic>{
+            ...pythonResult,
+            'status': 'generation_failed',
+            'lyrics': null,
+            'sections': const <Map<String, dynamic>>[],
+            'display_language': lookupDisplayLang,
+            'language_code': lookupDisplayLang,
+            'cached': false,
+            'fromPersistentStorage': false,
+            'message':
+                'Generated lyrics language ($returnedLang) did not match requested language ($lookupDisplayLang). Please try again.',
+          };
+        }
+      }
 
       // Step E: Persist ONLY validated, non-empty generated lyrics.
       if (variantRepo != null &&
@@ -618,6 +670,44 @@ class LyricsService {
       createdAt: now,
       updatedAt: now,
     );
+  }
+
+  static String? _normalizeLanguageCode(String? raw) {
+    final trimmed = raw?.trim().toLowerCase();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    const aliases = <String, String>{
+      'roman-ur': 'roman_ur',
+      'roman_urdu': 'roman_ur',
+      'romanurdu': 'roman_ur',
+      'roman urdu': 'roman_ur',
+      'eng': 'en',
+      'english': 'en',
+      'urd': 'ur',
+      'urdu': 'ur',
+      'hin': 'hi',
+      'hindi': 'hi',
+      'pan': 'pa',
+      'punjabi': 'pa',
+      'pus': 'ps',
+      'pbt': 'ps',
+      'pashto': 'ps',
+      'pakhto': 'ps',
+      'ara': 'ar',
+      'arabic': 'ar',
+      'spa': 'es',
+      'spanish': 'es',
+      'fra': 'fr',
+      'fre': 'fr',
+      'french': 'fr',
+      'deu': 'de',
+      'ger': 'de',
+      'german': 'de',
+      'tur': 'tr',
+      'turkish': 'tr',
+      'por': 'pt',
+      'portuguese': 'pt',
+    };
+    return aliases[trimmed] ?? trimmed;
   }
 
   static Map<String, Object?>? _parseTrackContext(Object? raw) {

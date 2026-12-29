@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../music_player/models/track_model.dart';
 import '../../music_player/providers/player_provider.dart';
+import '../models/lyrics_generation_models.dart';
 import '../models/user_lyrics_model.dart';
 import '../providers/lyrics_provider.dart';
 import 'personal_lyrics_editor_screen.dart';
@@ -119,10 +120,105 @@ class _AiLyricsGeneratorScreenState extends State<AiLyricsGeneratorScreen> {
     );
   }
 
+  Future<void> _openLanguagePicker(
+    BuildContext context, {
+    required LyricsProvider provider,
+    required TrackModel track,
+  }) async {
+    final currentCode =
+        provider.displayLanguageOverrideForTrack(track.id) ??
+        provider.displayLanguageCode ??
+        provider.generatedLyrics?.effectiveDisplayLanguage;
+
+    final selectedCode = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _surfaceContainer,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Select Lyrics Language',
+                  style: TextStyle(
+                    color: _textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: LyricsGenerationPresets.languages.length,
+                    separatorBuilder: (_, _) => const Divider(
+                      color: Color(0xFF28283F),
+                      height: 1,
+                    ),
+                    itemBuilder: (_, index) {
+                      final lang = LyricsGenerationPresets.languages[index];
+                      final isSelected = lang.code == currentCode;
+                      return ListTile(
+                        key: Key('ai_gen_lang_option_${lang.code}'),
+                        dense: true,
+                        title: Text(
+                          lang.displayLabel,
+                          style: TextStyle(
+                            color: isSelected ? _primaryViolet : _textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          lang.defaultScript,
+                          style: const TextStyle(
+                            color: _textSecondary,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                        trailing: isSelected
+                            ? const Icon(
+                                Icons.check_circle_rounded,
+                                color: _primaryViolet,
+                                size: 18,
+                              )
+                            : null,
+                        onTap: () => Navigator.of(sheetContext).pop(lang.code),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (selectedCode == null || !mounted) return;
+    await provider.generateLyricsForTrack(
+      track,
+      displayLanguage: selectedCode,
+    );
+  }
+
   Widget _buildTrackSummaryBanner(
     TrackModel? track,
     LyricsProvider provider,
   ) {
+    final activeLangCode = track != null
+        ? (provider.displayLanguageOverrideForTrack(track.id) ??
+              provider.displayLanguageCode ??
+              provider.generatedLyrics?.effectiveDisplayLanguage)
+        : null;
+    final activeLangLabel = activeLangCode != null
+        ? LyricsGenerationPresets.findLanguage(activeLangCode).name
+        : 'Language';
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -135,54 +231,89 @@ class _AiLyricsGeneratorScreenState extends State<AiLyricsGeneratorScreen> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: _primaryViolet.withValues(alpha: 0.25)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Icon(
-            Icons.auto_awesome_rounded,
-            color: _primaryViolet,
-            size: 22,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  track != null
-                      ? track.title
-                      : 'Play a song to auto-generate lyrics',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _textPrimary,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                  ),
+          Row(
+            children: [
+              const Icon(
+                Icons.auto_awesome_rounded,
+                color: _primaryViolet,
+                size: 22,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      track != null
+                          ? track.title
+                          : 'Play a song to auto-generate lyrics',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _textPrimary,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      track != null
+                          ? '${track.artistName} • One-click intelligent AI analysis'
+                          : 'No active track detected in the player.',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _textSecondary,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  track != null
-                      ? '${track.artistName} • One-click intelligent AI analysis'
-                      : 'No active track detected in the player.',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _textSecondary,
-                    fontSize: 12.5,
-                  ),
+              ),
+              if (track != null) ...[
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  key: const Key('lyrics_gen_regenerate_button'),
+                  onPressed: provider.isGenerating
+                      ? null
+                      : () => provider.generateLyricsForTrack(track),
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                  label: const Text('Generate'),
                 ),
               ],
-            ),
+            ],
           ),
           if (track != null) ...[
-            const SizedBox(width: 8),
-            FilledButton.tonalIcon(
-              key: const Key('lyrics_gen_regenerate_button'),
-              onPressed: provider.isGenerating
-                  ? null
-                  : () => provider.generateLyricsForTrack(track),
-              icon: const Icon(Icons.auto_awesome_rounded, size: 16),
-              label: const Text('Generate'),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ActionChip(
+                key: const Key('lyrics_gen_language_selector'),
+                avatar: const Icon(
+                  Icons.language_rounded,
+                  size: 16,
+                  color: _primaryViolet,
+                ),
+                label: Text('Language: $activeLangLabel'),
+                onPressed: provider.isGenerating
+                    ? null
+                    : () => _openLanguagePicker(
+                        context,
+                        provider: provider,
+                        track: track,
+                      ),
+                backgroundColor: _surfaceContainer,
+                labelStyle: const TextStyle(
+                  color: _textPrimary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+                side: BorderSide(color: _primaryViolet.withValues(alpha: 0.35)),
+                visualDensity: VisualDensity.compact,
+              ),
             ),
           ],
         ],

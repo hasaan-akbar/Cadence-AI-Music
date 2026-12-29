@@ -30,6 +30,7 @@ class LyricsGenerationProvider extends ChangeNotifier {
   // Stage 3: Session-scoped AI original lyrics generation state
   bool _isGenerating = false;
   String? _generatingTrackId;
+  String? _generatingLanguage;
   LyricsGenerationResultModel? _generatedLyrics;
   String? _generatedForTrackId;
   LyricsGenerationStatus? _generationStatus;
@@ -54,9 +55,13 @@ class LyricsGenerationProvider extends ChangeNotifier {
 
   bool get isGenerating => _isGenerating;
   String? get generatingTrackId => _generatingTrackId;
+  String? get generatingLanguage => _generatingLanguage;
   String? get generatedForTrackId => _generatedForTrackId;
-  bool isGeneratingForTrack(String trackId) =>
-      _isGenerating && _generatingTrackId == trackId.trim();
+  bool isGeneratingForTrack(String trackId, {String? displayLanguage}) {
+    if (!_isGenerating || _generatingTrackId != trackId.trim()) return false;
+    if (displayLanguage == null || displayLanguage.trim().isEmpty) return true;
+    return _generatingLanguage == displayLanguage.trim().toLowerCase();
+  }
   LyricsGenerationResultModel? get generatedLyrics => _generatedLyrics;
   LyricsGenerationStatus? get generationStatus => _generationStatus;
   String? get generationErrorMessage => _generationErrorMessage;
@@ -90,13 +95,21 @@ class LyricsGenerationProvider extends ChangeNotifier {
   Future<LyricsGenerationResultModel?> generateOriginalLyrics(
     LyricsGenerationRequestModel request, {
     String? targetTrackId,
+    bool isExplicitLanguageOverride = false,
   }) async {
     final normalizedTrackId =
         (targetTrackId ?? request.trackContext?.trackId)?.trim();
+    final requestedLang = (request.displayLanguage ?? request.language)
+        .trim()
+        .toLowerCase();
     if (_isGenerating) {
-      if (normalizedTrackId == null ||
+      final sameTrack =
+          normalizedTrackId == null ||
           normalizedTrackId.isEmpty ||
-          _generatingTrackId == normalizedTrackId) {
+          _generatingTrackId == normalizedTrackId;
+      final sameLang =
+          _generatingLanguage == null || _generatingLanguage == requestedLang;
+      if (sameTrack && sameLang) {
         return null;
       }
     }
@@ -116,6 +129,7 @@ class LyricsGenerationProvider extends ChangeNotifier {
     final token = ++_generationRequestToken;
     _isGenerating = true;
     _generatingTrackId = normalizedTrackId;
+    _generatingLanguage = requestedLang.isNotEmpty ? requestedLang : null;
     _generationErrorMessage = null;
     _isGenerationProviderUnavailable = false;
     _isGenerationRateLimited = false;
@@ -146,6 +160,40 @@ class LyricsGenerationProvider extends ChangeNotifier {
       switch (result.status) {
         case LyricsGenerationStatus.generated:
           if (result.hasGeneratedLyrics) {
+            final requestedDisplay =
+                request.displayLanguage?.trim().toLowerCase();
+            final requestedSource =
+                request.sourceLanguage?.trim().toLowerCase();
+            final returnedDisplay =
+                result.effectiveDisplayLanguage.trim().toLowerCase();
+            if (requestedDisplay != null &&
+                requestedDisplay.isNotEmpty &&
+                returnedDisplay.isNotEmpty) {
+              // When the user explicitly selected a language override, the
+              // returned language MUST match it exactly (keeping `roman_ur`
+              // strictly distinct from both `en` and `ur`).
+              // When language was auto-detected (no explicit override), accept
+              // either the resolved displayLanguage or the detected
+              // sourceLanguage (e.g. `ur` for an Urdu track), while still
+              // strictly rejecting silent English fallbacks or unrelated
+              // languages.
+              final allowedLanguages = isExplicitLanguageOverride
+                  ? <String>{requestedDisplay}
+                  : <String>{
+                      requestedDisplay,
+                      if (requestedSource != null && requestedSource.isNotEmpty)
+                        requestedSource,
+                    };
+              if (!allowedLanguages.contains(returnedDisplay)) {
+                final expectedLabel = LyricsGenerationPresets.findLanguage(
+                  requestedDisplay,
+                ).name;
+                _generationStatus = LyricsGenerationStatus.generationFailed;
+                _generationErrorMessage =
+                    '$expectedLabel lyrics generation failed (received ${result.language} instead). Please try again.';
+                return null;
+              }
+            }
             _generatedLyrics = result;
             _generatedForTrackId = normalizedTrackId;
             _generationErrorMessage = null;
@@ -207,6 +255,7 @@ class LyricsGenerationProvider extends ChangeNotifier {
       if (token == _generationRequestToken) {
         _isGenerating = false;
         _generatingTrackId = null;
+        _generatingLanguage = null;
         notifyListeners();
       }
     }
@@ -218,6 +267,7 @@ class LyricsGenerationProvider extends ChangeNotifier {
     _transliterationToken++;
     _isGenerating = false;
     _generatingTrackId = null;
+    _generatingLanguage = null;
     _isTransliterating = false;
     _generatedLyrics = null;
     _generatedForTrackId = null;

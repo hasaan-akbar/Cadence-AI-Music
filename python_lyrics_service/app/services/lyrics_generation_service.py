@@ -188,142 +188,168 @@ class LyricsGenerationService:
         # 3. Build language-aware structured prompt honoring user creative preferences.
         prompt = self._build_prompt(request, lang_def=lang_def, script_def=script_def)
 
-        # 4. Call configured AI provider asynchronously with safe error handling.
-        try:
-            provider_result = await self._provider.generate(prompt)
-        except GenerationProviderRateLimitError as exc:
-            retry_note = (
-                f" Please retry after {exc.retry_after_seconds} seconds."
-                if exc.retry_after_seconds
-                else ""
-            )
-            return self._failure_response(
-                request=request,
-                lang_def=lang_def,
-                script_def=script_def,
-                status=LyricsGenerationStatus.PROVIDER_RATE_LIMITED,
-                generated_at=now,
-                message=f"AI lyrics generation rate limit exceeded.{retry_note}",
-            )
-        except (GenerationProviderTimeoutError, GenerationProviderUnavailableError) as exc:
-            return self._failure_response(
-                request=request,
-                lang_def=lang_def,
-                script_def=script_def,
-                status=LyricsGenerationStatus.PROVIDER_UNAVAILABLE,
-                generated_at=now,
-                message=exc.message,
-            )
-        except GenerationProviderAuthError:
-            logger.error(
-                "AI generation provider authentication failed.",
-                extra={
-                    "extra_fields": {
-                        "event": "generation_provider_auth_failed",
-                        "provider": self._provider.provider_name,
-                    }
-                },
-            )
-            return self._failure_response(
-                request=request,
-                lang_def=lang_def,
-                script_def=script_def,
-                status=LyricsGenerationStatus.PROVIDER_ERROR,
-                generated_at=now,
-                message="AI lyrics generation provider authentication failed.",
-            )
-        except GenerationProviderModelError as exc:
-            return self._failure_response(
-                request=request,
-                lang_def=lang_def,
-                script_def=script_def,
-                status=LyricsGenerationStatus.PROVIDER_ERROR,
-                generated_at=now,
-                message=exc.message,
-            )
-        except GenerationProviderInvalidRequestError as exc:
-            return self._failure_response(
-                request=request,
-                lang_def=lang_def,
-                script_def=script_def,
-                status=LyricsGenerationStatus.PROVIDER_ERROR,
-                generated_at=now,
-                message=exc.message,
-            )
-        except (GenerationProviderResponseError, GenerationProviderError):
-            return self._failure_response(
-                request=request,
-                lang_def=lang_def,
-                script_def=script_def,
-                status=LyricsGenerationStatus.PROVIDER_ERROR,
-                generated_at=now,
-                message="AI lyrics generation provider returned an invalid response.",
-            )
+        # 4 & 5. Invoke provider, parse, and validate output.
+        # Allow at most 1 controlled regeneration retry if language/script validation fails
+        # (never an infinite loop, and never silently returning English for non-English requests).
+        max_validation_attempts = 2
+        current_prompt = prompt
+        last_validation_warning: str | None = None
 
-        # 5. Parse, validate Unicode/script, and normalize generated output.
-        parsed = self._parse_and_validate_output(
-            raw_text=provider_result.raw_text,
+        for attempt in range(max_validation_attempts):
+            try:
+                provider_result = await self._provider.generate(current_prompt)
+            except GenerationProviderRateLimitError as exc:
+                retry_note = (
+                    f" Please retry after {exc.retry_after_seconds} seconds."
+                    if exc.retry_after_seconds
+                    else ""
+                )
+                return self._failure_response(
+                    request=request,
+                    lang_def=lang_def,
+                    script_def=script_def,
+                    status=LyricsGenerationStatus.PROVIDER_RATE_LIMITED,
+                    generated_at=now,
+                    message=f"AI lyrics generation rate limit exceeded.{retry_note}",
+                )
+            except (GenerationProviderTimeoutError, GenerationProviderUnavailableError) as exc:
+                return self._failure_response(
+                    request=request,
+                    lang_def=lang_def,
+                    script_def=script_def,
+                    status=LyricsGenerationStatus.PROVIDER_UNAVAILABLE,
+                    generated_at=now,
+                    message=exc.message,
+                )
+            except GenerationProviderAuthError:
+                logger.error(
+                    "AI generation provider authentication failed.",
+                    extra={
+                        "extra_fields": {
+                            "event": "generation_provider_auth_failed",
+                            "provider": self._provider.provider_name,
+                        }
+                    },
+                )
+                return self._failure_response(
+                    request=request,
+                    lang_def=lang_def,
+                    script_def=script_def,
+                    status=LyricsGenerationStatus.PROVIDER_ERROR,
+                    generated_at=now,
+                    message="AI lyrics generation provider authentication failed.",
+                )
+            except GenerationProviderModelError as exc:
+                return self._failure_response(
+                    request=request,
+                    lang_def=lang_def,
+                    script_def=script_def,
+                    status=LyricsGenerationStatus.PROVIDER_ERROR,
+                    generated_at=now,
+                    message=exc.message,
+                )
+            except GenerationProviderInvalidRequestError as exc:
+                return self._failure_response(
+                    request=request,
+                    lang_def=lang_def,
+                    script_def=script_def,
+                    status=LyricsGenerationStatus.PROVIDER_ERROR,
+                    generated_at=now,
+                    message=exc.message,
+                )
+            except (GenerationProviderResponseError, GenerationProviderError):
+                return self._failure_response(
+                    request=request,
+                    lang_def=lang_def,
+                    script_def=script_def,
+                    status=LyricsGenerationStatus.PROVIDER_ERROR,
+                    generated_at=now,
+                    message="AI lyrics generation provider returned an invalid response.",
+                )
+
+            parsed = self._parse_and_validate_output(
+                raw_text=provider_result.raw_text,
+                request=request,
+            )
+            if parsed is None:
+                return self._failure_response(
+                    request=request,
+                    lang_def=lang_def,
+                    script_def=script_def,
+                    status=LyricsGenerationStatus.GENERATION_FAILED,
+                    generated_at=now,
+                    message="The AI model returned empty or unusable lyrics output.",
+                )
+
+            title, normalized_lyrics, structured_sections, section_titles = parsed
+            validation = validate_multilingual_text(
+                normalized_lyrics,
+                language=lang_def,
+                script=script_def,
+            )
+            if validation.status != "script_mismatch":
+                word_count = len(re.findall(r"\S+", normalized_lyrics))
+
+                return LyricsGenerationResponse(
+                    status=LyricsGenerationStatus.GENERATED,
+                    title=title,
+                    lyrics=normalized_lyrics,
+                    sections=structured_sections,
+                    lyrics_type="original",
+                    source_language=source_lang_code,
+                    display_language=lang_def.code,
+                    genre=request.genre.value,
+                    mood=request.mood.value,
+                    language_code=lang_def.code,
+                    language=lang_def.name,
+                    native_language_name=lang_def.native_name,
+                    script=script_def.name,
+                    text_direction=script_def.direction,
+                    structure=section_titles,
+                    provider=provider_result.provider,
+                    model=provider_result.model,
+                    generated_at=now,
+                    metadata=LyricsGenerationMetadata(
+                        length=request.length,
+                        section_count=len(structured_sections),
+                        word_count=word_count,
+                        policy_check_passed=True,
+                        language_validation_status=validation.status,
+                        language_validation_warning=validation.warning,
+                    ),
+                    message="Original lyrics generated successfully.",
+                )
+
+            last_validation_warning = validation.warning
+            if attempt + 1 < max_validation_attempts:
+                logger.warning(
+                    "Generated lyrics failed language validation; attempting controlled retry.",
+                    extra={
+                        "extra_fields": {
+                            "event": "generation_language_validation_retry",
+                            "requested_language": lang_def.code,
+                            "script": script_def.name,
+                            "attempt": attempt + 1,
+                        }
+                    },
+                )
+                current_prompt = self._build_corrective_retry_prompt(
+                    base_prompt=prompt,
+                    lang_def=lang_def,
+                    script_def=script_def,
+                    validation_warning=validation.warning,
+                )
+
+        return self._failure_response(
             request=request,
-        )
-        if parsed is None:
-            return self._failure_response(
-                request=request,
-                lang_def=lang_def,
-                script_def=script_def,
-                status=LyricsGenerationStatus.GENERATION_FAILED,
-                generated_at=now,
-                message="The AI model returned empty or unusable lyrics output.",
-            )
-
-        title, normalized_lyrics, structured_sections, section_titles = parsed
-        validation = validate_multilingual_text(
-            normalized_lyrics,
-            language=lang_def,
-            script=script_def,
-        )
-        if validation.status == "script_mismatch":
-            return self._failure_response(
-                request=request,
-                lang_def=lang_def,
-                script_def=script_def,
-                status=LyricsGenerationStatus.GENERATION_FAILED,
-                generated_at=now,
-                message=validation.warning
-                or f"Generated output did not match requested {lang_def.name} ({script_def.name}).",
-                validation_status="script_mismatch",
-                validation_warning=validation.warning,
-            )
-
-        word_count = len(re.findall(r"\S+", normalized_lyrics))
-
-        return LyricsGenerationResponse(
-            status=LyricsGenerationStatus.GENERATED,
-            title=title,
-            lyrics=normalized_lyrics,
-            sections=structured_sections,
-            lyrics_type="original",
-            source_language=source_lang_code,
-            display_language=lang_def.code,
-            genre=request.genre.value,
-            mood=request.mood.value,
-            language_code=lang_def.code,
-            language=lang_def.name,
-            native_language_name=lang_def.native_name,
-            script=script_def.name,
-            text_direction=script_def.direction,
-            structure=section_titles,
-            provider=provider_result.provider,
-            model=provider_result.model,
+            lang_def=lang_def,
+            script_def=script_def,
+            status=LyricsGenerationStatus.GENERATION_FAILED,
             generated_at=now,
-            metadata=LyricsGenerationMetadata(
-                length=request.length,
-                section_count=len(structured_sections),
-                word_count=word_count,
-                policy_check_passed=True,
-                language_validation_status=validation.status,
-                language_validation_warning=validation.warning,
-            ),
-            message="Original lyrics generated successfully.",
+            message=last_validation_warning
+            or f"Generated output did not match requested {lang_def.name} ({script_def.name}).",
+            validation_status="script_mismatch",
+            validation_warning=last_validation_warning,
         )
 
     def _build_prompt(
@@ -336,6 +362,20 @@ class LyricsGenerationService:
         length_desc, recommended_tokens = _LENGTH_GUIDANCE[request.length]
         token_budget = min(self._max_output_tokens, recommended_tokens)
 
+        roman_urdu_rules = ""
+        if lang_def.code == "roman_ur":
+            roman_urdu_rules = (
+                "STRICT ROMAN URDU RULES: "
+                "1) Write 100% of the song lyrics and title in natural Roman Urdu using "
+                "ONLY the Latin alphabet (A-Z). "
+                "2) Use natural Pakistani conversational and poetic Urdu vocabulary. "
+                "3) Maintain musical rhythm, rhyme, emotional depth, and lyrical quality. "
+                "4) Do NOT write English verses or English sentences. "
+                "5) Do NOT use Urdu/Perso-Arabic script (اردو) or Devanagari script. "
+                "6) Do NOT translate English sentences word-for-word. "
+                "7) Do NOT mix English and Roman Urdu unnecessarily. "
+            )
+
         system_instruction = (
             "You are an original multilingual songwriter assisting Cadence AI Music users. "
             "Write 100% original song lyrics based solely on the user's creative theme, "
@@ -344,6 +384,7 @@ class LyricsGenerationService:
             "imitate any specific living artist. "
             f"Write ALL lyrical lines exclusively in {lang_def.name} ({lang_def.native_name}) "
             f"using {script_def.name} script. {lang_def.writing_guidance} "
+            f"{roman_urdu_rules}"
             "Maintain consistent language throughout every section, avoid unintended English "
             "words in non-English lyrics, and preserve natural grammar, rhythm, and diacritics. "
             "Return strictly valid JSON with keys: "
@@ -385,6 +426,11 @@ class LyricsGenerationService:
             )
             if ctx.title:
                 user_lines.append(f"- Track Title Context: {ctx.title}")
+            if ctx.artist:
+                user_lines.append(
+                    "- Artist Cultural Context (for general vibe only; "
+                    f"NEVER imitate or copy): {ctx.artist}"
+                )
             if ctx.album:
                 user_lines.append(f"- Album Context: {ctx.album}")
             if ctx.genre:
@@ -411,6 +457,37 @@ class LyricsGenerationService:
             user_prompt="\n".join(user_lines),
             max_output_tokens=token_budget,
             temperature=self._temperature,
+        )
+
+    @staticmethod
+    def _build_corrective_retry_prompt(
+        *,
+        base_prompt: GenerationPromptPayload,
+        lang_def: LanguageDefinition,
+        script_def: ScriptDefinition,
+        validation_warning: str | None,
+    ) -> GenerationPromptPayload:
+        reason = validation_warning or (
+            f"Output did not match requested {lang_def.name} ({script_def.name})."
+        )
+        if lang_def.code == "roman_ur":
+            correction = (
+                f"\n\nCRITICAL LANGUAGE CORRECTION: Previous output was rejected ({reason}). "
+                "You MUST write EVERY lyric line and the title in genuine, natural Roman Urdu "
+                "using ONLY the Latin alphabet (A-Z) and authentic Pakistani Urdu vocabulary. "
+                "Do NOT write English sentences and do NOT use Urdu/Perso-Arabic script."
+            )
+        else:
+            correction = (
+                f"\n\nCRITICAL LANGUAGE CORRECTION: Previous output was rejected ({reason}). "
+                f"You MUST write EVERY lyric line strictly in {lang_def.name} "
+                f"({lang_def.native_name}) using {script_def.name} script only."
+            )
+        return GenerationPromptPayload(
+            system_instruction=base_prompt.system_instruction,
+            user_prompt=f"{base_prompt.user_prompt}{correction}",
+            max_output_tokens=base_prompt.max_output_tokens,
+            temperature=max(0.2, min(base_prompt.temperature, 0.7)),
         )
 
     def _parse_and_validate_output(

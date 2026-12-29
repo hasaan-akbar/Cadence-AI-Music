@@ -16,6 +16,7 @@ import '../../music_player/models/track_model.dart';
 import '../../music_player/providers/player_provider.dart';
 import '../../music_player/widgets/player_background.dart';
 import '../../playlists/widgets/playlist_cover.dart';
+import '../models/lyrics_generation_models.dart';
 import '../models/lyrics_line_model.dart';
 import '../models/lyrics_model.dart';
 import '../providers/lyrics_provider.dart';
@@ -281,6 +282,7 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
               if (resolvedTrackId != null)
                 _buildTopControls(
                   context,
+                  resolvedTrackId: resolvedTrackId,
                   lyricsProvider: lyricsProvider,
                   lyrics: lyricsMatchTrack ? lyrics : null,
                   track: activeTrack,
@@ -313,8 +315,18 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
     required String resolvedTrackId,
     required TrackModel? activeTrack,
     required LyricsProvider lyricsProvider,
+    String? displayLanguage,
   }) async {
-    if (lyricsProvider.isGeneratingForTrack(resolvedTrackId)) return;
+    final effectiveLang =
+        displayLanguage ??
+        lyricsProvider.displayLanguageOverrideForTrack(resolvedTrackId) ??
+        lyricsProvider.defaultDisplayLanguagePreference;
+    if (lyricsProvider.isGeneratingForTrack(
+      resolvedTrackId,
+      displayLanguage: effectiveLang,
+    )) {
+      return;
+    }
     final targetTrack =
         (activeTrack != null && activeTrack.id == resolvedTrackId)
         ? activeTrack
@@ -325,7 +337,122 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
             artistName: 'Unknown Artist',
             audioUrl: '',
           );
-    await lyricsProvider.generateLyricsForTrack(targetTrack);
+    await lyricsProvider.generateLyricsForTrack(
+      targetTrack,
+      displayLanguage: effectiveLang,
+    );
+  }
+
+  Future<void> _openGenerationLanguageSheet(
+    BuildContext context, {
+    required String resolvedTrackId,
+    required TrackModel? activeTrack,
+    required LyricsProvider lyricsProvider,
+  }) async {
+    final currentCode =
+        lyricsProvider.displayLanguageOverrideForTrack(resolvedTrackId) ??
+        lyricsProvider.displayLanguageCode ??
+        lyricsProvider.lyrics?.displayLanguage ??
+        lyricsProvider.lyrics?.language.code;
+
+    final selectedCode = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _surfaceHigh,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.language_rounded,
+                      size: 18,
+                      color: _primaryViolet,
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Lyrics Language',
+                        style: TextStyle(
+                          color: _textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: LyricsGenerationPresets.languages.length,
+                    separatorBuilder: (_, _) => const Divider(
+                      color: Color(0xFF28283F),
+                      height: 1,
+                    ),
+                    itemBuilder: (_, index) {
+                      final lang = LyricsGenerationPresets.languages[index];
+                      final isSelected = lang.code == currentCode;
+                      return ListTile(
+                        key: Key('lyrics_gen_lang_option_${lang.code}'),
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                        ),
+                        title: Text(
+                          lang.displayLabel,
+                          style: TextStyle(
+                            color: isSelected ? _primaryViolet : _textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          lang.defaultScript,
+                          style: const TextStyle(
+                            color: _textSecondary,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                        trailing: isSelected
+                            ? const Icon(
+                                Icons.check_circle_rounded,
+                                color: _primaryViolet,
+                                size: 18,
+                              )
+                            : null,
+                        onTap: () => Navigator.of(sheetContext).pop(lang.code),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (selectedCode == null || !mounted) return;
+    await lyricsProvider.setDisplayLanguageOverride(
+      trackId: resolvedTrackId,
+      languageCode: selectedCode,
+    );
+    if (!mounted) return;
+    await _triggerOneClickAiGenerate(
+      resolvedTrackId: resolvedTrackId,
+      activeTrack: activeTrack,
+      lyricsProvider: lyricsProvider,
+      displayLanguage: selectedCode,
+    );
   }
 
   PreferredSizeWidget _buildAppBar(
@@ -505,6 +632,7 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
 
   Widget _buildTopControls(
     BuildContext context, {
+    required String resolvedTrackId,
     required LyricsProvider lyricsProvider,
     required LyricsModel? lyrics,
     required TrackModel? track,
@@ -521,6 +649,14 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
         : (isShowingAiTranslation && lyrics != null
               ? lyrics.language.displayName
               : 'Translate');
+    final activeLangCode =
+        lyricsProvider.displayLanguageOverrideForTrack(resolvedTrackId) ??
+        lyricsProvider.displayLanguageCode ??
+        lyrics?.displayLanguage ??
+        lyrics?.language.code;
+    final activeLangLabel = activeLangCode != null
+        ? LyricsGenerationPresets.findLanguage(activeLangCode).name
+        : 'Language';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -538,6 +674,33 @@ class _SynchronizedLyricsScreenState extends State<SynchronizedLyricsScreen> {
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  ActionChip(
+                    key: const Key('lyrics_language_selector_button'),
+                    avatar: const Icon(
+                      Icons.language_rounded,
+                      size: 15,
+                      color: _primaryViolet,
+                    ),
+                    label: Text(activeLangLabel),
+                    onPressed: lyricsProvider.isGenerating
+                        ? null
+                        : () => _openGenerationLanguageSheet(
+                            context,
+                            resolvedTrackId: resolvedTrackId,
+                            activeTrack: track,
+                            lyricsProvider: lyricsProvider,
+                          ),
+                    backgroundColor: _surfaceContainer,
+                    labelStyle: const TextStyle(
+                      color: _textPrimary,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    side: BorderSide(
+                      color: _primaryViolet.withValues(alpha: 0.35),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
                   LyricsTranslationButton(
                     key: const Key('lyrics_translate_toggle'),
                     isEnabled:

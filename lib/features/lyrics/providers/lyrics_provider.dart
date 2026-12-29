@@ -35,6 +35,7 @@ class LyricsProvider extends ChangeNotifier {
     LyricsLanguagePreferencesService? languagePreferencesService,
     LyricsLruCache? cache,
     this.readAccessToken,
+    this.readPreferredLanguage,
     LyricsPlaybackSyncProvider? playbackSyncProvider,
     LyricsGenerationProvider? generationProvider,
     PersonalLyricsLibraryProvider? libraryProvider,
@@ -71,6 +72,7 @@ class LyricsProvider extends ChangeNotifier {
   final LyricsLanguagePreferencesService _languagePreferencesService;
   final LyricsLruCache _cache;
   final Future<String?> Function()? readAccessToken;
+  final String? Function()? readPreferredLanguage;
 
   // Stage 10.8: In-flight request deduplication maps (always cleaned in finally)
   final Map<String, Future<LyricsModel?>> _inFlightLoads =
@@ -215,8 +217,11 @@ class LyricsProvider extends ChangeNotifier {
   // Delegated Stage 3 & 5 generation & transliteration getters
   bool get isGenerating => _generation.isGenerating;
   String? get generatingTrackId => _generation.generatingTrackId;
-  bool isGeneratingForTrack(String trackId) =>
-      _generation.isGeneratingForTrack(trackId);
+  bool isGeneratingForTrack(String trackId, {String? displayLanguage}) =>
+      _generation.isGeneratingForTrack(
+        trackId,
+        displayLanguage: displayLanguage,
+      );
   LyricsGenerationResultModel? get generatedLyrics =>
       _generation.generatedLyrics;
   LyricsGenerationStatus? get generationStatus => _generation.generationStatus;
@@ -459,7 +464,7 @@ class LyricsProvider extends ChangeNotifier {
       await loadLanguagePreferences();
     }
     resolveLanguageForTrack(track);
-    final explicitOverride = displayLanguageOverrideForTrack(normalizedId);
+    final explicitOverride = _effectiveDisplayLanguageOverride(normalizedId);
 
     await loadLyrics(
       normalizedId,
@@ -670,9 +675,7 @@ class LyricsProvider extends ChangeNotifier {
     bool metadataLanguageIsExplicit = false,
   }) {
     _lastResolvedLanguageTrack = track;
-    final override =
-        _languagePreferences.overrideForTrack(track.id) ??
-        _languagePreferences.defaultDisplayLanguage;
+    final override = _effectiveDisplayLanguageOverride(track.id);
     final next = TrackLyricsContextAnalyzer.detectLanguage(
       track,
       existingLyricsText: existingLyricsText,
@@ -686,6 +689,28 @@ class LyricsProvider extends ChangeNotifier {
       }
     }
     return next;
+  }
+
+  /// Resolves the highest-priority user-selected display language for
+  /// [trackId]:
+  /// 1. Per-track display language override.
+  /// 2. Global lyrics display language default.
+  /// 3. App Settings preferred language (when non-English and supported).
+  String? _effectiveDisplayLanguageOverride(String trackId) {
+    final trackOverride = _languagePreferences.overrideForTrack(trackId);
+    if (trackOverride != null) return trackOverride;
+    final globalDefault = _languagePreferences.defaultDisplayLanguage;
+    if (globalDefault != null) return globalDefault;
+    final settingsLang = readPreferredLanguage?.call();
+    final normalized = MusicLanguage.tryFromCode(settingsLang)?.code;
+    if (normalized != null &&
+        normalized != 'en' &&
+        TrackLyricsContextAnalyzer.supportedLanguageCodes.contains(
+          normalized,
+        )) {
+      return normalized;
+    }
+    return null;
   }
 
   /// Persists a user-selected display-language override for [trackId] (or
@@ -782,10 +807,37 @@ class LyricsProvider extends ChangeNotifier {
     double? tempoBpm,
     String? moodHint,
     Map<String, Object?>? audioFeatures,
+    String? displayLanguage,
   }) async {
     final normalizedId = track.id.trim();
     if (normalizedId.isEmpty) return null;
-    if (_generation.isGeneratingForTrack(normalizedId)) return null;
+
+    final normalizedExplicitLang = MusicLanguage.tryFromCode(
+      displayLanguage,
+    )?.code;
+    final validExplicitLang =
+        normalizedExplicitLang != null &&
+            TrackLyricsContextAnalyzer.supportedLanguageCodes.contains(
+              normalizedExplicitLang,
+            )
+        ? normalizedExplicitLang
+        : null;
+
+    if (validExplicitLang != null) {
+      await setDisplayLanguageOverride(
+        trackId: normalizedId,
+        languageCode: validExplicitLang,
+      );
+    }
+
+    final override =
+        validExplicitLang ?? _effectiveDisplayLanguageOverride(normalizedId);
+    if (_generation.isGeneratingForTrack(
+      normalizedId,
+      displayLanguage: override,
+    )) {
+      return null;
+    }
 
     final token = ++_requestToken;
     _loadedTrackId = normalizedId;
@@ -793,9 +845,6 @@ class LyricsProvider extends ChangeNotifier {
     _isProviderUnavailable = false;
     _isSessionExpired = false;
 
-    final override =
-        _languagePreferences.overrideForTrack(normalizedId) ??
-        _languagePreferences.defaultDisplayLanguage;
     final request = TrackLyricsContextAnalyzer.buildRequest(
       track,
       energy: energy,
@@ -808,6 +857,7 @@ class LyricsProvider extends ChangeNotifier {
     final result = await _generation.generateOriginalLyrics(
       request,
       targetTrackId: normalizedId,
+      isExplicitLanguageOverride: override != null,
     );
 
     // Prevent lyrics from one song from ever appearing on another song.
@@ -829,18 +879,21 @@ class LyricsProvider extends ChangeNotifier {
     _isInsufficientMetadata = false;
     _isProviderUnavailable = false;
     _errorMessage = null;
+    final resolvedLangKey = model.displayLanguage ?? model.language.code;
     _cache.put(
       LyricsLruCache.buildKey(
         trackId: normalizedId,
-        displayLanguage: model.displayLanguage ?? model.language.code,
+        displayLanguage: resolvedLangKey,
         isTranslation: false,
       ),
       model,
     );
-    _cache.put(
-      LyricsLruCache.buildKey(trackId: normalizedId, isTranslation: false),
-      model,
-    );
+    if (override == null) {
+      _cache.put(
+        LyricsLruCache.buildKey(trackId: normalizedId, isTranslation: false),
+        model,
+      );
+    }
     _applyDefaultOutputMode(model);
     _playbackSync.setTrackLyrics(model, notify: false);
     notifyListeners();

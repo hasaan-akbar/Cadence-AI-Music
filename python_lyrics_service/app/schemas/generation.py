@@ -448,17 +448,6 @@ class LyricsGenerationRequest(BaseModel):
 
         return self
 
-    @model_serializer(mode="plain")
-    def _serialize(self) -> dict[str, object]:
-        payload: dict[str, object] = {"text": self.text}
-        if self.start_time_ms is not None:
-            payload["start_time_ms"] = self.start_time_ms
-        if self.end_time_ms is not None:
-            payload["end_time_ms"] = self.end_time_ms
-        if self.timestamp_source is not None:
-            payload["timestamp_source"] = self.timestamp_source
-        return payload
-
 
 _PLACEHOLDER_META: frozenset[str] = frozenset(
     {

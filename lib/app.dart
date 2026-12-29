@@ -74,6 +74,11 @@ class CadenceApp extends StatelessWidget {
         ChangeNotifierProvider<LyricsProvider>(
           create: (context) => LyricsProvider(
             readAccessToken: context.read<AuthProvider>().getAccessToken,
+            readPreferredLanguage: () => context
+                .read<SettingsProvider>()
+                .settings
+                .preferredLanguage
+                .code,
           ),
         ),
         ChangeNotifierProvider<PlayerProvider>(
