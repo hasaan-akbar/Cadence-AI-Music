@@ -2,6 +2,7 @@
 library;
 
 export 'src/config/app_config.dart';
+export 'src/config/audius_environment.dart';
 export 'src/config/environment_config.dart';
 export 'src/config/jamendo_environment.dart';
 export 'src/config/security_config.dart';
@@ -130,6 +131,7 @@ export 'src/modules/media/services/media_service.dart';
 export 'src/modules/music/controllers/music_controller.dart';
 export 'src/modules/music/models/online_track.dart';
 export 'src/modules/music/routes/music_routes.dart';
+export 'src/modules/music/services/audius_service.dart';
 export 'src/modules/music/services/jamendo_service.dart';
 export 'src/modules/notifications/controllers/notifications_controller.dart';
 export 'src/modules/notifications/dto/notifications_dto.dart';

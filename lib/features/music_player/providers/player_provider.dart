@@ -345,7 +345,7 @@ class PlayerProvider extends ChangeNotifier {
       track: track,
       loadToken: token,
       resumePosition: Duration.zero,
-      allowUrlRefresh: track.isJamendo,
+      allowUrlRefresh: track.isJamendo || track.isAudius,
     );
   }
 
@@ -512,7 +512,7 @@ class PlayerProvider extends ChangeNotifier {
           track: targetTrack,
           loadToken: restoreToken,
           resumePosition: clampedPos,
-          allowUrlRefresh: targetTrack.isJamendo,
+          allowUrlRefresh: targetTrack.isJamendo || targetTrack.isAudius,
         );
       }
       return true;
@@ -669,15 +669,14 @@ class PlayerProvider extends ChangeNotifier {
     } catch (e) {
       if (loadToken != _loadToken || _isDisposed) return;
 
-      // 1. Controlled single-retry recovery for expired/invalid Jamendo URLs.
+      // 1. Controlled single-retry recovery for expired/invalid Jamendo or Audius URLs.
       if (allowUrlRefresh &&
-          track.isJamendo &&
+          (track.isJamendo || track.isAudius) &&
           !_manuallyPaused &&
           _isRecoverableExpiredUrlError(e)) {
-        final refreshedTrack = await _refreshJamendoTrack(
-          track: track,
-          loadToken: loadToken,
-        );
+        final refreshedTrack = track.isAudius
+            ? await _refreshAudiusTrack(track: track, loadToken: loadToken)
+            : await _refreshJamendoTrack(track: track, loadToken: loadToken);
         if (loadToken != _loadToken || _isDisposed || _manuallyPaused) return;
         if (refreshedTrack != null) {
           _state = _state.copyWith(
@@ -731,6 +730,61 @@ class PlayerProvider extends ChangeNotifier {
       );
       _syncMediaSessionState();
       _safeNotify();
+    }
+  }
+
+  /// Resolves a fresh, ephemeral Audius stream URL on demand via the backend
+  /// (`GET /api/v1/music/online/audius/tracks/<id>/stream?format=json`) when
+  /// playback encounters a recoverable stream error. Never persists temporary
+  /// CDN URLs to storage.
+  Future<TrackModel?> _refreshAudiusTrack({
+    required TrackModel track,
+    required int loadToken,
+  }) async {
+    try {
+      final rawId =
+          (track.sourceTrackId != null && track.sourceTrackId!.trim().isNotEmpty)
+          ? track.sourceTrackId!.trim()
+          : track.id.replaceFirst('audius_', '').trim();
+      if (rawId.isEmpty) return null;
+      final resolvedUrl = await _onlineMusicService.resolveAudiusStreamUrl(
+        rawId,
+      );
+      if (loadToken != _loadToken || _isDisposed || resolvedUrl == null) {
+        return null;
+      }
+      final uri = Uri.tryParse(resolvedUrl.trim());
+      if (uri == null || !StreamSecurityPolicy.isValidAudiusStreamUri(uri)) {
+        return null;
+      }
+      return TrackModel(
+        id: track.id,
+        title: track.title,
+        artistId: track.artistId,
+        artistName: track.artistName,
+        albumId: track.albumId,
+        albumTitle: track.albumTitle,
+        audioUrl: resolvedUrl.trim(),
+        artworkUrl: track.artworkUrl,
+        durationSeconds: track.durationSeconds,
+        language: track.language,
+        sourceType: track.sourceType,
+        sourceTrackId: rawId,
+        genre: track.genre,
+        releaseDate: track.releaseDate,
+        licenseName: track.licenseName,
+        licenseUrl: track.licenseUrl,
+        shareUrl: track.shareUrl,
+        attributionText: track.attributionText,
+        trackNumber: track.trackNumber,
+        importedAt: track.importedAt,
+      );
+    } catch (e) {
+      AppLogger.warning(
+        'Audius stream URL resolution failed for trackId=${track.id}: ${e.runtimeType}',
+        tag: 'PlayerProvider',
+      );
+      return null;
     }
   }
 
@@ -872,7 +926,7 @@ class PlayerProvider extends ChangeNotifier {
         track: pending,
         loadToken: token,
         resumePosition: resumePos,
-        allowUrlRefresh: pending.isJamendo,
+        allowUrlRefresh: pending.isJamendo || pending.isAudius,
       );
     } finally {
       _isRecoveringNetwork = false;
@@ -907,7 +961,7 @@ class PlayerProvider extends ChangeNotifier {
         track: track,
         loadToken: token,
         resumePosition: resumePos,
-        allowUrlRefresh: track.isJamendo,
+        allowUrlRefresh: track.isJamendo || track.isAudius,
       );
       return;
     }

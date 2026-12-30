@@ -43,6 +43,25 @@ abstract final class StreamSecurityPolicy {
     return host == 'jamendo.com' || host.endsWith('.jamendo.com');
   }
 
+  /// Returns `true` when [uri] is a valid Audius playback URI: either our
+  /// trusted Cadence backend stream resolver endpoint OR an HTTPS external
+  /// Audius content node URL resolved on demand.
+  static bool isValidAudiusStreamUri(Uri uri, {String? backendBaseUrl}) {
+    if (isTrustedBackendOrigin(uri, backendBaseUrl: backendBaseUrl)) {
+      return true;
+    }
+    if (!uri.hasScheme || uri.scheme.toLowerCase() != 'https') return false;
+    final host = uri.host.trim().toLowerCase();
+    if (host.isEmpty ||
+        host == 'localhost' ||
+        host == '127.0.0.1' ||
+        host == '::1' ||
+        host == '0.0.0.0') {
+      return false;
+    }
+    return true;
+  }
+
   /// Validates [uri] before passing it to the audio engine.
   ///
   /// Throws [FormatException] for insecure or unexpected stream URLs.
@@ -50,7 +69,9 @@ abstract final class StreamSecurityPolicy {
     Uri uri, {
     required bool isLocal,
     required bool isJamendo,
+    bool isAudius = false,
     bool? enforceHttps,
+    String? backendBaseUrl,
   }) {
     final scheme = uri.scheme.toLowerCase();
     if (isLocal || scheme == 'file' || scheme == 'content') {
@@ -64,6 +85,15 @@ abstract final class StreamSecurityPolicy {
       if (!isValidJamendoStreamUri(uri)) {
         throw const FormatException(
           'Online Jamendo stream URL must use HTTPS on an official jamendo.com host.',
+        );
+      }
+      return;
+    }
+
+    if (isAudius) {
+      if (!isValidAudiusStreamUri(uri, backendBaseUrl: backendBaseUrl)) {
+        throw const FormatException(
+          'Online Audius stream URL must use the trusted Cadence backend or a secure HTTPS content node.',
         );
       }
       return;

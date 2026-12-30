@@ -12,18 +12,22 @@ class OnlineMusicService {
 
   final ApiClient _apiClient;
 
-  /// `GET /api/v1/music/online/search?q=<query>&limit=<limit>&offset=<offset>`
+  /// `GET /api/v1/music/online/search?q=<query>&provider=<provider>&limit=<limit>&offset=<offset>`
   Future<OnlineTrackPageResult> searchTracks({
     required String query,
+    String provider = 'jamendo',
     int limit = 20,
     int offset = 0,
   }) async {
+    final normalizedProvider = provider.trim().toLowerCase();
     final response = await _apiClient.get(
       ApiEndpoints.onlineMusicSearch,
       queryParameters: <String, String>{
         'q': query.trim(),
         'limit': '$limit',
         'offset': '$offset',
+        if (normalizedProvider.isNotEmpty && normalizedProvider != 'jamendo')
+          'provider': normalizedProvider,
       },
     );
     return _parseTrackPage(response, limit: limit, offset: offset);
@@ -41,6 +45,25 @@ class OnlineMusicService {
         'limit': '$limit',
         'offset': '$offset',
         'order': order,
+      },
+    );
+    return _parseTrackPage(response, limit: limit, offset: offset);
+  }
+
+  /// `GET /api/v1/music/online/audius/trending?time=<time>&limit=<limit>&offset=<offset>`
+  Future<OnlineTrackPageResult> getAudiusTrendingTracks({
+    int limit = 20,
+    int offset = 0,
+    String time = 'week',
+    String? genre,
+  }) async {
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicAudiusTrending,
+      queryParameters: <String, String>{
+        'limit': '$limit',
+        'offset': '$offset',
+        'time': time,
+        if (genre != null && genre.trim().isNotEmpty) 'genre': genre.trim(),
       },
     );
     return _parseTrackPage(response, limit: limit, offset: offset);
@@ -234,6 +257,125 @@ class OnlineMusicService {
       },
     );
     return _parseTrackPage(response, limit: limit, offset: offset);
+  }
+
+  /// `GET /api/v1/music/online/audius/tracks/<id>`
+  Future<OnlineTrackModel?> getAudiusTrackDetails(String trackId) async {
+    final cleaned = trackId.replaceFirst('audius_', '').trim();
+    if (cleaned.isEmpty) return null;
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicAudiusTrack(cleaned),
+    );
+    final data = response['data'] is Map<String, dynamic>
+        ? response['data'] as Map<String, dynamic>
+        : response;
+    final rawTrack = data['track'];
+    if (rawTrack is! Map<String, dynamic>) return null;
+    final parsed = OnlineTrackModel.fromMap(rawTrack);
+    return parsed.id.isNotEmpty ? parsed : null;
+  }
+
+  /// `GET /api/v1/music/online/audius/tracks/<id>/stream?format=json`
+  ///
+  /// Resolves a fresh, on-demand Audius stream URL from the backend without
+  /// persisting temporary CDN URLs or exposing `AUDIUS_API_KEY` in Flutter.
+  Future<String?> resolveAudiusStreamUrl(String trackId) async {
+    final cleaned = trackId.replaceFirst('audius_', '').trim();
+    if (cleaned.isEmpty) return null;
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicAudiusTrackStream(cleaned),
+      queryParameters: const <String, String>{'format': 'json'},
+    );
+    final data = response['data'] is Map<String, dynamic>
+        ? response['data'] as Map<String, dynamic>
+        : response;
+    final url = (data['streamUrl'] as String?)?.trim();
+    if (url == null || url.isEmpty) return null;
+    return url;
+  }
+
+  /// `GET /api/v1/music/online/audius/artists/search?q=<query>&limit=<limit>&offset=<offset>`
+  Future<OnlineArtistPageResult> searchAudiusArtists({
+    required String query,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicAudiusArtistsSearch,
+      queryParameters: <String, String>{
+        'q': query.trim(),
+        'limit': '$limit',
+        'offset': '$offset',
+      },
+    );
+    final data = response['data'] is Map<String, dynamic>
+        ? response['data'] as Map<String, dynamic>
+        : response;
+    final rawArtists = data['artists'];
+    final artists = rawArtists is List
+        ? rawArtists
+              .whereType<Map<String, dynamic>>()
+              .map(OnlineArtistModel.fromMap)
+              .where((a) => a.id.isNotEmpty)
+              .toList(growable: false)
+        : const <OnlineArtistModel>[];
+    final pagination = data['pagination'] is Map<String, dynamic>
+        ? data['pagination'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    return OnlineArtistPageResult(
+      artists: artists,
+      limit: (pagination['limit'] as num?)?.toInt() ?? limit,
+      offset: (pagination['offset'] as num?)?.toInt() ?? offset,
+      hasMore: pagination['hasMore'] as bool? ?? false,
+    );
+  }
+
+  /// `GET /api/v1/music/online/audius/playlists/search?q=<query>&limit=<limit>&offset=<offset>`
+  Future<OnlinePlaylistPageResult> searchAudiusPlaylists({
+    required String query,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicAudiusPlaylistsSearch,
+      queryParameters: <String, String>{
+        'q': query.trim(),
+        'limit': '$limit',
+        'offset': '$offset',
+      },
+    );
+    final data = response['data'] is Map<String, dynamic>
+        ? response['data'] as Map<String, dynamic>
+        : response;
+    final rawPlaylists = data['playlists'];
+    final playlists = rawPlaylists is List
+        ? rawPlaylists
+              .whereType<Map<String, dynamic>>()
+              .map(OnlinePlaylistModel.fromMap)
+              .where((p) => p.id.isNotEmpty)
+              .toList(growable: false)
+        : const <OnlinePlaylistModel>[];
+    final pagination = data['pagination'] is Map<String, dynamic>
+        ? data['pagination'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    return OnlinePlaylistPageResult(
+      playlists: playlists,
+      limit: (pagination['limit'] as num?)?.toInt() ?? limit,
+      offset: (pagination['offset'] as num?)?.toInt() ?? offset,
+      hasMore: pagination['hasMore'] as bool? ?? false,
+    );
+  }
+
+  /// `GET /api/v1/music/online/audius/playlists/<id>/tracks`
+  Future<OnlineTrackPageResult> getAudiusPlaylistTracks(
+    String playlistId,
+  ) async {
+    final cleaned = playlistId.replaceFirst('audius_playlist_', '').trim();
+    if (cleaned.isEmpty) return const OnlineTrackPageResult();
+    final response = await _apiClient.get(
+      ApiEndpoints.onlineMusicAudiusPlaylistTracks(cleaned),
+    );
+    return _parseTrackPage(response, limit: 50, offset: 0);
   }
 
   static OnlineTrackPageResult _parseTrackPage(

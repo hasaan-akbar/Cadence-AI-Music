@@ -2,7 +2,8 @@
 enum AudioSourceType {
   online('online', 'Online'),
   local('local', 'Local'),
-  jamendo('jamendo', 'Jamendo');
+  jamendo('jamendo', 'Jamendo'),
+  audius('audius', 'Audius');
 
   const AudioSourceType(this.code, this.label);
 
@@ -17,9 +18,12 @@ enum AudioSourceType {
     if (normalized == 'jamendo') {
       return AudioSourceType.jamendo;
     }
+    if (normalized == 'audius') {
+      return AudioSourceType.audius;
+    }
     return AudioSourceType.online;
   }
 }
 
-/// Alias matching the MusicSource domain terminology (`local` / `jamendo` / `online`).
+/// Alias matching the MusicSource domain terminology (`local` / `jamendo` / `audius` / `online`).
 typedef MusicSource = AudioSourceType;

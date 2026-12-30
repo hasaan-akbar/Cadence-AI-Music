@@ -113,11 +113,12 @@ class _SearchScreenState extends State<SearchScreen> {
         .toList(growable: false);
     final selected = track.toTrackModel();
     final idx = playable.indexWhere((t) => t.id == selected.id);
+    final sourceLabel = track.isAudius ? 'Audius' : 'Jamendo';
     await player.playTrack(
       selected,
       queue: playable.isNotEmpty ? playable : <TrackModel>[selected],
       queueIndex: idx >= 0 ? idx : 0,
-      contextLabel: 'Online Search • Jamendo',
+      contextLabel: 'Online Search • $sourceLabel',
     );
   }
 
@@ -1519,6 +1520,14 @@ class _OnlineSearchResultsSection extends StatelessWidget {
           (p) => p?.state.currentTrack?.id,
         );
 
+        final providerHeading = online.isPashtoDiscoveryMode
+            ? 'Online Music • Pashto Discovery (Jamendo)'
+            : switch (online.searchProvider) {
+                'audius' => 'Online Music • Audius',
+                'jamendo' => 'Online Music • Jamendo',
+                _ => 'Online Music • Jamendo & Audius',
+              };
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1526,9 +1535,7 @@ class _OnlineSearchResultsSection extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    online.isPashtoDiscoveryMode
-                        ? 'Online Music • Pashto Discovery (Jamendo)'
-                        : 'Online Music • Jamendo',
+                    providerHeading,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -1543,6 +1550,25 @@ class _OnlineSearchResultsSection extends StatelessWidget {
                   ),
               ],
             ),
+            if (!online.isPashtoDiscoveryMode) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final entry in const <(String, String)>[
+                    ('all', 'All'),
+                    ('jamendo', 'Jamendo'),
+                    ('audius', 'Audius'),
+                  ])
+                    ChoiceChip(
+                      label: Text(entry.$2),
+                      selected: online.searchProvider == entry.$1,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) => online.setSearchProvider(entry.$1),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 8),
             if (online.isSearching)
               const Padding(
@@ -1589,7 +1615,7 @@ class _OnlineSearchResultsSection extends StatelessWidget {
                 child: Text(
                   online.isPashtoDiscoveryMode
                       ? 'No suitable Pashto tracks were found in Jamendo for this query.'
-                      : 'No Jamendo tracks matched "${online.searchQuery.trim()}".',
+                      : 'No online tracks matched "${online.searchQuery.trim()}".',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -1603,12 +1629,13 @@ class _OnlineSearchResultsSection extends StatelessWidget {
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final track = online.searchResults[index];
-                  final isActive = currentTrackId == 'jamendo_${track.id}';
+                  final isActive = currentTrackId == track.canonicalTrackId;
                   final subtitleParts = <String>[
                     track.artistName,
                     if (track.albumName != null && track.albumName!.isNotEmpty)
                       track.albumName!,
                     track.formattedDuration,
+                    track.isAudius ? 'Audius' : 'Jamendo',
                     if (online.isPashtoDiscoveryMode)
                       track.isVerifiedPashto
                           ? 'Verified Pashto (ps)'

@@ -38,11 +38,12 @@ class PlayerRepository {
   }) async {
     // Only attach Cadence Bearer JWT and quality headers when the resolved
     // stream URI strictly matches the trusted Cadence backend origin. Never
-    // leak credentials to external CDNs such as *.jamendo.com.
+    // leak credentials to external CDNs such as *.jamendo.com or Audius nodes.
     final resolvedUri = AudioPlayerService.resolveAudioUri(track.audioUrl);
     final shouldAttachBackendHeaders =
         !track.isLocal &&
         !track.isJamendo &&
+        !track.isAudius &&
         resolvedUri != null &&
         StreamSecurityPolicy.isTrustedBackendOrigin(
           resolvedUri,

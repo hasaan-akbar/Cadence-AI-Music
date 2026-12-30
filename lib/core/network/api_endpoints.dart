@@ -200,6 +200,28 @@ abstract final class ApiEndpoints {
   static String onlineMusicAlbumTracks(String id) =>
       '/api/v1/music/online/albums/$id/tracks';
 
+  // Backend Online Music (Audius REST API v1 via Dart Backend)
+  static const String onlineMusicAudiusSearch =
+      '/api/v1/music/online/audius/search';
+  static const String onlineMusicAudiusTrending =
+      '/api/v1/music/online/audius/trending';
+  static String onlineMusicAudiusTrack(String id) =>
+      '/api/v1/music/online/audius/tracks/$id';
+  static String onlineMusicAudiusTrackStream(String id) =>
+      '/api/v1/music/online/audius/tracks/$id/stream';
+  static const String onlineMusicAudiusArtistsSearch =
+      '/api/v1/music/online/audius/artists/search';
+  static String onlineMusicAudiusArtist(String id) =>
+      '/api/v1/music/online/audius/artists/$id';
+  static String onlineMusicAudiusArtistTracks(String id) =>
+      '/api/v1/music/online/audius/artists/$id/tracks';
+  static const String onlineMusicAudiusPlaylistsSearch =
+      '/api/v1/music/online/audius/playlists/search';
+  static String onlineMusicAudiusPlaylist(String id) =>
+      '/api/v1/music/online/audius/playlists/$id';
+  static String onlineMusicAudiusPlaylistTracks(String id) =>
+      '/api/v1/music/online/audius/playlists/$id/tracks';
+
   // AI Services
   static const String assistantChat = '/api/v1/assistant/messages';
   static const String generatePlaylist = '/api/v1/playlists/ai-proposals';

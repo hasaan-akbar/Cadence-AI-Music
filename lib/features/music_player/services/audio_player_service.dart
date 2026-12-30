@@ -357,6 +357,7 @@ class AudioPlayerService {
       uri,
       isLocal: track.isLocal || isLocalUri,
       isJamendo: track.isJamendo,
+      isAudius: track.isAudius,
     );
 
     if (!kIsWeb && uri.scheme == 'file') {

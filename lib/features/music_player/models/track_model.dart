@@ -57,16 +57,20 @@ class TrackModel {
   Duration get duration => Duration(seconds: durationSeconds);
   bool get isLocal => sourceType == AudioSourceType.local;
   bool get isJamendo => sourceType == AudioSourceType.jamendo;
+  bool get isAudius => sourceType == AudioSourceType.audius;
   bool get isOnline => sourceType != AudioSourceType.local;
 
-  /// Concise plain-text source/license badge (e.g. `Jamendo • CC BY-NC-ND 3.0`)
-  /// for tracks that carry third-party source attribution. Never fabricates a
-  /// license when none is provided.
+  /// Concise plain-text source/license badge (e.g. `Jamendo • CC BY-NC-ND 3.0`
+  /// or `Audius • CC BY 4.0`) for tracks that carry third-party source
+  /// attribution. Never fabricates a license when none is provided.
   String? get sourceAttributionBadge {
     if (isLocal) return null;
     final cleanLicense = _cleanOptional(licenseName);
     if (isJamendo) {
       return cleanLicense != null ? 'Jamendo • $cleanLicense' : 'Jamendo';
+    }
+    if (isAudius) {
+      return cleanLicense != null ? 'Audius • $cleanLicense' : 'Audius';
     }
     if (cleanLicense != null) return cleanLicense;
     return null;
@@ -82,7 +86,12 @@ class TrackModel {
     final parts = <String>[
       '"$cleanTitle" by $cleanArtist',
       if (_cleanOptional(licenseName) != null) _cleanOptional(licenseName)!,
-      if (isJamendo) 'via Jamendo' else if (isLocal) 'On-Device Audio',
+      if (isJamendo)
+        'via Jamendo'
+      else if (isAudius)
+        'via Audius'
+      else if (isLocal)
+        'On-Device Audio',
     ];
     return parts.join(' — ');
   }

@@ -57,8 +57,19 @@ class OnlineTrackModel {
   /// True only when Jamendo's `musicinfo.lang` explicitly reports Pashto (`ps`).
   bool get isVerifiedPashto => language?.trim().toLowerCase() == 'ps';
 
+  bool get isAudius => source.trim().toLowerCase() == 'audius';
+  bool get isJamendo => source.trim().toLowerCase() == 'jamendo';
+
+  /// Canonical prefixed track ID used by `PlayerProvider`, favorites, and
+  /// playlists (e.g. `jamendo_<id>` or `audius_<id>`).
+  String get canonicalTrackId => isAudius ? 'audius_$id' : 'jamendo_$id';
+
   bool get isPlayable {
-    final uri = Uri.tryParse(audioUrl.trim());
+    final trimmed = audioUrl.trim();
+    if (trimmed.isEmpty) return false;
+    // Relative backend stream proxy path (e.g. `/api/v1/music/online/audius/tracks/<id>/stream`).
+    if (trimmed.startsWith('/api/')) return true;
+    final uri = Uri.tryParse(trimmed);
     return uri != null &&
         uri.hasScheme &&
         (uri.scheme == 'https' || uri.scheme == 'http') &&
@@ -107,13 +118,14 @@ class OnlineTrackModel {
     return null;
   }
 
-  /// Maps this Jamendo track into the unified [TrackModel] consumed by
-  /// `PlayerProvider`, `QueueProvider`, `MiniPlayer`, and `FullPlayerScreen`,
-  /// preserving source identity, genre, release date, and licensing metadata.
+  /// Maps this online track (Jamendo or Audius) into the unified [TrackModel]
+  /// consumed by `PlayerProvider`, `QueueProvider`, `MiniPlayer`, and
+  /// `FullPlayerScreen`, preserving source identity, genre, release date, and
+  /// licensing metadata.
   TrackModel toTrackModel() {
     final resolvedLicenseName = licenseName ?? deriveLicenseName(licenseUrl);
     return TrackModel(
-      id: 'jamendo_$id',
+      id: canonicalTrackId,
       title: name,
       artistId: artistId ?? '',
       artistName: artistName,
@@ -339,6 +351,71 @@ class OnlineAlbumPageResult {
   });
 
   final List<OnlineAlbumModel> albums;
+  final int limit;
+  final int offset;
+  final bool hasMore;
+}
+
+/// Represents an online playlist returned by `/api/v1/music/online/audius/playlists/*`.
+class OnlinePlaylistModel {
+  const OnlinePlaylistModel({
+    required this.id,
+    required this.name,
+    required this.creatorName,
+    this.creatorId,
+    this.description,
+    this.image,
+    this.trackCount = 0,
+    this.isAlbum = false,
+    this.releaseDate,
+    this.shareUrl,
+    this.source = 'audius',
+  });
+
+  final String id;
+  final String name;
+  final String? creatorId;
+  final String creatorName;
+  final String? description;
+  final String? image;
+  final int trackCount;
+  final bool isAlbum;
+  final String? releaseDate;
+  final String? shareUrl;
+  final String source;
+
+  factory OnlinePlaylistModel.fromMap(Map<String, dynamic> map) {
+    return OnlinePlaylistModel(
+      id: OnlineTrackModel._cleanOptional(map['id']) ?? '',
+      name:
+          OnlineTrackModel._cleanOptional(map['name']) ?? 'Untitled Playlist',
+      creatorId: OnlineTrackModel._cleanOptional(map['creatorId']),
+      creatorName:
+          OnlineTrackModel._cleanOptional(map['creatorName']) ??
+          'Unknown Creator',
+      description: OnlineTrackModel._cleanOptional(map['description']),
+      image: OnlineTrackModel._cleanHttpUrl(map['image']),
+      trackCount: (map['trackCount'] as num?)?.toInt() ?? 0,
+      isAlbum: map['isAlbum'] as bool? ?? false,
+      releaseDate: OnlineTrackModel._cleanOptional(map['releaseDate']),
+      shareUrl: OnlineTrackModel._cleanHttpUrl(map['shareUrl']),
+      source:
+          OnlineTrackModel._cleanOptional(map['source'])?.toLowerCase() ??
+          'audius',
+    );
+  }
+}
+
+/// Paginated playlist list payload returned by `/api/v1/music/online/audius/playlists/search`.
+class OnlinePlaylistPageResult {
+  const OnlinePlaylistPageResult({
+    this.playlists = const <OnlinePlaylistModel>[],
+    this.limit = 20,
+    this.offset = 0,
+    this.hasMore = false,
+  });
+
+  final List<OnlinePlaylistModel> playlists;
   final int limit;
   final int offset;
   final bool hasMore;

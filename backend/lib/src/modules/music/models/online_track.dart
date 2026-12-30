@@ -99,9 +99,10 @@ class OnlineTrack {
     final cleanTitle = title.trim();
     final cleanArtist = artistName.trim();
     if (cleanTitle.isEmpty && cleanArtist.isEmpty) return null;
-    final sourceLabel = source.trim().toLowerCase() == 'jamendo'
+    final normalizedSource = source.trim().toLowerCase();
+    final sourceLabel = normalizedSource == 'jamendo'
         ? 'Jamendo'
-        : source.trim();
+        : (normalizedSource == 'audius' ? 'Audius' : source.trim());
     final base = cleanTitle.isNotEmpty && cleanArtist.isNotEmpty
         ? '"$cleanTitle" by $cleanArtist'
         : (cleanTitle.isNotEmpty ? '"$cleanTitle"' : cleanArtist);
@@ -112,6 +113,124 @@ class OnlineTrack {
       if (sourceLabel.isNotEmpty) 'via $sourceLabel',
     ];
     return parts.join(' — ');
+  }
+
+  /// Parses a single track item from an official Audius REST API v1 response
+  /// (`/tracks/search`, `/tracks/trending`, `/tracks/{id}`, etc.).
+  ///
+  /// Does NOT store temporary CDN stream URLs; instead assigns a stable
+  /// backend stream path (e.g. `/api/v1/music/online/audius/tracks/<id>/stream`)
+  /// only when the track is publicly streamable and not gated/restricted.
+  /// Never enables unauthorized downloads (`audioDownloadAllowed` is always
+  /// `false` and `audioDownloadUrl` is always `null`).
+  factory OnlineTrack.fromAudiusJson(
+    Map<String, dynamic> json, {
+    String? streamEndpointPath,
+  }) {
+    final id = _cleanString(json['id']);
+    final title = _cleanString(json['title'], fallback: 'Untitled Track');
+
+    final user = json['user'];
+    String? artistId;
+    var artistName = 'Unknown Artist';
+    if (user is Map) {
+      artistId = _cleanOptionalString(user['id']);
+      artistName = _cleanString(
+        user['name'] ?? user['handle'],
+        fallback: 'Unknown Artist',
+      );
+    }
+
+    final artworkUrl = _extractAudiusArtwork(json['artwork']);
+    final primaryGenre = _cleanOptionalString(json['genre']);
+    final genres = _extractAudiusGenres(primaryGenre, json['tags']);
+    final releaseDate =
+        _cleanOptionalString(json['release_date']) ??
+        _cleanOptionalString(json['created_at']);
+    final licenseName = _cleanOptionalString(json['license']);
+
+    final permalink = _cleanOptionalString(json['permalink']);
+    String? shareUrl;
+    if (permalink != null && permalink.startsWith('/')) {
+      shareUrl = _cleanHttpUrl('https://audius.co$permalink');
+    }
+
+    final streamable = isAudiusTrackStreamable(json);
+    final resolvedAudioUrl = (streamable && id.isNotEmpty)
+        ? (streamEndpointPath ?? '/api/v1/music/online/audius/tracks/$id/stream')
+        : '';
+
+    return OnlineTrack(
+      id: id,
+      sourceTrackId: id.isNotEmpty ? id : null,
+      name: title,
+      artistId: artistId,
+      artistName: artistName,
+      albumImage: artworkUrl,
+      audioUrl: resolvedAudioUrl,
+      durationSeconds: _parseInt(json['duration']),
+      genre: primaryGenre ?? (genres.isNotEmpty ? genres.first : null),
+      genres: genres,
+      releaseDate: releaseDate,
+      audioDownloadAllowed: false,
+      audioDownloadUrl: null,
+      licenseName: licenseName,
+      licenseUrl: null,
+      shareUrl: shareUrl,
+      attributionText: buildAttributionText(
+        title: title,
+        artistName: artistName,
+        licenseName: licenseName,
+        source: 'audius',
+      ),
+      source: 'audius',
+    );
+  }
+
+  /// Checks whether an Audius track payload is publicly streamable without
+  /// bypassing stream gating, deletion, or access restrictions.
+  static bool isAudiusTrackStreamable(Map<String, dynamic> json) {
+    final id = _cleanString(json['id']);
+    if (id.isEmpty) return false;
+    if (_parseBool(json['is_delete'])) return false;
+    if (json['is_available'] == false) return false;
+    if (json['is_streamable'] == false) return false;
+    if (_parseBool(json['is_stream_gated'])) return false;
+    if (json['stream_conditions'] != null) return false;
+    final access = json['access'];
+    if (access is Map && access['stream'] == false) return false;
+    return true;
+  }
+
+  static String? _extractAudiusArtwork(Object? rawArtwork) {
+    if (rawArtwork is Map) {
+      return _cleanHttpUrl(rawArtwork['480x480']) ??
+          _cleanHttpUrl(rawArtwork['1000x1000']) ??
+          _cleanHttpUrl(rawArtwork['150x150']);
+    }
+    return _cleanHttpUrl(rawArtwork);
+  }
+
+  static List<String> _extractAudiusGenres(
+    String? primaryGenre,
+    Object? rawTags,
+  ) {
+    final seen = <String>{};
+    final result = <String>[];
+    if (primaryGenre != null &&
+        primaryGenre.isNotEmpty &&
+        seen.add(primaryGenre.toLowerCase())) {
+      result.add(primaryGenre);
+    }
+    if (rawTags is String && rawTags.trim().isNotEmpty) {
+      for (final raw in rawTags.split(',')) {
+        final cleaned = _sanitizeText(raw);
+        if (cleaned.isNotEmpty && seen.add(cleaned.toLowerCase())) {
+          result.add(cleaned);
+        }
+      }
+    }
+    return List<String>.unmodifiable(result);
   }
 
   /// Parses a single track item from a Jamendo API v3.0 `/tracks/` response.
@@ -403,6 +522,25 @@ class OnlineArtist {
     );
   }
 
+  factory OnlineArtist.fromAudiusJson(Map<String, dynamic> json) {
+    final handle = OnlineTrack._cleanOptionalString(json['handle']);
+    final shareUrl = handle != null
+        ? OnlineTrack._cleanHttpUrl('https://audius.co/$handle')
+        : null;
+    return OnlineArtist(
+      id: OnlineTrack._cleanString(json['id']),
+      name: OnlineTrack._cleanString(
+        json['name'] ?? handle,
+        fallback: 'Unknown Artist',
+      ),
+      image: OnlineTrack._extractAudiusArtwork(json['profile_picture']),
+      joinDate: OnlineTrack._cleanOptionalString(json['created_at']),
+      website: OnlineTrack._cleanHttpUrl(json['website']),
+      shareUrl: shareUrl,
+      source: 'audius',
+    );
+  }
+
   Map<String, Object?> toJson() {
     return <String, Object?>{
       'id': id,
@@ -466,6 +604,89 @@ class OnlineAlbum {
       'artistName': artistName,
       'releaseDate': releaseDate,
       'image': image,
+      'shareUrl': shareUrl,
+      'source': source,
+    };
+  }
+}
+
+/// Represents an online playlist returned by the official Audius REST API v1
+/// (`/playlists/search`, `/playlists/{id}`).
+class OnlinePlaylist {
+  const OnlinePlaylist({
+    required this.id,
+    required this.name,
+    required this.creatorName,
+    this.creatorId,
+    this.description,
+    this.image,
+    this.trackCount = 0,
+    this.isAlbum = false,
+    this.releaseDate,
+    this.shareUrl,
+    this.source = 'audius',
+  });
+
+  final String id;
+  final String name;
+  final String? creatorId;
+  final String creatorName;
+  final String? description;
+  final String? image;
+  final int trackCount;
+  final bool isAlbum;
+  final String? releaseDate;
+  final String? shareUrl;
+  final String source;
+
+  factory OnlinePlaylist.fromAudiusJson(Map<String, dynamic> json) {
+    final user = json['user'];
+    String? creatorId;
+    var creatorName = 'Unknown Creator';
+    if (user is Map) {
+      creatorId = OnlineTrack._cleanOptionalString(user['id']);
+      creatorName = OnlineTrack._cleanString(
+        user['name'] ?? user['handle'],
+        fallback: 'Unknown Creator',
+      );
+    }
+    final permalink = OnlineTrack._cleanOptionalString(json['permalink']);
+    final shareUrl = (permalink != null && permalink.startsWith('/'))
+        ? OnlineTrack._cleanHttpUrl('https://audius.co$permalink')
+        : null;
+
+    return OnlinePlaylist(
+      id: OnlineTrack._cleanString(json['id']),
+      name: OnlineTrack._cleanString(
+        json['playlist_name'],
+        fallback: 'Untitled Playlist',
+      ),
+      creatorId: creatorId ?? OnlineTrack._cleanOptionalString(json['user_id']),
+      creatorName: creatorName,
+      description: OnlineTrack._cleanOptionalString(json['description']),
+      image: OnlineTrack._extractAudiusArtwork(json['artwork']),
+      trackCount: OnlineTrack._parseInt(json['track_count']),
+      isAlbum: OnlineTrack._parseBool(json['is_album']),
+      releaseDate:
+          OnlineTrack._cleanOptionalString(json['release_date']) ??
+          OnlineTrack._cleanOptionalString(json['created_at']),
+      shareUrl: shareUrl,
+      source: 'audius',
+    );
+  }
+
+  Map<String, Object?> toJson() {
+    return <String, Object?>{
+      'id': id,
+      'sourcePlaylistId': id,
+      'name': name,
+      'creatorId': creatorId,
+      'creatorName': creatorName,
+      'description': description,
+      'image': image,
+      'trackCount': trackCount,
+      'isAlbum': isAlbum,
+      'releaseDate': releaseDate,
       'shareUrl': shareUrl,
       'source': source,
     };

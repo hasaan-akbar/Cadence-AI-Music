@@ -50,6 +50,7 @@ class OnlineMusicProvider extends ChangeNotifier {
 
   // Search & Multilingual Pashto Discovery
   String _searchQuery = '';
+  String _searchProvider = 'all';
   List<OnlineTrackModel> _searchResults = const <OnlineTrackModel>[];
   bool _isSearching = false;
   bool _isLoadingMoreSearch = false;
@@ -83,6 +84,7 @@ class OnlineMusicProvider extends ChangeNotifier {
   Failure? get albumsFailure => _albumsFailure;
 
   String get searchQuery => _searchQuery;
+  String get searchProvider => _searchProvider;
   List<OnlineTrackModel> get searchResults => _searchResults;
   bool get isSearching => _isSearching;
   bool get isLoadingMoreSearch => _isLoadingMoreSearch;
@@ -385,11 +387,37 @@ class OnlineMusicProvider extends ChangeNotifier {
     });
   }
 
-  /// Executes an online Jamendo track search immediately.
-  Future<void> search(String query) async {
+  /// Switches the active online catalog search provider (`all`, `jamendo`, or
+  /// `audius`) and re-runs the current search if a query is active.
+  Future<void> setSearchProvider(String provider) async {
+    final normalized = provider.trim().toLowerCase();
+    if (normalized != 'all' &&
+        normalized != 'jamendo' &&
+        normalized != 'audius') {
+      return;
+    }
+    if (normalized == _searchProvider) return;
+    _searchProvider = normalized;
+    _safeNotify();
+    if (_searchQuery.trim().isNotEmpty && !_isPashtoDiscoveryMode) {
+      await search(_searchQuery);
+    }
+  }
+
+  /// Executes an online track search immediately using the selected provider
+  /// (`all`, `jamendo`, or `audius`).
+  Future<void> search(String query, {String? provider}) async {
     _searchDebounce?.cancel();
     final trimmed = query.trim();
     _searchQuery = query;
+    if (provider != null) {
+      final normalized = provider.trim().toLowerCase();
+      if (normalized == 'all' ||
+          normalized == 'jamendo' ||
+          normalized == 'audius') {
+        _searchProvider = normalized;
+      }
+    }
     if (trimmed.isEmpty) {
       clearSearch();
       return;
@@ -403,7 +431,11 @@ class OnlineMusicProvider extends ChangeNotifier {
     _safeNotify();
 
     try {
-      final page = await _service.searchTracks(query: trimmed, limit: 20);
+      final page = await _service.searchTracks(
+        query: trimmed,
+        provider: _searchProvider,
+        limit: 20,
+      );
       if (seq != _searchSequence) return;
       _searchResults = page.tracks;
       _hasMoreSearch = page.hasMore;
@@ -418,7 +450,7 @@ class OnlineMusicProvider extends ChangeNotifier {
     }
   }
 
-  /// Loads the next page of Jamendo search results, deduplicating by track ID.
+  /// Loads the next page of online search results, deduplicating by canonical track ID.
   Future<void> loadMoreSearchResults() async {
     final trimmed = _searchQuery.trim();
     if (trimmed.isEmpty ||
@@ -434,6 +466,7 @@ class OnlineMusicProvider extends ChangeNotifier {
     try {
       final page = await _service.searchTracks(
         query: trimmed,
+        provider: _searchProvider,
         limit: 20,
         offset: _searchResults.length,
       );
@@ -508,17 +541,27 @@ class OnlineMusicProvider extends ChangeNotifier {
     List<OnlineTrackModel> existing,
     List<OnlineTrackModel> incoming,
   ) {
-    final seen = existing.map((t) => t.id).toSet();
+    final seen = existing.map((t) => t.canonicalTrackId).toSet();
     return List<OnlineTrackModel>.unmodifiable(<OnlineTrackModel>[
       ...existing,
       for (final item in incoming)
-        if (seen.add(item.id)) item,
+        if (seen.add(item.canonicalTrackId)) item,
     ]);
   }
 
-  /// Fetches full track metadata from `GET /api/v1/music/online/track/:id`.
-  Future<OnlineTrackModel?> fetchTrackDetails(String trackId) async {
+  /// Fetches full track metadata from either Jamendo or Audius based on
+  /// track ID prefix (`audius_` vs `jamendo_` / numeric).
+  Future<OnlineTrackModel?> fetchTrackDetails(
+    String trackId, {
+    String? source,
+  }) async {
     try {
+      final isAudius =
+          source?.trim().toLowerCase() == 'audius' ||
+          trackId.trim().startsWith('audius_');
+      if (isAudius) {
+        return await _service.getAudiusTrackDetails(trackId);
+      }
       return await _service.getTrackDetails(trackId);
     } catch (e) {
       ErrorHandler.handle(e, tag: 'OnlineMusicProvider');

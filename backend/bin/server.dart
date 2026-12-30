@@ -16,6 +16,15 @@ Future<void> main() async {
       'will return 503 until configured in .env.',
     );
   }
+  final audiusEnv = AudiusEnvironment.fromEnvironment(env);
+  if (audiusEnv.isConfigured) {
+    audiusEnv.validate(isProduction: config.isProduction);
+  } else {
+    stderr.writeln(
+      'Warning: AUDIUS_API_KEY is not set. Online Audius music endpoints '
+      'will return 503 until configured in .env.',
+    );
+  }
 
   final logger = StructuredLogger(sink: stdout.writeln);
   final mongoConnection = MongoConnection.fromConfig(config);
@@ -39,11 +48,13 @@ Future<void> main() async {
   late final ConfiguredAssistantAiGateway assistantGateway;
   late final HttpPythonLyricsGateway pythonLyricsGateway;
   late final JamendoService jamendoService;
+  late final AudiusService audiusService;
   final healthController = HealthController(
     config: config,
     databaseHealthCheck: healthCheck,
     serviceAvailabilityProvider: () => <String, Object?>{
       'jamendo': jamendoService.availabilityStatus(),
+      'audius': audiusService.availabilityStatus(),
       'aiAssistant': assistantGateway.availabilityStatus(),
       'lyricsService': pythonLyricsGateway.availabilityStatus(),
     },
@@ -375,7 +386,11 @@ Future<void> main() async {
   );
 
   jamendoService = JamendoService(environment: jamendoEnv);
-  final musicController = MusicController(jamendoService: jamendoService);
+  audiusService = AudiusService(environment: audiusEnv);
+  final musicController = MusicController(
+    jamendoService: jamendoService,
+    audiusService: audiusService,
+  );
   final musicRoutes = MusicRoutes(controller: musicController);
 
   final routeRegistry = RouteRegistry(
@@ -425,6 +440,7 @@ Future<void> main() async {
       'httpsEnforced': config.security.enforceHttps,
       'aiProvider': config.ai.resolvedProvider,
       'jamendoConfigured': jamendoEnv.isConfigured,
+      'audiusConfigured': audiusEnv.isConfigured,
       'lyricsServiceConfigured': config.lyricsService.isConfigured,
     },
   );
@@ -450,9 +466,10 @@ Future<void> main() async {
     }
     try {
       jamendoService.close(force: false);
+      audiusService.close(force: false);
     } catch (e) {
       stderr.writeln(
-        'Error while closing Jamendo HTTP client: ${e.runtimeType}',
+        'Error while closing online music HTTP clients: ${e.runtimeType}',
       );
     }
     try {

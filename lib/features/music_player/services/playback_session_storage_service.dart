@@ -68,8 +68,26 @@ class PersistedPlaybackSession {
     return true;
   }
 
+  static Map<String, dynamic> _serializeTrackForPersistence(TrackModel track) {
+    final map = track.toMap();
+    // Never persist temporary Audius CDN stream URLs; always store the stable
+    // backend resolver path so playback resolves a fresh stream on demand.
+    if (track.isAudius) {
+      final rawId =
+          (track.sourceTrackId != null && track.sourceTrackId!.trim().isNotEmpty)
+          ? track.sourceTrackId!.trim()
+          : track.id.replaceFirst('audius_', '').trim();
+      if (rawId.isNotEmpty) {
+        map['audioUrl'] = '/api/v1/music/online/audius/tracks/$rawId/stream';
+      }
+    }
+    return map;
+  }
+
   Map<String, dynamic> toMap() {
-    final queueMaps = queue.map((t) => t.toMap()).toList(growable: false);
+    final queueMaps = queue
+        .map(_serializeTrackForPersistence)
+        .toList(growable: false);
     final includeOriginal =
         originalQueue.isNotEmpty && !_sameTrackOrder(originalQueue, queue);
     return <String, dynamic>{
@@ -77,7 +95,7 @@ class PersistedPlaybackSession {
       'queue': queueMaps,
       if (includeOriginal)
         'originalQueue': originalQueue
-            .map((t) => t.toMap())
+            .map(_serializeTrackForPersistence)
             .toList(growable: false),
       'currentIndex': currentIndex,
       'currentTrackId': currentTrackId,
