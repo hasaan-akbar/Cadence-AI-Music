@@ -22,8 +22,9 @@ class OnlineMusicProvider extends ChangeNotifier {
   int _searchSequence = 0;
   bool _isDisposed = false;
 
-  // Discovery (Trending + Genres + Popular Artists + Featured Albums)
+  // Discovery (Audius Trending + Jamendo Trending + Genres + Popular Artists + Featured Albums)
   List<OnlineTrackModel> _trendingTracks = const <OnlineTrackModel>[];
+  List<OnlineTrackModel> _audiusTrendingTracks = const <OnlineTrackModel>[];
   String _trendingOrder = 'popularity_week';
   List<OnlineGenreModel> _genres = const <OnlineGenreModel>[];
   String? _selectedGenre;
@@ -31,6 +32,7 @@ class OnlineMusicProvider extends ChangeNotifier {
   List<OnlineArtistModel> _popularArtists = const <OnlineArtistModel>[];
   List<OnlineAlbumModel> _featuredAlbums = const <OnlineAlbumModel>[];
   bool _isLoadingDiscovery = false;
+  bool _isLoadingAudiusTrending = false;
   bool _isLoadingMoreTrending = false;
   bool _hasMoreTrending = false;
   bool _isLoadingGenreTracks = false;
@@ -44,6 +46,7 @@ class OnlineMusicProvider extends ChangeNotifier {
   bool _hasMoreAlbums = false;
   bool _hasLoadedDiscovery = false;
   Failure? _discoveryFailure;
+  Failure? _audiusTrendingFailure;
   Failure? _genreFailure;
   Failure? _artistsFailure;
   Failure? _albumsFailure;
@@ -59,6 +62,29 @@ class OnlineMusicProvider extends ChangeNotifier {
   Failure? _searchFailure;
 
   List<OnlineTrackModel> get trendingTracks => _trendingTracks;
+  List<OnlineTrackModel> get audiusTrendingTracks => _audiusTrendingTracks;
+  bool get isLoadingAudiusTrending => _isLoadingAudiusTrending;
+  Failure? get audiusTrendingFailure => _audiusTrendingFailure;
+
+  /// Combined trending catalog prioritizing Audius trending tracks with
+  /// Jamendo trending tracks as a complementary source / fallback, deduplicated
+  /// by canonical track ID.
+  List<OnlineTrackModel> get combinedTrendingTracks {
+    final seen = <String>{};
+    final result = <OnlineTrackModel>[];
+    for (final track in _audiusTrendingTracks) {
+      if (track.isPlayable && seen.add(track.canonicalTrackId)) {
+        result.add(track);
+      }
+    }
+    for (final track in _trendingTracks) {
+      if (track.isPlayable && seen.add(track.canonicalTrackId)) {
+        result.add(track);
+      }
+    }
+    return List<OnlineTrackModel>.unmodifiable(result);
+  }
+
   String get trendingOrder => _trendingOrder;
   List<OnlineGenreModel> get genres => _genres;
   String? get selectedGenre => _selectedGenre;
@@ -121,13 +147,39 @@ class OnlineMusicProvider extends ChangeNotifier {
       _safeNotify();
     }
 
-    // Avoid cascading secondary network requests when primary discovery failed
-    // (e.g. offline mode or server outage).
+    // Load Audius trending independently so Audius failures never block Jamendo
+    // and Jamendo failures never block Audius.
+    await loadAudiusTrending(refresh: refresh);
+
+    // Avoid cascading secondary Jamendo requests when primary Jamendo discovery failed.
     if (_discoveryFailure != null) return;
 
     // Load artists & albums after primary tracks/genres without failing discovery.
     await loadPopularArtists(refresh: refresh);
     await loadFeaturedAlbums(refresh: refresh);
+  }
+
+  /// Loads trending Audius tracks independently (`GET /api/v1/music/online/audius/trending`).
+  Future<void> loadAudiusTrending({bool refresh = false}) async {
+    if (_isLoadingAudiusTrending) return;
+    if (!refresh && _audiusTrendingTracks.isNotEmpty) return;
+
+    _isLoadingAudiusTrending = true;
+    _audiusTrendingFailure = null;
+    _safeNotify();
+
+    try {
+      final page = await _service.getAudiusTrendingTracks(limit: 12);
+      _audiusTrendingTracks = page.tracks;
+    } catch (e) {
+      _audiusTrendingFailure = ErrorHandler.handle(
+        e,
+        tag: 'OnlineMusicProvider',
+      );
+    } finally {
+      _isLoadingAudiusTrending = false;
+      _safeNotify();
+    }
   }
 
   /// Switches the Jamendo popularity chart window (`popularity_week`,

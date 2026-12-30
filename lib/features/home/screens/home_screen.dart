@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,14 +8,20 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/app_error_widget.dart';
+import '../../ai_assistant/providers/assistant_provider.dart';
 import '../../authentication/providers/auth_provider.dart';
+import '../../library/providers/library_provider.dart';
+import '../../local_music/providers/local_music_provider.dart';
 import '../../music_player/models/track_model.dart';
 import '../../music_player/providers/player_provider.dart';
 import '../../music_player/providers/queue_provider.dart';
+import '../../online_music/providers/online_music_provider.dart';
 import '../../online_music/widgets/online_music_discovery_section.dart';
+import '../../playlists/providers/playlist_provider.dart';
 import '../models/home_feed_model.dart';
 import '../providers/home_provider.dart';
 import '../widgets/featured_music_section.dart';
+import '../widgets/home_discovery_sections.dart';
 import '../widgets/home_header.dart';
 import '../widgets/recently_played_section.dart';
 import '../widgets/recommended_music_section.dart';
@@ -57,9 +65,93 @@ class _HomeScreenState extends State<HomeScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           provider.loadHomeFeed();
+          _triggerAuxiliaryDiscoveryLoads();
         }
       });
     }
+  }
+
+  void _triggerAuxiliaryDiscoveryLoads({bool refresh = false}) {
+    final online = _maybeRead<OnlineMusicProvider>(context);
+    if (online != null) {
+      if (refresh ||
+          (!online.hasLoadedDiscovery && !online.isLoadingDiscovery)) {
+        unawaited(online.loadDiscovery(refresh: refresh));
+      } else if (online.audiusTrendingTracks.isEmpty &&
+          !online.isLoadingAudiusTrending) {
+        unawaited(online.loadAudiusTrending(refresh: refresh));
+      }
+    }
+
+    final playlists = _maybeRead<PlaylistProvider>(context);
+    if (playlists != null && (refresh || playlists.playlists.isEmpty)) {
+      unawaited(playlists.loadPlaylists(refresh: refresh));
+    }
+
+    final assistant = _maybeRead<AssistantProvider>(context);
+    final auth = _maybeRead<AuthProvider>(context);
+    if (assistant != null &&
+        auth?.user != null &&
+        (refresh || assistant.recommendationFeed == null)) {
+      unawaited(
+        assistant.loadRecommendationFeed(limit: 8, forceRefresh: refresh),
+      );
+    }
+  }
+
+  Future<void> _refreshAllDiscovery(HomeProvider home) async {
+    final futures = <Future<void>>[home.loadHomeFeed(refresh: true)];
+    final online = _maybeRead<OnlineMusicProvider>(context);
+    if (online != null) {
+      futures.add(online.loadDiscovery(refresh: true));
+    }
+    final playlists = _maybeRead<PlaylistProvider>(context);
+    if (playlists != null) {
+      futures.add(playlists.loadPlaylists(refresh: true));
+    }
+    final assistant = _maybeRead<AssistantProvider>(context);
+    final auth = _maybeRead<AuthProvider>(context);
+    if (assistant != null && auth?.user != null) {
+      futures.add(
+        assistant.loadRecommendationFeed(limit: 8, forceRefresh: true),
+      );
+    }
+    await Future.wait<void>(futures);
+  }
+
+  Future<void> _playDiscoveryTrack(
+    TrackModel track,
+    List<TrackModel> queueContext, {
+    required String contextLabel,
+  }) async {
+    final player = _maybeRead<PlayerProvider>(context);
+    final queue = _maybeRead<QueueProvider>(context);
+    final tracks = queueContext.isNotEmpty
+        ? queueContext
+        : <TrackModel>[track];
+    final startIndex = tracks.indexWhere((t) => t.id == track.id);
+
+    if (queue != null) {
+      queue.setQueue(tracks, initialIndex: startIndex >= 0 ? startIndex : 0);
+    }
+    if (player != null) {
+      await player.playTrack(
+        track,
+        queue: tracks,
+        queueIndex: startIndex >= 0 ? startIndex : 0,
+        contextLabel: contextLabel,
+      );
+    }
+  }
+
+  void _openPlaylist(HomePlaylistCardItem item) {
+    if (item.isLocal) {
+      Navigator.of(context).pushNamed(RouteNames.library);
+      return;
+    }
+    Navigator.of(
+      context,
+    ).pushNamed(RouteNames.playlistDetails, arguments: item.id);
   }
 
   @override
@@ -71,6 +163,14 @@ class _HomeScreenState extends State<HomeScreen> {
   static T? _maybeRead<T>(BuildContext context) {
     try {
       return Provider.of<T>(context, listen: false);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  static T? _maybeWatch<T>(BuildContext context) {
+    try {
+      return Provider.of<T>(context, listen: true);
     } on ProviderNotFoundException {
       return null;
     }
@@ -192,9 +292,21 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Consumer<HomeProvider>(
             builder: (context, home, _) {
               final feed = home.feed;
+              final online = _maybeWatch<OnlineMusicProvider>(context);
+              final localMusic = _maybeWatch<LocalMusicProvider>(context);
+              final playlistProvider = _maybeWatch<PlaylistProvider>(context);
+              final assistant = _maybeWatch<AssistantProvider>(context);
+              final library = _maybeWatch<LibraryProvider>(context);
+
+              final hasDiscoveryProviders =
+                  online != null ||
+                  localMusic != null ||
+                  playlistProvider != null ||
+                  assistant != null;
+
               return RefreshIndicator(
                 color: const Color(0xFFA078FF),
-                onRefresh: () => home.loadHomeFeed(refresh: true),
+                onRefresh: () => _refreshAllDiscovery(home),
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.only(bottom: 112),
@@ -223,9 +335,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     const SizedBox(height: AppDimensions.md),
-                    if (home.isLoading && feed == null)
+                    if (home.isLoading && feed == null && !hasDiscoveryProviders)
                       const _HomeFeedSkeleton()
-                    else if (home.failure != null && feed == null)
+                    else if (home.failure != null &&
+                        feed == null &&
+                        !hasDiscoveryProviders)
                       _HomeErrorState(
                         message: home.failure!.message,
                         sessionExpired: home.sessionExpired,
@@ -236,7 +350,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               (_) => false,
                             ),
                       )
-                    else if (feed == null || feed.isEmpty)
+                    else if ((feed == null || feed.isEmpty) &&
+                        !hasDiscoveryProviders)
                       Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: AppDimensions.md,
@@ -254,7 +369,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                       )
-                    else ...[
+                    else if (feed != null && !feed.isEmpty) ...[
                       if (feed.featured != null) ...[
                         FeaturedMusicSection(
                           featured: feed.featured,
@@ -301,6 +416,32 @@ class _HomeScreenState extends State<HomeScreen> {
                       if (feed.insight != null &&
                           feed.insight!.message.isNotEmpty)
                         _ListeningInsightCard(insight: feed.insight!),
+                      if (hasDiscoveryProviders) ...[
+                        const SizedBox(height: AppDimensions.lg + 4),
+                        ..._buildMultiProviderDiscoverySections(
+                          context: context,
+                          feed: feed,
+                          online: online,
+                          localMusic: localMusic,
+                          playlistProvider: playlistProvider,
+                          assistant: assistant,
+                          library: library,
+                          includeRecentlyPlayed: false,
+                        ),
+                      ],
+                      const SizedBox(height: AppDimensions.lg + 4),
+                      const OnlineMusicDiscoverySection(),
+                    ] else ...[
+                      ..._buildMultiProviderDiscoverySections(
+                        context: context,
+                        feed: feed,
+                        online: online,
+                        localMusic: localMusic,
+                        playlistProvider: playlistProvider,
+                        assistant: assistant,
+                        library: library,
+                        includeRecentlyPlayed: true,
+                      ),
                       const SizedBox(height: AppDimensions.lg + 4),
                       const OnlineMusicDiscoverySection(),
                     ],
@@ -312,6 +453,246 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+  }
+
+  List<Widget> _buildMultiProviderDiscoverySections({
+    required BuildContext context,
+    required HomeFeedModel? feed,
+    required OnlineMusicProvider? online,
+    required LocalMusicProvider? localMusic,
+    required PlaylistProvider? playlistProvider,
+    required AssistantProvider? assistant,
+    required LibraryProvider? library,
+    required bool includeRecentlyPlayed,
+  }) {
+    final usedIds = <String>{};
+
+    // 1. Recently Played (backend history + local listening history)
+    final recentlyPlayed = <TrackModel>[];
+    for (final item in feed?.recentlyPlayed ?? const <HomeTrackItem>[]) {
+      if (usedIds.add(item.id)) recentlyPlayed.add(item.track);
+    }
+    for (final local in localMusic?.recentlyPlayedTracks ?? const []) {
+      final track = local.toTrackModel();
+      if (usedIds.add(track.id)) recentlyPlayed.add(track);
+    }
+
+    // 2. Made For You (personalized recommendations + favorites/preferences)
+    final madeForYou = <TrackModel>[];
+    final madeForYouIds = <String>{};
+    for (final item in feed?.recommended ?? const <HomeTrackItem>[]) {
+      if (madeForYouIds.add(item.id)) madeForYou.add(item.track);
+    }
+    for (final section
+        in assistant?.recommendationFeed?.sections ?? const []) {
+      for (final rec in section.items) {
+        final track = rec.toTrackModel();
+        if (track.audioUrl.trim().isNotEmpty &&
+            !usedIds.contains(track.id) &&
+            madeForYouIds.add(track.id)) {
+          madeForYou.add(track);
+        }
+      }
+    }
+    for (final fav in localMusic?.favoriteTracks ?? const []) {
+      final track = fav.toTrackModel();
+      if (!usedIds.contains(track.id) && madeForYouIds.add(track.id)) {
+        madeForYou.add(track);
+      }
+    }
+
+    // Signal-matched online tracks (favorite genres / liked artist names)
+    final preferredKeywords = <String>{};
+    for (final t in recentlyPlayed) {
+      if (t.artistName.trim().isNotEmpty) {
+        preferredKeywords.add(t.artistName.trim().toLowerCase());
+      }
+      if (t.genre != null && t.genre!.trim().isNotEmpty) {
+        preferredKeywords.add(t.genre!.trim().toLowerCase());
+      }
+    }
+    for (final liked in library?.likedSongs ?? const []) {
+      final sub = liked.subtitle.trim().toLowerCase();
+      if (sub.isNotEmpty) preferredKeywords.add(sub);
+    }
+
+    final combinedOnlineTrending =
+        online?.combinedTrendingTracks ?? const [];
+    if (preferredKeywords.isNotEmpty) {
+      for (final onlineTrack in combinedOnlineTrending) {
+        final track = onlineTrack.toTrackModel();
+        final matchesSignal = preferredKeywords.any(
+          (kw) =>
+              track.artistName.toLowerCase().contains(kw) ||
+              (track.genre?.toLowerCase().contains(kw) ?? false),
+        );
+        if (matchesSignal &&
+            !usedIds.contains(track.id) &&
+            madeForYouIds.add(track.id)) {
+          madeForYou.add(track);
+        }
+      }
+    }
+
+    // 3. Trending Music (Audius trending primary + Jamendo trending fallback/complement)
+    final trendingMusic = <TrackModel>[];
+    final trendingIds = <String>{};
+    for (final onlineTrack in combinedOnlineTrending) {
+      final track = onlineTrack.toTrackModel();
+      if (trendingIds.add(track.id)) {
+        trendingMusic.add(track);
+      }
+    }
+    for (final item in feed?.trending ?? const <HomeTrackItem>[]) {
+      if (trendingIds.add(item.id)) {
+        trendingMusic.add(item.track);
+      }
+    }
+
+    // 4. You May Like (complementary tracks deduplicated from above sections)
+    final shownIds = <String>{
+      ...usedIds,
+      ...madeForYouIds,
+      ...trendingIds.take(8),
+    };
+    final youMayLike = <TrackModel>[];
+    final youMayLikeIds = <String>{};
+    for (final onlineTrack in combinedOnlineTrending.skip(8)) {
+      final track = onlineTrack.toTrackModel();
+      if (!shownIds.contains(track.id) && youMayLikeIds.add(track.id)) {
+        youMayLike.add(track);
+      }
+    }
+    for (final onlineTrack in online?.genreTracks ?? const []) {
+      final track = onlineTrack.toTrackModel();
+      if (!shownIds.contains(track.id) && youMayLikeIds.add(track.id)) {
+        youMayLike.add(track);
+      }
+    }
+    for (final local in localMusic?.allTracks ?? const []) {
+      final track = local.toTrackModel();
+      if (!shownIds.contains(track.id) && youMayLikeIds.add(track.id)) {
+        youMayLike.add(track);
+      }
+      if (youMayLike.length >= 12) break;
+    }
+
+    // 5. Your Playlists (cloud + local)
+    final playlists = <HomePlaylistCardItem>[];
+    final seenPlaylistIds = <String>{};
+    for (final pl in playlistProvider?.playlists ?? const []) {
+      if (seenPlaylistIds.add(pl.id)) {
+        playlists.add(
+          HomePlaylistCardItem(
+            id: pl.id,
+            title: pl.title,
+            trackCount: pl.trackCount ?? 0,
+            coverUrl: pl.coverUrl,
+            isLocal: false,
+          ),
+        );
+      }
+    }
+    for (final localPl in localMusic?.localPlaylists ?? const []) {
+      if (seenPlaylistIds.add('local_${localPl.id}')) {
+        playlists.add(
+          HomePlaylistCardItem(
+            id: localPl.id,
+            title: localPl.name,
+            trackCount: localPl.trackIds.length,
+            isLocal: true,
+          ),
+        );
+      }
+    }
+
+    final isTrendingLoading =
+        (online?.isLoadingAudiusTrending ?? false) ||
+        (online?.isLoadingDiscovery ?? false);
+    final trendingError =
+        trendingMusic.isEmpty &&
+            online != null &&
+            online.audiusTrendingFailure != null &&
+            online.discoveryFailure != null
+        ? 'Unable to load trending tracks right now. Pull down or tap Retry.'
+        : null;
+
+    return <Widget>[
+      if (includeRecentlyPlayed) ...[
+        HomeTrackCarouselSection(
+          title: 'Recently Played',
+          subtitle: 'Pick up right where you left off',
+          tracks: recentlyPlayed.take(10).toList(growable: false),
+          emptyIcon: Icons.history_rounded,
+          emptyMessage:
+              'Tracks you play from Audius, Jamendo, or your device will appear here.',
+          actionLabel: 'Library',
+          onActionTap: () =>
+              Navigator.of(context).pushNamed(RouteNames.library),
+          onTrackTap: (track) => _playDiscoveryTrack(
+            track,
+            recentlyPlayed,
+            contextLabel: 'Home • Recently Played',
+          ),
+        ),
+        const SizedBox(height: AppDimensions.lg + 4),
+      ],
+      HomeTrackCarouselSection(
+        title: 'Made For You',
+        subtitle: 'Personalized from your listening history & favorites',
+        tracks: madeForYou.take(10).toList(growable: false),
+        isLoading: assistant?.isLoadingRecommendations ?? false,
+        emptyIcon: Icons.auto_awesome_rounded,
+        emptyMessage:
+            'Play or favorite a few tracks to personalize your Made For You mix.',
+        actionLabel: 'Explore',
+        onActionTap: () =>
+            Navigator.of(context).pushNamed(RouteNames.recommendations),
+        onTrackTap: (track) => _playDiscoveryTrack(
+          track,
+          madeForYou,
+          contextLabel: 'Home • Made For You',
+        ),
+      ),
+      const SizedBox(height: AppDimensions.lg + 4),
+      HomeTrackCarouselSection(
+        title: 'Trending Music',
+        subtitle: 'Live trending tracks from Audius & Jamendo',
+        tracks: trendingMusic.take(12).toList(growable: false),
+        isLoading: isTrendingLoading,
+        errorMessage: trendingError,
+        onRetry: online != null ? () => online.loadDiscovery(refresh: true) : null,
+        emptyIcon: Icons.trending_up_rounded,
+        emptyMessage: 'No trending tracks available right now.',
+        onTrackTap: (track) => _playDiscoveryTrack(
+          track,
+          trendingMusic,
+          contextLabel: 'Home • Trending Music',
+        ),
+      ),
+      const SizedBox(height: AppDimensions.lg + 4),
+      HomeTrackCarouselSection(
+        title: 'You May Like',
+        subtitle: 'Fresh picks across artists, genres & your library',
+        tracks: youMayLike.take(12).toList(growable: false),
+        isLoading: isTrendingLoading && youMayLike.isEmpty,
+        emptyIcon: Icons.explore_rounded,
+        emptyMessage: 'More recommendations will appear as you listen and explore.',
+        onTrackTap: (track) => _playDiscoveryTrack(
+          track,
+          youMayLike,
+          contextLabel: 'Home • You May Like',
+        ),
+      ),
+      const SizedBox(height: AppDimensions.lg + 4),
+      HomePlaylistsCarouselSection(
+        playlists: playlists,
+        isLoading: playlistProvider?.isLoading ?? false,
+        onPlaylistTap: _openPlaylist,
+        onSeeAllTap: () =>
+            Navigator.of(context).pushNamed(RouteNames.playlists),
+      ),
+    ];
   }
 }
 

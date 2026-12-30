@@ -79,7 +79,7 @@ class AiResponseProcessor {
     required String modelVersion,
   }) {
     final replyText = _sanitizeText(
-      data['replyText'] as String? ?? '',
+      _asString(data['replyText']),
       maxLength: maxReplyLength,
     );
     if (replyText.isEmpty) {
@@ -89,9 +89,9 @@ class AiResponseProcessor {
       );
     }
 
-    final intent = _normalizeIntent(data['intent'] as String?);
+    final intent = _normalizeIntent(_asString(data['intent']));
     final rawBadge = _sanitizeText(
-      data['badgeLabel'] as String? ?? '',
+      _asString(data['badgeLabel']),
       maxLength: 48,
     );
     final badgeLabel = rawBadge.isNotEmpty ? rawBadge : badgeForIntent(intent);
@@ -108,7 +108,9 @@ class AiResponseProcessor {
     final selectedTracks = <AssistantTrackRecord>[];
 
     if (rawTrackIds is List) {
-      for (final id in rawTrackIds.whereType<String>()) {
+      for (final rawId in rawTrackIds) {
+        final id = _asString(rawId).trim();
+        if (id.isEmpty) continue;
         final match = byId[id];
         if (match != null &&
             !selectedTracks.any((t) => t.trackId == match.trackId)) {
@@ -122,12 +124,10 @@ class AiResponseProcessor {
       final rawPropTracks = proposalMap['trackIds'] ?? proposalMap['tracks'];
       if (rawPropTracks is List) {
         for (final entry in rawPropTracks) {
-          final id = entry is String
-              ? entry
-              : (entry is Map
-                    ? (entry['trackId'] as String? ?? entry['id'] as String?)
-                    : null);
-          if (id != null &&
+          final id = entry is Map
+              ? _asString(entry['trackId'] ?? entry['id']).trim()
+              : _asString(entry).trim();
+          if (id.isNotEmpty &&
               byId.containsKey(id) &&
               !selectedTracks.any((t) => t.trackId == id)) {
             selectedTracks.add(byId[id]!);
@@ -137,15 +137,15 @@ class AiResponseProcessor {
       if (selectedTracks.isNotEmpty) {
         final durationSum = computeTotalDuration(selectedTracks);
         final cleanTitle = _sanitizeText(
-          proposalMap['title'] as String? ?? '',
+          _asString(proposalMap['title']),
           maxLength: 100,
         );
         final cleanSubtitle = _sanitizeText(
-          proposalMap['subtitle'] as String? ?? '',
+          _asString(proposalMap['subtitle']),
           maxLength: 160,
         );
         final cleanCategory = _sanitizeText(
-          proposalMap['categoryLabel'] as String? ?? '',
+          _asString(proposalMap['categoryLabel']),
           maxLength: 48,
         );
         proposal = AssistantProposalRecord(
@@ -258,6 +258,13 @@ class AiResponseProcessor {
       AssistantIntent.personalization,
     };
     return allowed.contains(normalized) ? normalized : AssistantIntent.general;
+  }
+
+  static String _asString(Object? value) {
+    if (value == null) return '';
+    if (value is String) return value;
+    if (value is num || value is bool) return value.toString();
+    return '';
   }
 
   static String _sanitizeText(String raw, {required int maxLength}) {

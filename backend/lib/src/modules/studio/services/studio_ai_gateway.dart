@@ -360,7 +360,13 @@ class ConfiguredStudioAiGateway implements StudioAiGateway {
         );
       }
       if (payload != null) {
-        httpRequest.write(jsonEncode(payload));
+        final encodedBytes = utf8.encode(jsonEncode(payload));
+        httpRequest.headers.set(
+          HttpHeaders.contentTypeHeader,
+          'application/json; charset=utf-8',
+        );
+        httpRequest.contentLength = encodedBytes.length;
+        httpRequest.add(encodedBytes);
       }
 
       final response = await httpRequest.close().timeout(_timeout);

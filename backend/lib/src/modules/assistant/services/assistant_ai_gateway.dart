@@ -82,6 +82,7 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
     HttpClient? httpClient,
     CircuitBreaker? circuitBreaker,
     this.fallbackToCatalogOnOutage = true,
+    this.maxTransientRetries = 0,
     this.responseProcessor = const AiResponseProcessor(),
   }) : _ownsHttpClient = httpClient == null,
        _circuitBreaker = circuitBreaker ?? CircuitBreaker(),
@@ -97,6 +98,7 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
   final HttpClient _httpClient;
   final CircuitBreaker _circuitBreaker;
   final bool fallbackToCatalogOnOutage;
+  final int maxTransientRetries;
   final AiResponseProcessor responseProcessor;
 
   @override
@@ -185,8 +187,7 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
       if (request.preferenceContext != null)
         'userPreferenceContext': request.preferenceContext!
             .toSanitizedPromptContext(),
-      'recentMessages': request.recentMessages
-          .take(10)
+      'recentMessages': _tailMessages(request.recentMessages, 10)
           .map((m) => <String, Object?>{'role': m.role, 'content': m.content})
           .toList(growable: false),
       'catalogCandidates': request.catalogCandidates
@@ -224,7 +225,7 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
     final uri = Uri.parse('$base/models/$model:generateContent');
 
     final contents = <Map<String, Object?>>[
-      for (final msg in request.recentMessages.take(8))
+      for (final msg in _tailMessages(request.recentMessages, 8))
         <String, Object?>{
           'role': msg.isUser ? 'user' : 'model',
           'parts': <Map<String, Object?>>[
@@ -293,7 +294,7 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
 
     final messages = <Map<String, Object?>>[
       <String, Object?>{'role': 'system', 'content': _systemPrompt},
-      for (final msg in request.recentMessages.take(8))
+      for (final msg in _tailMessages(request.recentMessages, 8))
         <String, Object?>{
           'role': msg.isUser ? 'user' : 'assistant',
           'content': msg.content,
@@ -307,7 +308,7 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
     final payload = <String, Object?>{
       'model': model,
       'temperature': 0.4,
-      'max_tokens': 700,
+      'max_tokens': 1200,
       'response_format': <String, Object?>{'type': 'json_object'},
       'messages': messages,
     };
@@ -338,6 +339,14 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
     );
   }
 
+  static Iterable<AssistantMessageRecord> _tailMessages(
+    List<AssistantMessageRecord> messages,
+    int maxCount,
+  ) {
+    if (messages.length <= maxCount) return messages;
+    return messages.sublist(messages.length - maxCount);
+  }
+
   Future<Map<String, dynamic>> _postJson(
     Uri uri, {
     required Map<String, String> headers,
@@ -354,61 +363,107 @@ class ConfiguredAssistantAiGateway implements AssistantAiGateway {
         'ai_provider_blocked',
       );
     }
-    try {
-      final req = await _httpClient.postUrl(uri).timeout(_timeout);
-      req.followRedirects = false;
-      headers.forEach(req.headers.set);
-      req.write(jsonEncode(body));
-      final res = await req.close().timeout(_timeout);
-      final raw = await res.transform(utf8.decoder).join().timeout(_timeout);
 
-      if (res.statusCode == 429) {
-        throw const TooManyRequestsException(
-          'AI provider rate limit reached. Please wait a moment and retry.',
+    // Encode outbound JSON strictly as UTF-8 bytes. Dart's HttpClientRequest
+    // defaults to Latin-1 when `req.write(String)` is called without an
+    // explicit UTF-8 charset, which throws ArgumentError on smart quotes,
+    // em-dashes, non-breaking hyphens, emojis, or non-Latin scripts in
+    // conversation history or user prompts.
+    final encodedBytes = utf8.encode(jsonEncode(body));
+    final maxAttempts = (maxTransientRetries < 0 ? 0 : maxTransientRetries) + 1;
+
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        final req = await _httpClient.postUrl(uri).timeout(_timeout);
+        req.followRedirects = false;
+        headers.forEach(req.headers.set);
+        req.headers.set(
+          HttpHeaders.contentTypeHeader,
+          'application/json; charset=utf-8',
         );
-      }
-      if (res.statusCode < 200 || res.statusCode >= 300) {
+        req.contentLength = encodedBytes.length;
+        req.add(encodedBytes);
+
+        final res = await req.close().timeout(_timeout);
+        final raw = await res.transform(utf8.decoder).join().timeout(_timeout);
+
+        if (res.statusCode == 429) {
+          throw const TooManyRequestsException(
+            'AI provider rate limit reached. Please wait a moment and retry.',
+          );
+        }
+        if (res.statusCode == 401 || res.statusCode == 403) {
+          throw const ServiceUnavailableException(
+            'The AI assistant provider credentials are invalid or unauthorized.',
+            'ai_invalid_credentials',
+          );
+        }
+        if (res.statusCode >= 500 &&
+            res.statusCode < 600 &&
+            attempt < maxAttempts) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          continue;
+        }
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          throw const ServiceUnavailableException(
+            'The AI assistant provider could not complete your request right now. Please try again.',
+            'ai_provider_error',
+          );
+        }
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map<String, dynamic>) {
+          throw const ServiceUnavailableException(
+            'The AI assistant returned an unreadable response. Please retry.',
+            'ai_invalid_response',
+          );
+        }
+        return decoded;
+      } on ApiException {
+        rethrow;
+      } on TimeoutException {
+        if (attempt < maxAttempts) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          continue;
+        }
         throw const ServiceUnavailableException(
-          'The AI assistant provider could not complete your request right now. Please try again.',
-          'ai_provider_error',
+          'The AI assistant timed out while generating a response. Please retry.',
+          'ai_timeout',
         );
-      }
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic>) {
+      } on SocketException {
+        if (attempt < maxAttempts) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          continue;
+        }
         throw const ServiceUnavailableException(
-          'The AI assistant returned an unreadable response. Please retry.',
+          'Unable to reach the configured AI assistant service right now.',
+          'ai_unreachable',
+        );
+      } on TlsException {
+        throw const ServiceUnavailableException(
+          'Secure connection to the configured AI assistant service failed.',
+          'ai_tls_error',
+        );
+      } on HttpException {
+        if (attempt < maxAttempts) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          continue;
+        }
+        throw const ServiceUnavailableException(
+          'Connection to the configured AI assistant service was interrupted.',
+          'ai_http_error',
+        );
+      } on FormatException {
+        throw const ServiceUnavailableException(
+          'The AI assistant returned malformed data. Please try again.',
           'ai_invalid_response',
         );
       }
-      return decoded;
-    } on ApiException {
-      rethrow;
-    } on TimeoutException {
-      throw const ServiceUnavailableException(
-        'The AI assistant timed out while generating a response. Please retry.',
-        'ai_timeout',
-      );
-    } on SocketException {
-      throw const ServiceUnavailableException(
-        'Unable to reach the configured AI assistant service right now.',
-        'ai_unreachable',
-      );
-    } on TlsException {
-      throw const ServiceUnavailableException(
-        'Secure connection to the configured AI assistant service failed.',
-        'ai_tls_error',
-      );
-    } on HttpException {
-      throw const ServiceUnavailableException(
-        'Connection to the configured AI assistant service was interrupted.',
-        'ai_http_error',
-      );
-    } on FormatException {
-      throw const ServiceUnavailableException(
-        'The AI assistant returned malformed data. Please try again.',
-        'ai_invalid_response',
-      );
     }
+
+    throw const ServiceUnavailableException(
+      'The AI assistant provider could not complete your request right now. Please try again.',
+      'ai_provider_error',
+    );
   }
 
   /// Deterministic, honest catalog-grounded assistant used when no external
