@@ -30,6 +30,12 @@ services:
         value: "1"
       - key: JAMENDO_CLIENT_ID
         sync: false
+      - key: AUDIUS_API_KEY
+        sync: false
+      - key: AUDIUS_API_BASE_URL
+        value: https://api.audius.co/v1
+      - key: AUDIUS_TIMEOUT_SECONDS
+        value: "12"
       # AI Assistant / Studio provider configuration (server-side only).
       # Set AI_PROVIDER (auto, gemini, openai, python_agent, catalog_assistant)
       # and provide AI_API_KEY / AI_MODEL (or AI_AGENT_BASE_URL for Python agent).

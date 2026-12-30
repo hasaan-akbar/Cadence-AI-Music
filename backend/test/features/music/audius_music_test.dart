@@ -603,5 +603,102 @@ void main() {
           jsonDecode(await plTracksRes.readAsString()) as Map<String, dynamic>;
       expect(((plTracksBody['data'] as Map)['tracks'] as List), hasLength(1));
     });
+
+    test('enforces cache TTL expiration, circuit breaker fast-fail, and stream resolution failure handling', () async {
+      // 1. Cache hit & TTL expiration
+      var searchCalls = 0;
+      final cachedAudius = AudiusService(
+        environment: const AudiusEnvironment(apiKey: 'test_key'),
+        searchCacheTtl: const Duration(milliseconds: 80),
+        fetcher: (uri, {required headers, required followRedirects}) async {
+          searchCalls++;
+          return AudiusRawResponse(
+            statusCode: 200,
+            body: jsonEncode(<String, Object?>{
+              'data': <Map<String, Object?>>[
+                _sampleAudiusTrack(id: 'c1', title: 'Cache Track'),
+              ],
+            }),
+          );
+        },
+      );
+      await cachedAudius.searchTracks(query: 'Cache');
+      await cachedAudius.searchTracks(query: 'Cache');
+      expect(searchCalls, 1, reason: 'Duplicate search within TTL should hit cache');
+
+      await Future<void>.delayed(const Duration(milliseconds: 110));
+      await cachedAudius.searchTracks(query: 'Cache');
+      expect(searchCalls, 2, reason: 'Expired cache entry must re-fetch upstream');
+
+      // 2. Circuit breaker opens after repeated failures and fast-fails without hitting upstream
+      var failingCalls = 0;
+      final breaker = CircuitBreaker(
+        failureThreshold: 2,
+        resetTimeout: const Duration(minutes: 1),
+      );
+      final brokenAudius = AudiusService(
+        environment: const AudiusEnvironment(apiKey: 'test_key'),
+        circuitBreaker: breaker,
+        fetcher: (_, {required headers, required followRedirects}) async {
+          failingCalls++;
+          return const AudiusRawResponse(statusCode: 503, body: 'upstream down');
+        },
+      );
+      await expectLater(
+        () => brokenAudius.searchTracks(query: 'a'),
+        throwsA(isA<ServiceUnavailableException>()),
+      );
+      await expectLater(
+        () => brokenAudius.searchTracks(query: 'b'),
+        throwsA(isA<ServiceUnavailableException>()),
+      );
+      final callsWhenOpened = failingCalls;
+      expect(breaker.state, CircuitBreakerState.open);
+      await expectLater(
+        () => brokenAudius.searchTracks(query: 'c'),
+        throwsA(
+          isA<ServiceUnavailableException>().having(
+            (e) => e.code,
+            'code',
+            'audius_circuit_open',
+          ),
+        ),
+      );
+      expect(
+        failingCalls,
+        callsWhenOpened,
+        reason: 'Open circuit must fast-fail without calling upstream',
+      );
+
+      // 3. Stream resolution failure (404 / invalid redirect)
+      final brokenStreamAudius = AudiusService(
+        environment: const AudiusEnvironment(apiKey: 'test_key'),
+        fetcher: (uri, {required headers, required followRedirects}) async {
+          if (uri.path.endsWith('/tracks/s1')) {
+            return AudiusRawResponse(
+              statusCode: 200,
+              body: jsonEncode(<String, Object?>{
+                'data': _sampleAudiusTrack(id: 's1'),
+              }),
+            );
+          }
+          return const AudiusRawResponse(
+            statusCode: 302,
+            body: '',
+            headers: <String, String>{'location': 'http://127.0.0.1/evil.mp3'},
+          );
+        },
+      );
+      await expectLater(
+        () => brokenStreamAudius.resolveStreamUrl('s1'),
+        throwsA(
+          isA<ServiceUnavailableException>().having(
+            (e) => e.code,
+            'code',
+            'audius_invalid_stream_url',
+          ),
+        ),
+      );
+    });
   });
 }
